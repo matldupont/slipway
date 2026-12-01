@@ -79,7 +79,8 @@ import { isNoResponse, plain, section, sectionLines } from '../lib/markdown.mjs'
 import { touchesBreak } from '../lib/issue-body.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 
-const SEAMS_SHAPE = 'write one line per seam, `who pays: …` (a label, a colon, then what), in a list; or the one line `none: <one line of why>`';
+const SEAMS_DETAIL = 'A Seams line is not a label, a colon and then what.';
+const SEAMS_FIX = 'Write one line per seam in a list, such as `who pays: …`, or the one line `none: <one line of why>`.';
 // What GitHub does not show, and what it does (CommonMark's open-tag grammar: an attribute is a name and an optional
 // value). GitHub's tag filter shows `<script>`, `<style>` and the other tags in FILTERED as text, so they are not hidden.
 const FILTERED = 'title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext';
@@ -188,7 +189,8 @@ function autolinked(url) {
 const INVISIBLE = /[\u115F\u1160\u3164\uFFA0]/g;
 const LINE_END = /\r?\n/;
 
-const NONE_REASON = 'a `none` needs a reason on the same line: `none: <one line of why>`';
+const NONE_DETAIL = 'A `none` answer has no reason on its line.';
+const NONE_FIX = 'Write the reason on the same line, as `none: <one line of why>`.';
 const FALSIFIABLE = /\d|`[^`]+`|[<>≤≥]|[=!]=|^(given|when|then)\b|#\d+/i;
 const LANE_FEATURE = /Lane:\s*`?feature`?\b/i;
 const isReference = (word) => word.includes('://') || word.startsWith('[') || word.startsWith('<http');
@@ -218,13 +220,14 @@ for (const f of bodies) {
 
   const ac = section(md, 'Acceptance', 3);
   if (isNoResponse(ac)) {
-    findings.push({ where: `${f}#acceptance/missing`, detail: 'no acceptance criteria: add an Acceptance section, one checkable line each (a number, a command, a comparison, Given/When/Then or an issue reference)' });
+    findings.push({ where: `${f}#acceptance/missing`, detail: 'The issue has no acceptance criteria.', fix: 'Add an Acceptance section with one checkable line each: a number, a command, a comparison, Given/When/Then or an issue reference.' });
   } else {
     items(ac).forEach((item, n) => {
       if (!FALSIFIABLE.test(item)) {
         findings.push({
           where: `${f}#ac/unfalsifiable/${n + 1}`,
-          detail: `"${item}" names no number, command, comparison, Given/When/Then or issue reference (#12) — an adjective, not a test`,
+          detail: `${codeSpan(excerpt(item))} is an adjective, not a test.`,
+          fix: 'Write it with a number, a command, a comparison, Given/When/Then or an issue reference such as #12.',
         });
       }
     });
@@ -233,7 +236,7 @@ for (const f of bodies) {
   const seams = section(md, 'Seams', 3);
   const detail = section(md, 'Seams detail', 3);
   if (isNoResponse(seams)) {
-    findings.push({ where: `${f}#seams/unanswered`, detail: 'Seams — does this add a person, a channel or a promise? — unanswered; answer `none: <one line of why>`, or one `<label>: <detail>` list item per seam' });
+    findings.push({ where: `${f}#seams/unanswered`, detail: 'The Seams question, whether this adds a person, a channel or a promise, is unanswered.', fix: 'Answer `none: <one line of why>`, or add one `<label>: <detail>` list item per seam.' });
   } else if (sectionLines(md, 'Seams detail', 3) === null) {
     const raw = shown(seams).split(LINE_END);
     const lines = raw.filter((l) => l.trim());
@@ -256,36 +259,36 @@ for (const f of bodies) {
     const kinds = unindented.map(kind);
     if (!marker.test(lines[0] ?? '')) {
       // the line `none: <reason>`, which may wrap onto lines that do not open a list or a second answer
-      if (kinds[0] === 'none') findings.push({ where: `${f}#seams/none-without-reason`, detail: NONE_REASON });
-      else if (kinds[0] !== 'none-ok' || lines.slice(1).some(opensAnswer)) findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_SHAPE });
+      if (kinds[0] === 'none') findings.push({ where: `${f}#seams/none-without-reason`, detail: NONE_DETAIL, fix: NONE_FIX });
+      else if (kinds[0] !== 'none-ok' || lines.slice(1).some(opensAnswer)) findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_DETAIL, fix: SEAMS_FIX });
     } else if (!unindented.every((l) => marker.test(l))) {
-      findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_SHAPE });
+      findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_DETAIL, fix: SEAMS_FIX });
     } else if (kinds.includes('none')) {
-      findings.push({ where: `${f}#seams/none-without-reason`, detail: NONE_REASON });
+      findings.push({ where: `${f}#seams/none-without-reason`, detail: NONE_DETAIL, fix: NONE_FIX });
     } else if (kinds.includes('bad')) {
-      findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_SHAPE });
+      findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_DETAIL, fix: SEAMS_FIX });
     }
   } else if (/^none\b/i.test(seams)) {
-    if (isNoResponse(detail)) findings.push({ where: `${f}#seams/none-without-reason`, detail: '`none` needs one line of why' });
+    if (isNoResponse(detail)) findings.push({ where: `${f}#seams/none-without-reason`, detail: NONE_DETAIL, fix: NONE_FIX });
   } else if (isNoResponse(detail)) {
-    findings.push({ where: `${f}#seams/unenumerated`, detail: 'name who pays, who is counted, who is told, what is promised' });
+    findings.push({ where: `${f}#seams/unenumerated`, detail: 'The Seams detail does not say who pays, who is counted, who is told or what is promised.', fix: 'Name who pays, who is counted, who is told and what is promised.' });
   }
 
   const last = md.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? '';
   if (/^Per /.test(last)) {
-    warnings.push({ where: `${f}#designation/trailer`, detail: 'the last line starts `Per `: the designation block is the code block alone, with no sentence after it (process/intake.md → Issue body)' });
+    warnings.push({ where: `${f}#designation/trailer`, detail: 'The last line starts with `Per `, a sentence after the designation block.', fix: 'Cut the sentence, since the designation block is the code block alone (process/intake.md → Issue body).' });
   }
   const broke = touchesBreak(md);
-  if (broke) warnings.push({ where: `${f}#touches/unreadable`, detail: broke.tooMany ? `the Touches: line has more than ${broke.tooMany} entries, so it reads as unknown` : `${broke.entry ? `the Touches: entry ${codeSpan(excerpt(broke.entry))} is not a path or glob` : 'the Touches: line has an empty entry'}, so the line reads as unknown`, fix: broke.tooMany ? 'name a folder in place of the files (process/intake.md → Issue body)' : 'keep paths and globs only, and put any note outside the line (process/intake.md → Issue body)' });
+  if (broke) warnings.push({ where: `${f}#touches/unreadable`, detail: broke.tooMany ? `The Touches: line has more than ${broke.tooMany} entries, so it reads as unknown.` : `${broke.entry ? `The Touches: entry ${codeSpan(excerpt(broke.entry))} is not a path or glob` : 'The Touches: line has an empty entry'}, so the line reads as unknown.`, fix: broke.tooMany ? 'Name a folder in place of the files (process/intake.md → Issue body).' : 'Keep paths and globs only, and put any note outside the line (process/intake.md → Issue body).' });
 
   const links = section(md, 'Links', 3);
   if (links && LANE_FEATURE.test(links)) {
     for (const [name, id] of [['Contract', 'contract'], ['Verify', 'verify']]) {
       const body = section(md, name, 3);
       if (isNoResponse(body)) {
-        findings.push({ where: `${f}#${id}/missing`, detail: `Links says Lane: feature, so ### ${name} must be copied in from the feature doc, never only linked — it is missing` });
+        findings.push({ where: `${f}#${id}/missing`, detail: `Links says Lane: feature, but the ${name} section is missing.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc, never only link it.` });
       } else if (linkOnly(body)) {
-        findings.push({ where: `${f}#${id}/link-only`, detail: `### ${name} only points at the feature doc — copy the ${name.toLowerCase()} in, don't link it` });
+        findings.push({ where: `${f}#${id}/link-only`, detail: `The ${name} section only points at the feature doc.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc instead of linking it.` });
       }
     }
   }

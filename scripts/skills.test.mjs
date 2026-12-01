@@ -1118,13 +1118,13 @@ test('I1 warns on a Touches: line holding a note in words, names the entry, and 
   };
   const note = run('ci/a.mjs, the status files (see #539), scripts/b.mjs, a second note');
   assert.equal(note.code, 0, `a Touches: warning must not change I1's exit code:\n${note.out}`);
-  assert.match(note.out, /Warning: the Touches: entry `the status files \(see #539\)` is not a path or glob, so the line reads as unknown\n  Fix: keep paths and globs only, and put any note outside the line/, `the warning names the first entry that breaks the rule:\n${note.out}`);
+  assert.match(note.out, /Warning: The Touches: entry `the status files \(see #539\)` is not a path or glob, so the line reads as unknown\.\n  Fix: Keep paths and globs only, and put any note outside the line/, `the warning names the first entry that breaks the rule:\n${note.out}`);
   assert.match(note.out, /a\.md#touches\/unreadable/, 'the warning has its id');
   const hostile = run('ci/a.mjs, ##[error]x');
   assert.equal(hostile.code, 0);
   assert.doesNotMatch(hostile.out, /##\[/, 'an entry is printed escaped, never as a CI log command');
   assert.doesNotMatch(note.out, /a second note/, 'the warning names the first entry that breaks the rule, not a later one');
-  assert.match(run('ci/a.mjs,').out, /the Touches: line has an empty entry, so the line reads as unknown/, 'a trailing comma is named as an empty entry');
+  assert.match(run('ci/a.mjs,').out, /The Touches: line has an empty entry, so the line reads as unknown\./, 'a trailing comma is named as an empty entry');
   const many = run(Array.from({ length: 31 }, (_, i) => `ci/f${i}.mjs`).join(', '));
   assert.match(many.out, /more than 30 entries/, 'past 30 entries the warning says so');
   const clean = run('ci/a.mjs, `ci/checks/**`, scripts/b.mjs');
