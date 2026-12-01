@@ -16,12 +16,12 @@ const reset = (p) => p.git(['checkout', '-q', '-B', 'work', 'main']);
 const newNames = (record) => record.tests.map((x) => x.name).concat(record.notJudged.filter((n) => n.name).map((n) => n.name)).sort();
 const EXCEPTION = (id, expires = '2099-01-01') => `exceptions:\n  - id: ${id}\n    expires: ${expires}\n    reason: a rename across test files\n    owner: test\n`;
 
-test('a commit that changes no test file ends there: no copy, no runner call', (t) => {
+test('a commit that changes no test file and nothing a package holds ends there: no runner call, nothing left (D-057)', (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'mutation-tmp-'));
   const log = join(tmp, 'calls.jsonl');
-  const p = project({ base: { 'pkgs/app/src/cart.ts': CART }, config: { envDump: log } });
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, 'docs/notes.md': 'one\n' }, config: { envDump: log } });
   t.after(() => { p.remove(); rmSync(tmp, { recursive: true, force: true }); });
-  p.commit({ 'pkgs/app/src/cart.ts': `${CART}// more\n` });
+  p.commit({ 'docs/notes.md': 'two\n' });
   const { status, record } = p.run([], { TMPDIR: tmp });
   assert.equal(status, 0);
   assert.deepEqual(record.changedTestFiles, []);

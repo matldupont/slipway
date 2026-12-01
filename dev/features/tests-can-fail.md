@@ -9,6 +9,8 @@ Version: 0.5 (2026-11-02)
 
 Amends: D-057 changes §3.1, §3.2 and §3.5: every test in a changed test file is new (#684).
 
+Amends: D-057 changes §3.2, §3.5 and §3.10: a change outside every test file is found by comparing runs on the base and the head (#685).
+
 ## Problem
 
 **Job:** when a pull request adds tests, I want each new test shown to fail when the code it covers is
@@ -256,8 +258,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    such a file is still `never-run` when no run picks it up. A folder move takes `tests-can-fail#mechanical` (§3.7). A file under `__snapshots__/`, or whose name ends `.snap`, is never one:
    the runner writes it. A test file the pull request deletes, or renames to a name outside the pattern, is
    not a changed test file either: the record counts them, for the summary's "{n} test files were removed or
-   renamed away" (§4). **None: the run ends here**, the record says so, and the verdict passes
-   with "No tests were added or changed." Nothing is copied and nothing is installed.
+   renamed away" (§4). **None, and no change outside every test file that §3.5's compare reads: the run ends
+   here**, the record says so, and the verdict passes with "No tests were added or changed." Nothing is installed
+   and no runner is called.
 3. **How each package's tests are run.** A workspace package (`discoverWorkspace`) is judged when `vitest` is
    among its dependencies. Its runner call is read from its `test` script by `runnerCall()`
    (`ci/checks/lib/runner-call.mjs`, new), so the step judges what CI runs. Two forms are read, and no other:
@@ -368,6 +371,34 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    places, or in another order, than the clean run did, since a result could then land on the wrong test. A later
    run that does not report the name at all stops nothing: a change can remove a generated row, and no result
    lands on it.
+
+   **A change outside every test file is found by comparing runs** (D-057, #685). A pull request that changes a
+   file outside every test file can bring new tests into a test file it did not change: a row of a table an
+   `it.each` reads, or a file a config newly takes in. So each such test file that uses the change runs once on the
+   base and once on the head, and a test name the head's report holds more times than the base's is new. The two
+   runs are read from the runner's report, as the clean run is, never from the listing, and the names are compared
+   as counts: a second row with a name the base had is new. A name cannot say which of its rows is new, so every row
+   of it is judged. A name the base's report does not hold counts 0 there.
+   - **Which test files use the change.** A test file uses a changed source file when the file is in its import
+     closure: its relative imports and re-exports, followed with no depth cap, and any file of a workspace package
+     it imports by name. A test file whose closure the step cannot follow (an import it cannot resolve, such as an
+     alias or a generated file; a file it cannot read; a dynamic `import()` or a `require()`) is compared whenever a
+     source file changed. A changed source file no test file reaches compares every test file in its package.
+   - **What compares a whole package.** A changed file inside a package that is not JavaScript or TypeScript (a
+     `package.json`, a `tsconfig`, data, markdown), a runner config, and a deleted file compare every test file of
+     that package. Outside every package only named root files count (the owner's answer, 2026-12-01): the root
+     `package.json`, `pnpm-workspace.yaml`, a root runner or TypeScript config, `ci/before-verify.sh` or a tracked
+     `.env` file compare every package that uses Vitest. Any other file outside every package compares nothing, and
+     a lockfile alone compares nothing, since both runs use the head's install.
+   - **The base run** is the base's tracked files, with the head's install and setup: the copy's tracked files are
+     written over by the base's, the files only the head has are removed, each compared file is listed and run,
+     and the head's files are written back the same way. Both runs finish before anything is changed for judging.
+     A file the base's call does not list has every test new. A base run that does not finish, writes no report
+     or does not load the file stops the run: it is never a pass. Its message names the ways out: make it load on
+     the base, or excuse the file with a date (§3.7). The runs count against the limit of §7.
+   - A test file the pull request changed is judged whole above, and is not compared. A file kept out or excused
+     is not compared. A compared file's new tests are judged as a changed file's are (§3.6 to §3.9), and the record
+     names each compared file in `compared`. Under `tests-can-fail#mechanical` they are `mechanical`.
 
    The place decides nothing about what is new. It is read for the line a test is named by, for whether its own
    call says skip (§3.8), and to name a test call the report places no test in, changed or not. That call is
@@ -492,7 +523,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     each), `removedTestFiles` (a count), `uncommitted` (the tracked files with a change not committed),
     `mechanical` (true when the entry of step 7 counted), `mechanicalSpent` (true when it is there and did not
     count), `excuseProblems` (`{ file, problem }`, an expired or undated `tests-can-fail#` entry), `capped`
-    (`{ file, untriedBody, untriedOther }`), `leftProcesses` (the count §1 found and stopped), `signal` (null, or
+    (`{ file, untriedBody, untriedOther }`), `leftProcesses` (the count §1 found and stopped), `compared`
+    (`{ file, package, why, newNames }`, each test file run on the base and the head for a change outside every test
+    file, §3.5: `why` is `imports`, `package` or `unseen`, and `newNames` how many names grew), `signal` (null, or
     the signal that ended the run).
     It is complete on every exit path, the time limit and an exit 2 included.
 
@@ -820,9 +853,10 @@ nothing else; and a result copied into a pull request by hand.
   on a change is one of those is named `kills-nothing`.
 - **Tests one call makes need their own names.** The rows of an `it.each`, a loop or a `describe.each` share one
   place, so each is told apart by its name; two with the same name stop the run (#655).
-- **A change outside every test file stays open until #685.** The owner decided it on 2026-11-20 (D-057): it is found
-  by comparing a run on the base with a run on the pull request. #684 answers the 2 high findings in #658, which
-  keeps its 3 other findings.
+- **A change outside every test file is found by comparing runs, by name** (D-057, #685). A change that alters
+  what an existing test does, without adding a test, adds nothing new to judge. The base run is the base's tracked
+  files, with the head's install and setup. 3 findings on comparing runs are counted in #658, beside its 3 others;
+  #684 answered its 2 high findings.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
   good the tests are.
 - **The time is the building machine's.** §7's figures were measured on one laptop with the probe, which
@@ -961,7 +995,7 @@ And   with a changed __snapshots__/cart.test.tsx.snap, __tests__/fixtures/order.
 ```
 Given a commit that changes no test file; then one whose test file changes only in a describe line and a beforeEach; then one whose test file changes only in whitespace; then one that changes one row of an it.each of three
 When  ci/mutation.mjs runs on each
-Then  the first ends with no changed test file, the stand-in runner is never called and no copy is made; the second has every test in the file new; the third has every test in the file new and the file in whitespaceOnly; the fourth has each row new, judged on its own and named by the call's line
+Then  the first ends with no changed test file, the stand-in runner is never called and nothing is installed; the second has every test in the file new; the third has every test in the file new and the file in whitespaceOnly; the fourth has each row new, judged on its own and named by the call's line
 ```
 
 ```
@@ -1377,3 +1411,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-11-23 · MODIFIED · #684, the owner's answers of 2026-11-23 in D-057, and decision-defaults §4: §3.2 judges every identical rename; §3.5 stops a clean run that fails outside any test, seen on Vitest 5.0.1; §4 makes a changed test file the step cannot read a finding. Known limitations name a local helper called `it` or `test`, and files whose places are not trusted. Version stays 0.5.
 - 2026-11-23 · MODIFIED · #684, on the owner's yes for one last round: in a package that uses Vitest, a changed test file that is a symlink or a submodule is an `unreadable` finding, with its own message; the `left-out` fix names the env value, the filter, `.only` or hook, the keep-out and the dated excuse. Version stays 0.5.
 - 2026-11-23 · MODIFIED · #684, on the owner's yes: a test in no call §2 reads keeps its warning, as before #684, in its own words. §3.5, §4 and the Threat model state the scope these rules hold in. Version stays 0.5.
+- 2026-12-01 · MODIFIED · #685 builds D-057's second part: §3.5 compares runs on the base and the head for a change outside every test file, by name counts from the report; a test file's whole import closure decides which files use the change, and only named root files outside every package count (the owner's answer, 2026-12-01). §3.2 ends the run only when neither a test file nor such a change is there. The record gains `compared`. Known limitations replace the open route. Version stays 0.5.

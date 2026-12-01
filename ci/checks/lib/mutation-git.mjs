@@ -3,6 +3,7 @@
 // Every call goes through trustedGit's environment, and nothing here writes to the project or its .git.
 
 import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
@@ -48,7 +49,7 @@ export const mergeBase = (root, a, b) => git(root, ['merge-base', a, b]).trim();
 
 /**
  * The files the change touches (§3.2): each changed test file by its path at head (and whether the change adds it),
- * the count removed or renamed away from a test name, and every path changed at head. Blob ids decide what changed
+ * the count removed or renamed away from a test name, every path changed at head, and each path the change deletes. Blob ids decide what changed
  * (D-057): `identical` is a file of the same type (a file, a link) whose content is the base's, and `same` is one of
  * those at the same path, a change of mode alone, so it judges nothing. An identical rename or copy is judged. A `same`
  * file stays listed, so one no run picks up is still never-run.
@@ -57,6 +58,7 @@ export function changedFiles(root, base, head) {
   const words = git(root, ['diff', '--raw', '-z', '-M', '--no-abbrev', '--no-ext-diff', base, head]).split('\0');
   const tests = [];
   const paths = [];
+  const deleted = [];
   let removed = 0;
   const entry = (file, from, added, identical) => ({ file, from, added, identical, same: identical && from === file });
   for (let i = 0; i < words.length - 1; ) {
@@ -73,13 +75,14 @@ export function changedFiles(root, base, head) {
       const path = words[i++];
       if (status === 'D') {
         if (looksLikeTest(path)) removed += 1;
+        else deleted.push(path);
         continue;
       }
       paths.push(path);
       if (looksLikeTest(path)) tests.push(entry(path, path, status === 'A', identical));
     }
   }
-  return { tests, paths, removed };
+  return { tests, paths, removed, deleted };
 }
 
 /**
@@ -121,9 +124,21 @@ export const uncommitted = (root) => git(root, ['--no-optional-locks', 'status',
 
 // §3.4: the tree of head written out into `copy` through an index file of its own in `dir`, so nothing is registered
 // in the project's .git and its index is not touched.
-export function writeCopy(root, head, dir, copy) {
+export const writeCopy = (root, head, dir, copy) => writeTree(root, head, dir, copy);
+
+/**
+ * One commit's tree written over the copy (§3.4, §3.5, D-057): every file it tracks written again, and each file only
+ * `other` tracks removed, so the copy's tracked files are that commit's exactly. What the install and
+ * ci/before-verify.sh made, which git does not track, stays.
+ */
+export function writeTree(root, rev, dir, copy, other = null) {
   const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
-  const run = (args) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, stdio: ['ignore', 'ignore', 'pipe'] });
-  run(['read-tree', head]);
-  run(['checkout-index', '-a', `--prefix=${copy}/`]);
+  const run = (args) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  if (other !== null) {
+    const names = (r) => new Set(run(['ls-tree', '-r', '-z', '--name-only', r]).split('\0').filter(Boolean));
+    const keep = names(rev);
+    for (const path of names(other)) if (!keep.has(path)) rmSync(posix.join(copy, path), { force: true, recursive: true });
+  }
+  run(['read-tree', rev]);
+  run(['checkout-index', '-a', '-f', `--prefix=${copy}/`]);
 }

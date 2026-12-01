@@ -98,7 +98,8 @@ export function verdict(record, { registry = [], today, head = null }) {
     out.findings.push(m.nothingJudged(counted, total));
   }
 
-  if (!record.changedTestFiles.length) out.summary = 'No tests were added or changed.';
+  // D-057 (#685): a change outside every test file can bring new tests into a test file the pull request did not change.
+  if (!record.changedTestFiles.length && total === 0) out.summary = 'No tests were added or changed.';
   else {
     const passed = record.tests.filter((t) => t.state === 'judged' && t.failedOn).length;
     const rule = record.notJudged.filter((n) => m.RULE_CAUSED.includes(n.why) || (n.why === 'other-runner' && !otherRunner)).length;

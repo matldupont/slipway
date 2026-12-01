@@ -3,7 +3,8 @@
 // of config.json beside it. A test is found by a call `it('name'` or `test('name'` (any modifiers or each form) of a
 // `*.test.*` or `*.spec.*` file under the folder it runs in. Each rule is read only by this file.
 //
-// config.json: { tests: { "<name>": rule }, rows: { "<name with %i>": n }, unlisted: [file], namePattern, tagsFilter, tags,
+// config.json: { tests: { "<name>": rule }, rows: { "<name with %i>": n }, rowsFrom: { "<name with %i>": { file, has } },
+//   presence: { log, paths }, noResultWhen: [{ file, line, has }], unlisted: [file], namePattern, tagsFilter, tags,
 //   sleepMs, runSleepMs, changedRunSleepMs, noReportColumn, noColumnWhen, copies,
 //   changedSleepMs, marker, slowStop, worker, detachedWorker, record, project, envDump, noResult, noLine,
 //   noFailureMessages, placeAt, goneOnChange, hookFails }
@@ -21,6 +22,10 @@
 // with its line and column when `--includeTaskLocation` is given (none with noReportLine, no column with
 // noReportColumn; badReport writes one that does not parse); `aliases: [name]` are test calls too, which `list`
 // leaves out with unlistedAliases, as Vitest 5's listing, read from the file without running it, does.
+// noResultWhen writes no result when its entry holds, as noResult does always. A rowsFrom key may be `<name>@<line>`.
+// rowsFrom makes one row for each line of `file` (from the copy's root) that holds `has`, as a table in the code a test
+// imports makes rows of an it.each; none when the file is missing. presence appends to `log`, on every call, whether each
+// of `paths` (from the copy's root) is there, and which call it was.
 // A run is a changed one when a `failsWhen` or `loadFailsWhen` entry holds; the sleeps and the marker read that.
 // A `failsWhen` entry holds when line `line` of `file` (from the copy's root) no longer holds `has`: a change was made.
 
@@ -37,6 +42,10 @@ const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')
 const args = process.argv.slice(2);
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+if (config.presence) {
+  const there = Object.fromEntries(config.presence.paths.map((p) => [p, existsSync(join(copy, p))]));
+  appendFileSync(config.presence.log, `${JSON.stringify({ call: args[0], file: args[0] === 'list' ? null : args[1], there })}\n`);
+}
 if (config.envDump) writeFileSync(config.envDump, JSON.stringify(Object.keys(process.env)));
 if (config.record && config.project) {
   const git = (a) => execFileSync('git', ['--no-optional-locks', '-C', config.project, ...a], { encoding: 'utf8' });
@@ -62,10 +71,11 @@ function testsOf(abs) {
       // Vitest's listing leaves out a test skipped or todo before it runs; its run reports it, as skipped or todo.
       const out = /\.todo\(/.test(own) ? 'todo' : skipped || /\.skip\(/.test(own) || (only && !own.includes('.only(')) ? 'skipped' : null;
       const tags = /tags: \[([^\]]*)\]/.exec(own)?.[1].split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')) ?? [];
-      const rows = config.rows?.[m[1]];
+      const from = config.rowsFrom?.[`${m[1]}@${i + 1}`] ?? config.rowsFrom?.[m[1]];
+      const rows = from ? (existsSync(join(copy, from.file)) ? readFileSync(join(copy, from.file), 'utf8').split('\n').filter((l) => l.includes(from.has)).length : 0) : config.rows?.[m[1]];
       const alias = !/^(?:it|test|\w+Test|\])/.test(m[0]);
       const at = { alias, line: i + 1, column: m.index + 1 + (m[0].startsWith('])') ? 2 : 0), rule: m[1], tags, out };
-      return rows ? Array.from({ length: rows }, (_, k) => ({ ...at, name: m[1].replace('%i', String(k + 1)) })) : [{ ...at, name: m[1] }];
+      return rows !== undefined ? Array.from({ length: rows }, (_, k) => ({ ...at, name: m[1].replace('%i', String(k + 1)) })) : [{ ...at, name: m[1] }];
     });
   });
 }
@@ -144,7 +154,7 @@ const assertionResults = loadFails ? [] : testsOf(file).filter((t) => untouched 
 });
 if (!untouched) state.sawChange = true;
 writeFileSync(statePath, JSON.stringify(state));
-if (config.noResult) process.exit(1);
+if (config.noResult || changed(config.noResultWhen)) process.exit(1);
 // copies: n reports the file n times, as Vitest does when n projects of one call run it.
 // hookFails: the file fails with none of its tests failed, as Vitest 5 reports a beforeAll that throws.
 const one = { assertionResults, status: config.hookFails || loadFails || assertionResults.some((a) => a.status === 'failed') ? 'failed' : 'passed', message: '', name: file };
