@@ -79,7 +79,7 @@ import { isNoResponse, plain, section, sectionLines } from '../lib/markdown.mjs'
 import { touchesBreak } from '../lib/issue-body.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 
-const SEAMS_DETAIL = 'A Seams line is not a label, a colon and then what.';
+const SEAMS_DETAIL = 'The Seams answer is not one `<label>: <detail>` line per seam in a list, or the one line `none: <reason>`.';
 const SEAMS_FIX = 'Write one line per seam in a list, such as `who pays: …`, or the one line `none: <one line of why>`.';
 // What GitHub does not show, and what it does (CommonMark's open-tag grammar: an attribute is a name and an optional
 // value). GitHub's tag filter shows `<script>`, `<style>` and the other tags in FILTERED as text, so they are not hidden.
@@ -189,7 +189,7 @@ function autolinked(url) {
 const INVISIBLE = /[\u115F\u1160\u3164\uFFA0]/g;
 const LINE_END = /\r?\n/;
 
-const NONE_DETAIL = 'A `none` answer has no reason on its line.';
+const NONE_DETAIL = 'The `none` answer is not in the form `none: <reason>`.';
 const NONE_FIX = 'Write the reason on the same line, as `none: <one line of why>`.';
 const FALSIFIABLE = /\d|`[^`]+`|[<>≤≥]|[=!]=|^(given|when|then)\b|#\d+/i;
 const LANE_FEATURE = /Lane:\s*`?feature`?\b/i;
@@ -226,7 +226,7 @@ for (const f of bodies) {
       if (!FALSIFIABLE.test(item)) {
         findings.push({
           where: `${f}#ac/unfalsifiable/${n + 1}`,
-          detail: `${codeSpan(excerpt(item))} is an adjective, not a test.`,
+          detail: `${codeSpan(excerpt(item, 40))} is an adjective, not a test.`,
           fix: 'Write it with a number, a command, a comparison, Given/When/Then or an issue reference such as #12.',
         });
       }
@@ -269,7 +269,7 @@ for (const f of bodies) {
       findings.push({ where: `${f}#seams/unenumerated`, detail: SEAMS_DETAIL, fix: SEAMS_FIX });
     }
   } else if (/^none\b/i.test(seams)) {
-    if (isNoResponse(detail)) findings.push({ where: `${f}#seams/none-without-reason`, detail: NONE_DETAIL, fix: NONE_FIX });
+    if (isNoResponse(detail)) findings.push({ where: `${f}#seams/none-without-reason`, detail: 'The Seams answer is `none`, but the Seams detail under it is empty.', fix: 'Fill the Seams detail with one line of why, or remove that heading and write `none: <one line of why>` under Seams.' });
   } else if (isNoResponse(detail)) {
     findings.push({ where: `${f}#seams/unenumerated`, detail: 'The Seams detail does not say who pays, who is counted, who is told or what is promised.', fix: 'Name who pays, who is counted, who is told and what is promised.' });
   }
@@ -286,9 +286,9 @@ for (const f of bodies) {
     for (const [name, id] of [['Contract', 'contract'], ['Verify', 'verify']]) {
       const body = section(md, name, 3);
       if (isNoResponse(body)) {
-        findings.push({ where: `${f}#${id}/missing`, detail: `Links says Lane: feature, but the ${name} section is missing.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc, never only link it.` });
+        findings.push({ where: `${f}#${id}/missing`, detail: `Links says Lane: feature, but there is no \`### ${name}\` section.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc under a \`### ${name}\` heading, never only link it.` });
       } else if (linkOnly(body)) {
-        findings.push({ where: `${f}#${id}/link-only`, detail: `The ${name} section only points at the feature doc.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc instead of linking it.` });
+        findings.push({ where: `${f}#${id}/link-only`, detail: `The \`### ${name}\` section only points at the feature doc.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc instead of linking it.` });
       }
     }
   }
