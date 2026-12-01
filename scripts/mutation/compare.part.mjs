@@ -113,15 +113,22 @@ test('during the base run the copy holds the base tree exactly, and the head tre
   assert.deepEqual(lines(log).map((l) => [l.call, l.there]), [['list', head], ['list', base], ['run', base], ['run', head]]);
 });
 
-test('a base run that writes no report, or does not load the file, stops the run: it is never a pass (D-057)', (t) => {
-  const holds = { file: ROUTES, line: 7, has: "'r:three'" };
-  for (const [rule, said] of [[{ noResultWhen: [holds] }, /wrote no report of `pkgs\/app\/src\/routes\.test\.ts` on the base branch/], [{ tests: { 'route %i': { ...KILL, loadFailsWhen: [holds] } } }, /on the base branch did not load it/]]) {
+test('a base or head run that writes no report, or a base run that does not load the file, stops the run: it is never a pass (D-057)', (t) => {
+  // Each entry holds where line 7 lacks `has`: the first two on the base only, the last on the head only.
+  const atBase = { file: ROUTES, line: 7, has: "'r:three'" };
+  const atHead = { file: ROUTES, line: 7, has: '];' };
+  const excuse = /excuse `pkgs\/app\/src\/routes\.test\.ts` in `ci\/exceptions\.yaml`/;
+  for (const [rule, said, ways] of [
+    [{ noResultWhen: [atBase] }, /wrote no report of `pkgs\/app\/src\/routes\.test\.ts` on the base branch/, excuse],
+    [{ tests: { 'route %i': { ...KILL, loadFailsWhen: [atBase] } } }, /on the base branch did not load it/, excuse],
+    [{ noResultWhen: [atHead] }, /wrote no report of `pkgs\/app\/src\/routes\.test\.ts` at the path/, /Vitest config/],
+  ]) {
     const p = project({ base: { [ROUTES]: routes(['one', 'two']), [ROUTES_TEST]: routesTest }, config: { rowsFrom: ROWS, ...rule } });
     t.after(() => p.remove());
     p.commit({ [ROUTES]: routes(['one', 'two', 'three']) });
     const { status, record } = p.run();
     assert.equal(status, 2);
     assert.match(record.stopped, said);
-    assert.match(record.stopped, /excuse `pkgs\/app\/src\/routes\.test\.ts` in `ci\/exceptions\.yaml`/);
+    assert.match(record.stopped, ways);
   }
 });
