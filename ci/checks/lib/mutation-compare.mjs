@@ -125,8 +125,8 @@ export function reachOf({ copy, tracked, packages, testFile, cache }) {
 
 /**
  * The test files to compare: each listed one this pull request did not change, that a change outside every test file
- * reaches, with why. `listed` maps a package to its calls' listings; `skip(file, pkg)` is true for a file kept out or
- * excused.
+ * reaches, with why. `listed` maps a package to its calls' listings; `skip(file, pkg)` gives `kept-out` or `excused`
+ * for a file the owner took out, which is named with that reason and not run.
  */
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
@@ -134,20 +134,21 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
   const picked = new Map();
   const cache = new Map();
   const reached = new Set();
+  const pick = (pkg, unit, file, why) => picked.set(file, { unit, file, why, out: skip(file, pkg) || null });
   for (const [pkg, calls] of listed) {
     for (const { unit, tests } of calls) {
       for (const file of new Set(tests.map((t) => t.file))) {
-        if (picked.has(file) || changedTests.has(file) || skip(file, pkg)) continue;
+        if (picked.has(file) || changedTests.has(file)) continue;
         if (whole.has(pkg)) {
-          picked.set(file, { unit, file, why: 'package' });
+          pick(pkg, unit, file, 'package');
           continue;
         }
         if (!used.length) continue;
         const r = reachOf({ copy, tracked, packages, testFile: file, cache });
         const hits = used.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s)));
         for (const s of hits) reached.add(s);
-        if (hits.length) picked.set(file, { unit, file, why: 'imports' });
-        else if (r.unseen && sources.length) picked.set(file, { unit, file, why: 'unseen' });
+        if (hits.length) pick(pkg, unit, file, 'imports');
+        else if (r.unseen && sources.length) pick(pkg, unit, file, 'unseen');
       }
     }
   }
@@ -158,7 +159,7 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
     if (!unreached.has(pkg)) continue;
     for (const { unit, tests } of calls) {
       for (const file of new Set(tests.map((t) => t.file))) {
-        if (!picked.has(file) && !changedTests.has(file) && !skip(file, pkg)) picked.set(file, { unit, file, why: 'package' });
+        if (!picked.has(file) && !changedTests.has(file)) pick(pkg, unit, file, 'package');
       }
     }
   }
@@ -209,7 +210,10 @@ async function baseCounts(ctx, unit, file) {
  * and run there, the head's written back, then each run on the head. Both finish before anything is changed for
  * judging. Returns the units to judge; `record.compared` names each file compared.
  */
-export async function compareRuns({ ctx, record, top, set, excused, mechanicalWhy }) {
+export async function compareRuns({ ctx, record, top, set: all, excused, mechanicalWhy }) {
+  // A file the owner kept out or excused is named with that reason, and not run.
+  for (const { unit, file, out } of all) if (out) record.compared.push({ file, package: unit.pkg.name, why: out, newNames: null });
+  const set = all.filter((s) => !s.out);
   if (!set.length) return [];
   ctx.say(`comparing ${set.length} test files on the base and the head for a change outside every test file`);
   // What the head's install and setup made or changed, kept for the head's runs (the base run is the base's tracked files).

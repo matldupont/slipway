@@ -34,6 +34,11 @@ test('a record with no changed test file and new tests from a change outside eve
   assert.ok(found.notes.includes(`2 test files the pull request did not change were run on the base and the head, for a change outside every test file; 1 of them hold new tests: \`${FILE}\`.`), JSON.stringify(found.notes));
   const none = judge(rec({ compared: [compared[1]] }));
   assert.equal(none.summary, 'No tests were added or changed.');
+  // A file the owner kept out or excused is named on a line of its own, and never counted as run.
+  const out = judge(rec({ compared: [compared[1], { file: FILE, package: 'app', why: 'excused', newNames: null }] }));
+  assert.equal(out.exit, 0);
+  assert.ok(out.notes.includes('1 test files the pull request did not change were run on the base and the head, for a change outside every test file; 0 of them hold new tests.'), JSON.stringify(out.notes));
+  assert.ok(out.notes.includes(`1 test files a change outside every test file reaches were not run, as kept out or excused: \`${FILE}\`.`), JSON.stringify(out.notes));
 });
 
 test('in a temporary git repository, a record whose head is its HEAD is accepted and any other is exit 2', (t) => {

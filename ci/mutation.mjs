@@ -264,7 +264,7 @@ async function body(root, record, ctx) {
   }
 
   // D-057 (#685): the test files a change outside every test file reaches, compared on the base and the head.
-  const skip = (file, pkg) => Boolean(keptOut(config, pkg, file) || live(`tests-can-fail#${file}`));
+  const skip = (file, pkg) => (keptOut(config, pkg, file) ? 'kept-out' : live(`tests-can-fail#${file}`) ? 'excused' : null);
   const set = compareSet({ copy: ctx.copy, tracked, packages, outside, listed: listedBy, changedTests: new Set(changed.filter((c) => !c.same).map((c) => c.file)), skip });
   units.push(...await compareRuns({ ctx, record, top, set, excused, mechanicalWhy }));
   if (excused) {

@@ -189,9 +189,14 @@ export function countLines(r) {
   const lines = [];
   for (const c of r.capped) lines.push(`${file(c.file)} stopped at the cap of 30 changes: ${e(c.untriedBody)} body changes and ${e(c.untriedOther)} others were not tried, so it is not fully checked.`);
   // D-057 (#685): the test files run on the base and the head for a change outside every test file.
-  if (r.compared.length) {
-    const found = r.compared.filter((c) => c.newNames > 0);
-    lines.push(`${r.compared.length} test files the pull request did not change were run on the base and the head, for a change outside every test file; ${found.length} of them hold new tests${found.length ? `: ${names(found)}` : ''}.`);
+  const ran = r.compared.filter((c) => c.newNames !== null);
+  const out = r.compared.filter((c) => c.newNames === null);
+  if (ran.length) {
+    const found = ran.filter((c) => c.newNames > 0);
+    lines.push(`${ran.length} test files the pull request did not change were run on the base and the head, for a change outside every test file; ${found.length} of them hold new tests${found.length ? `: ${names(found)}` : ''}.`);
+  }
+  if (out.length) {
+    lines.push(`${out.length} test files a change outside every test file reaches were not run, as kept out or excused: ${names(out)}.`);
   }
   if (r.removedTestFiles) lines.push(`${e(r.removedTestFiles)} test files were removed or renamed away.`);
   if (r.notTests.length) lines.push(`${r.notTests.length} changed files under a test name or folder are not tests: ${names(r.notTests)}.`);

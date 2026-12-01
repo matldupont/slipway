@@ -147,3 +147,18 @@ test('a test file reaching code by vi.importActual, through a file a framework c
   const unseen = (testFile) => reachOf({ copy, tracked: new Set(Object.keys(files)), packages, testFile, cache: new Map() }).unseen;
   assert.deepEqual(['plain', 'actual', 'view', 'alias'].map((n) => unseen(`pkgs/app/src/${n}.test.ts`)), [false, true, true, true]);
 });
+
+test('a test file the change reaches that the owner excused is named in compared with that reason, and not run (D-057)', (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'mutation-out-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const log = join(tmp, 'presence.jsonl');
+  const excuse = 'exceptions:\n  - id: tests-can-fail#pkgs/app/src/b.test.ts\n    expires: 2099-01-01\n    reason: a slow test\n    owner: test\n';
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, 'pkgs/app/src/a.test.ts': testFile(['a']), 'pkgs/app/src/b.test.ts': testFile(['b']), 'ci/exceptions.yaml': excuse }, config: { presence: { log, paths: [] } } });
+  t.after(() => p.remove());
+  p.commit({ 'pkgs/app/src/cart.ts': `${CART}// more\n` });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why, c.newNames]).sort(), [['pkgs/app/src/a.test.ts', 'imports', 0], ['pkgs/app/src/b.test.ts', 'excused', null]]);
+  const runs = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call === 'run');
+  assert.deepEqual([...new Set(runs.map((l) => l.file))], ['src/a.test.ts']);
+});

@@ -379,11 +379,15 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    runs are read from the runner's report, as the clean run is, never from the listing, and the names are compared
    as counts: a second row with a name the base had is new. A name cannot say which of its rows is new, so every row
    of it is judged. A name the base's report does not hold counts 0 there.
-   - **Which test files use the change.** A test file uses a changed source file when the file is in its import
-     closure: its relative imports and re-exports, followed with no depth cap, and any file of a workspace package
-     it imports by name. A test file whose closure the step cannot follow (an import it cannot resolve, such as an
-     alias or a generated file; a file it cannot read; a dynamic `import()` or a `require()`) is compared whenever a
-     source file changed. A changed source file no test file reaches compares every test file in its package.
+   - **Which test files use the change.** A test file uses a changed file when the file is in its import closure:
+     its relative imports and re-exports, and the workspace packages it imports by name, entered at their entry and
+     followed in turn, with no depth cap. A changed file in any package counts, data included, and so does a changed
+     helper or table under a test name or folder. A test file whose closure the step cannot follow (an import it
+     cannot resolve, such as an alias or a generated file; a file it cannot read; a file a framework compiles, such as
+     a `.vue` file; a dependency the workspace gives under another name; a dynamic `import()`, a `require()`,
+     `createRequire`, `import.meta.glob`, `vi.importActual` or `vi.importMock`) is compared whenever a file outside
+     every test file changed. A changed file no test file reaches compares every test file in its package. Only the
+     packages that hold a test file the change reaches, or that are compared whole, are listed.
    - **What compares a whole package.** A changed file inside a package that is not JavaScript or TypeScript (a
      `package.json`, a `tsconfig`, data, markdown), a runner config, and a deleted file compare every test file of
      that package. Outside every package only named root files count (the owner's answer, 2026-12-01): the root
@@ -392,13 +396,16 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      a lockfile alone compares nothing, since both runs use the head's install.
    - **The base run** is the base's tracked files, with the head's install and setup: the copy's tracked files are
      written over by the base's, the files only the head has are removed, each compared file is listed and run,
-     and the head's files are written back the same way. Both runs finish before anything is changed for judging.
+     and the head's files are written back the same way. What the head's setup changed in a tracked file, or made at
+     a path only the base tracks, is saved first and put back after, so the head's runs see it. Nothing is removed
+     or saved through a link that leads out of the copy: the run stops. Both runs finish before anything is changed for judging.
      A file the base's call does not list has every test new. A base run that does not finish, writes no report
      or does not load the file stops the run: it is never a pass. Its message names the ways out: make it load on
      the base, or excuse the file with a date (§3.7). The runs count against the limit of §7.
-   - A test file the pull request changed is judged whole above, and is not compared. A file kept out or excused
-     is not compared. A compared file's new tests are judged as a changed file's are (§3.6 to §3.9), and the record
-     names each compared file in `compared`. Under `tests-can-fail#mechanical` they are `mechanical`.
+   - A test file the pull request changed is judged whole above, and is not compared; one whose only change is its
+     mode is compared. A file kept out or excused that the change reaches is not run, and the record names it in
+     `compared` with that reason. A compared file's new tests are judged as a changed file's are (§3.6 to §3.9), and
+     the record names each compared file in `compared`. Under `tests-can-fail#mechanical` they are `mechanical`.
 
    The place decides nothing about what is new. It is read for the line a test is named by, for whether its own
    call says skip (§3.8), and to name a test call the report places no test in, changed or not. That call is
@@ -525,7 +532,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     count), `excuseProblems` (`{ file, problem }`, an expired or undated `tests-can-fail#` entry), `capped`
     (`{ file, untriedBody, untriedOther }`), `leftProcesses` (the count §1 found and stopped), `compared`
     (`{ file, package, why, newNames }`, each test file run on the base and the head for a change outside every test
-    file, §3.5: `why` is `imports`, `package` or `unseen`, and `newNames` how many names grew), `signal` (null, or
+    file, §3.5: `why` is `imports`, `package` or `unseen`, and `newNames` how many names grew; or one the change reaches
+    that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `signal` (null, or
     the signal that ended the run).
     It is complete on every exit path, the time limit and an exit 2 included.
 
@@ -855,8 +863,9 @@ nothing else; and a result copied into a pull request by hand.
   place, so each is told apart by its name; two with the same name stop the run (#655).
 - **A change outside every test file is found by comparing runs, by name** (D-057, #685). A change that alters
   what an existing test does, without adding a test, adds nothing new to judge. The base run is the base's tracked
-  files, with the head's install and setup. 3 findings on comparing runs are counted in #658, beside its 3 others;
-  #684 answered its 2 high findings.
+  files, with the head's install and setup. A test file that reaches a changed helper under a test name only through
+  an import the step cannot follow is not compared for it. 3 findings on comparing runs are counted in #658, beside
+  its 3 others; #684 answered its 2 high findings.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
   good the tests are.
 - **The time is the building machine's.** §7's figures were measured on one laptop with the probe, which
@@ -1412,3 +1421,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-11-23 · MODIFIED · #684, on the owner's yes for one last round: in a package that uses Vitest, a changed test file that is a symlink or a submodule is an `unreadable` finding, with its own message; the `left-out` fix names the env value, the filter, `.only` or hook, the keep-out and the dated excuse. Version stays 0.5.
 - 2026-11-23 · MODIFIED · #684, on the owner's yes: a test in no call §2 reads keeps its warning, as before #684, in its own words. §3.5, §4 and the Threat model state the scope these rules hold in. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #685 builds D-057's second part: §3.5 compares runs on the base and the head for a change outside every test file, by name counts from the report; a test file's whole import closure decides which files use the change, and only named root files outside every package count (the owner's answer, 2026-12-01). §3.2 ends the run only when neither a test file nor such a change is there. The record gains `compared`. Known limitations replace the open route. Version stays 0.5.
+- 2026-12-01 · MODIFIED · #685, the review of #721: §3.5's closure enters workspace packages imported by name, counts a changed file in any package and a changed helper under a test name, and treats a compiled file, a renamed workspace dependency, `createRequire`, `import.meta.glob`, `vi.importActual` and `vi.importMock` as imports it cannot follow. Only reached packages are listed. A test file whose only change is its mode is compared. The base run keeps what the head's setup made or changed for the head's runs, and stops on a link out of the copy. A reached file kept out or excused is named in `compared`. Known limitations name what stays. Version stays 0.5.
