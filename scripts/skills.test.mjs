@@ -1131,6 +1131,27 @@ test('I1 warns on a Touches: line holding a note in words, names the entry, and 
   assert.doesNotMatch(clean.out, /touches\/unreadable/, `a readable line gives no warning:\n${clean.out}`);
 });
 
+// #457: I1's messages say only what is true, and each names its real way out (found by the review of the I1 batch).
+test('I1 names the way out: an old-form none with an empty detail, a missing or empty Contract heading, a capped quote', () => {
+  const run = (body) => {
+    const dir = mkdtempSync(join(tmpdir(), 'i1-msg-'));
+    try {
+      writeFileSync(join(dir, 'a.md'), body);
+      try { return execFileSync('node', [join(SRC, 'ci/checks/meta/i1-issue-shape.mjs'), dir], { encoding: 'utf8' }); } catch (e) { return String(e.stdout); }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const ac = '### Acceptance\n\n- `node scripts/skills.test.mjs` exits 0\n\n';
+  const oldForm = run(`${ac}### Seams\n\nnone\n\n### Seams detail\n\n_No response_\n`);
+  assert.match(oldForm, /The Seams answer is `none`, but the Seams detail under it is empty\.\n  Fix: Fill the Seams detail with one line of why, or remove that heading/, oldForm);
+  const feature = (contract) => `${ac}### Seams\n\nnone: rules only.\n\n${contract}### Links\n\nLane: feature\n`;
+  const empty = run(feature('### Contract\n\n_No response_\n\n### Verify\n\n_No response_\n\n'));
+  assert.match(empty, /Links says Lane: feature, but there is no `### Contract` section with text in it\.\n  Fix: Copy the contract in from the feature doc under a `### Contract` heading, never only link it\./, empty);
+  const long = run(`### Acceptance\n\n- ${'word '.repeat(30)}\n\n### Seams\n\nnone: rules only.\n`);
+  assert.match(long, /^`word word word word word word word…` is an adjective, not a test\.$/m, `the quoted line is cut at 40 characters:\n${long}`);
+});
+
 // touches() and touchesBreak() share one rule now (#540); what touches() returns is pinned to what it returned on
 // main before the split, input by input.
 test('touches() reads each Touches: line exactly as before touchesBreak() shared its rule', () => {

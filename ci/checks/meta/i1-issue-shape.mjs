@@ -286,7 +286,7 @@ for (const f of bodies) {
     for (const [name, id] of [['Contract', 'contract'], ['Verify', 'verify']]) {
       const body = section(md, name, 3);
       if (isNoResponse(body)) {
-        findings.push({ where: `${f}#${id}/missing`, detail: `Links says Lane: feature, but there is no \`### ${name}\` section.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc under a \`### ${name}\` heading, never only link it.` });
+        findings.push({ where: `${f}#${id}/missing`, detail: `Links says Lane: feature, but there is no \`### ${name}\` section with text in it.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc under a \`### ${name}\` heading, never only link it.` });
       } else if (linkOnly(body)) {
         findings.push({ where: `${f}#${id}/link-only`, detail: `The \`### ${name}\` section only points at the feature doc.`, fix: `Copy the ${name.toLowerCase()} in from the feature doc instead of linking it.` });
       }
