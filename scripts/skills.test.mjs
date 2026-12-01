@@ -1118,17 +1118,38 @@ test('I1 warns on a Touches: line holding a note in words, names the entry, and 
   };
   const note = run('ci/a.mjs, the status files (see #539), scripts/b.mjs, a second note');
   assert.equal(note.code, 0, `a Touches: warning must not change I1's exit code:\n${note.out}`);
-  assert.match(note.out, /Warning: the Touches: entry `the status files \(see #539\)` is not a path or glob, so the line reads as unknown\n  Fix: keep paths and globs only, and put any note outside the line/, `the warning names the first entry that breaks the rule:\n${note.out}`);
+  assert.match(note.out, /Warning: The Touches: entry `the status files \(see #539\)` is not a path or glob, so the line reads as unknown\.\n  Fix: Keep paths and globs only, and put any note outside the line/, `the warning names the first entry that breaks the rule:\n${note.out}`);
   assert.match(note.out, /a\.md#touches\/unreadable/, 'the warning has its id');
   const hostile = run('ci/a.mjs, ##[error]x');
   assert.equal(hostile.code, 0);
   assert.doesNotMatch(hostile.out, /##\[/, 'an entry is printed escaped, never as a CI log command');
   assert.doesNotMatch(note.out, /a second note/, 'the warning names the first entry that breaks the rule, not a later one');
-  assert.match(run('ci/a.mjs,').out, /the Touches: line has an empty entry, so the line reads as unknown/, 'a trailing comma is named as an empty entry');
+  assert.match(run('ci/a.mjs,').out, /The Touches: line has an empty entry, so the line reads as unknown\./, 'a trailing comma is named as an empty entry');
   const many = run(Array.from({ length: 31 }, (_, i) => `ci/f${i}.mjs`).join(', '));
   assert.match(many.out, /more than 30 entries/, 'past 30 entries the warning says so');
   const clean = run('ci/a.mjs, `ci/checks/**`, scripts/b.mjs');
   assert.doesNotMatch(clean.out, /touches\/unreadable/, `a readable line gives no warning:\n${clean.out}`);
+});
+
+// #457: I1's messages say only what is true, and each names its real way out (found by the review of the I1 batch).
+test('I1 names the way out: an old-form none with an empty detail, a missing or empty Contract heading, a capped quote', () => {
+  const run = (body) => {
+    const dir = mkdtempSync(join(tmpdir(), 'i1-msg-'));
+    try {
+      writeFileSync(join(dir, 'a.md'), body);
+      try { return execFileSync('node', [join(SRC, 'ci/checks/meta/i1-issue-shape.mjs'), dir], { encoding: 'utf8' }); } catch (e) { return String(e.stdout); }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const ac = '### Acceptance\n\n- `node scripts/skills.test.mjs` exits 0\n\n';
+  const oldForm = run(`${ac}### Seams\n\nnone\n\n### Seams detail\n\n_No response_\n`);
+  assert.match(oldForm, /The Seams answer is `none`, but the Seams detail under it is empty\.\n  Fix: Fill the Seams detail with one line of why, or remove that heading/, oldForm);
+  const feature = (contract) => `${ac}### Seams\n\nnone: rules only.\n\n${contract}### Links\n\nLane: feature\n`;
+  const empty = run(feature('### Contract\n\n_No response_\n\n### Verify\n\n_No response_\n\n'));
+  assert.match(empty, /Links says Lane: feature, but there is no `### Contract` section with text in it\.\n  Fix: Copy the contract in from the feature doc under a `### Contract` heading, never only link it\./, empty);
+  const long = run(`### Acceptance\n\n- ${'word '.repeat(30)}\n\n### Seams\n\nnone: rules only.\n`);
+  assert.match(long, /^`word word word word word word word…` is an adjective, not a test\.$/m, `the quoted line is cut at 40 characters:\n${long}`);
 });
 
 // touches() and touchesBreak() share one rule now (#540); what touches() returns is pinned to what it returned on

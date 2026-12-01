@@ -209,7 +209,6 @@ const sites = () => SOURCES.map((file) => {
   return { file, total: pushes.length, owed: Math.max(unfixedPush, detailKeys - fixKeys) };
 });
 const OWED = {
-  'ci/checks/meta/i1-issue-shape.mjs': 13,
   'ci/checks/meta/id1-ids.mjs': 9,
   'ci/checks/meta/id2-open-prs.mjs': 2,
   'ci/checks/meta/k1-frame.mjs': 1,
