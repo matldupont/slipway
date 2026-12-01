@@ -5,12 +5,12 @@
 
 import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { imports, spans } from './mutants.mjs';
 import { esc, listTests, reportOf, runFile, Stop } from './mutation-calls.mjs';
-import { EXTENSIONS, looksLikeTest, writeTree } from './mutation-git.mjs';
+import { EXTENSIONS, holdMade, looksLikeTest, writeTree } from './mutation-git.mjs';
 import { lastLines } from './mutation-processes.mjs';
-import { newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
+import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
 
 const DEP_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -21,50 +21,65 @@ const ROOT_FILES = [/^package\.json$/, /^pnpm-workspace\.yaml$/, /^(?:vitest|vit
 // A runner config inside a package: its tests are compared whole, as for any file no test imports.
 const CONFIG = /(?:^|\/)(?:vitest|vite)\.(?:config|workspace)\.[^/]+$/;
 // A call this step does not follow: a test reaching code through one is compared whenever code changed.
-const UNSEEN = /\bimport\s*\(|\brequire\s*\(/;
+const UNSEEN = /\bimport\s*\(|\brequire\s*\(|\bimport\.meta\.glob\b|\bimport(?:Actual|Mock)\b|\bcreateRequire\b/;
+// A file a framework compiles, whose imports this step does not read.
+const COMPILED = /\.(?:vue|svelte|astro|mdx)$/;
 
 const isSource = (path) => EXTENSIONS.some((e) => path.endsWith(e));
 export const isRootFile = (path) => ROOT_FILES.some((r) => r.test(path));
 
 /**
  * Which of the packages' tests a change outside every test file reaches. `whole` holds each package whose every test
- * file is compared; `sources` the changed source files a test file may import.
+ * file is compared; `sources` the changed files outside every test file that a test file may import, in any package;
+ * `helpers` the changed files under a test name or folder, which a test file that imports them is compared for too.
  */
 export function outsideOf(paths, deleted, packages) {
   const whole = new Set();
   const sources = [];
+  const helpers = [];
   for (const path of [...paths, ...deleted]) {
-    if (looksLikeTest(path)) continue;
     const pkg = packageOf(packages, path);
+    if (looksLikeTest(path)) {
+      if (pkg) helpers.push(path);
+      continue;
+    }
     if (!pkg) {
       if (isRootFile(path)) for (const p of packages) if (p.vitest) whole.add(p);
       continue;
     }
-    // A deleted file, a file that is not source, or a runner config: its package's tests are compared whole.
-    if (deleted.includes(path) || !isSource(path) || CONFIG.test(path)) {
-      if (pkg.vitest) whole.add(pkg);
-    } else sources.push(path);
+    // A deleted file, a file that is not source, or a runner config: its package's tests are compared whole. A test file
+    // in another package that imports it is compared too.
+    if ((deleted.includes(path) || !isSource(path) || CONFIG.test(path)) && pkg.vitest) whole.add(pkg);
+    sources.push(path);
   }
-  return { whole, sources };
+  return { whole, sources, helpers };
 }
 
 /**
- * The files one test file reaches through its imports, with no depth cap, and the workspace packages it imports by
- * name. `unseen` when the step cannot follow all of them: an import it cannot resolve (an alias, a generated file), a
- * file it cannot read, or a dynamic `import()` or a `require()`.
+ * The files one test file reaches through its imports, with no depth cap, into the workspace packages it imports by
+ * name too, and those packages. `unseen` when the step cannot follow all of them: an import it cannot resolve (an alias,
+ * a generated file), a file it cannot read, a file a framework compiles, or a dynamic `import()`, a `require()` or a
+ * glob.
  */
 export function reachOf({ copy, tracked, packages, testFile, cache }) {
   const files = new Set([testFile]);
   const named = new Set();
   let unseen = false;
-  const deps = (json) => (json && typeof json === 'object' ? DEP_KEYS.flatMap((k) => (json[k] && typeof json[k] === 'object' ? Object.keys(json[k]) : [])) : []);
+  // A dependency the install provides; one a link or the workspace provides under another name is not followed.
+  const deps = (json) => (json && typeof json === 'object' ? DEP_KEYS.flatMap((k) => (json[k] && typeof json[k] === 'object' ? Object.entries(json[k]).filter(([, v]) => !/^(?:workspace|link|file|portal):/.test(String(v))).map(([n]) => n) : [])) : []);
   let rootJson = null;
   try {
     rootJson = JSON.parse(readFileSync(join(copy, 'package.json'), 'utf8'));
   } catch {
     /* none */
   }
-  const known = new Set([...deps(packageOf(packages, testFile)?.json), ...deps(rootJson)]);
+  const rootDeps = deps(rootJson);
+  const knownBy = new Map();
+  const known = (file) => {
+    const pkg = packageOf(packages, file);
+    if (!knownBy.has(pkg)) knownBy.set(pkg, new Set([...deps(pkg?.json), ...rootDeps]));
+    return knownBy.get(pkg);
+  };
   const bare = (s) => (s.startsWith('@') ? s.split('/').slice(0, 2).join('/') : s.split('/')[0]);
   const edges = (file) => {
     if (cache.has(file)) return cache.get(file);
@@ -80,23 +95,29 @@ export function reachOf({ copy, tracked, packages, testFile, cache }) {
     return out;
   };
   const queue = [testFile];
+  const reach = (target) => {
+    if (!target) unseen = true;
+    else if (!files.has(target)) {
+      files.add(target);
+      if (isSource(target)) queue.push(target);
+      else if (COMPILED.test(target)) unseen = true;
+    }
+  };
   while (queue.length) {
     const file = queue.shift();
     const e = edges(file);
     if (e.unseen) unseen = true;
     for (const spec of e.specs) {
       if (spec.startsWith('.')) {
-        const target = resolve(tracked, file, spec);
-        if (!target) unseen = true;
-        else if (!files.has(target)) {
-          files.add(target);
-          if (isSource(target)) queue.push(target);
-        }
+        reach(resolve(tracked, file, spec));
         continue;
       }
       const pkg = packages.find((p) => p.name && p.dir !== '' && (spec === p.name || spec.startsWith(`${p.name}/`)));
-      if (pkg) named.add(pkg);
-      else if (!(spec.startsWith('node:') || builtinModules.includes(spec) || bare(spec) === 'vitest' || known.has(bare(spec)))) unseen = true;
+      if (pkg) {
+        named.add(pkg);
+        const at = posix.join(pkg.dir, 'package.json');
+        reach(spec === pkg.name ? entryOf(tracked, pkg) : resolve(tracked, at, `./${spec.slice(pkg.name.length + 1)}`));
+      } else if (!(spec.startsWith('node:') || builtinModules.includes(spec) || bare(spec) === 'vitest' || known(file).has(bare(spec)))) unseen = true;
     }
   }
   return { files, named, unseen };
@@ -108,7 +129,8 @@ export function reachOf({ copy, tracked, packages, testFile, cache }) {
  * excused.
  */
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
-  const { whole, sources } = outside;
+  const { whole, sources, helpers } = outside;
+  const used = [...sources, ...helpers];
   const picked = new Map();
   const cache = new Map();
   const reached = new Set();
@@ -120,12 +142,12 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
           picked.set(file, { unit, file, why: 'package' });
           continue;
         }
-        if (!sources.length) continue;
+        if (!used.length) continue;
         const r = reachOf({ copy, tracked, packages, testFile: file, cache });
-        const hits = sources.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s)));
+        const hits = used.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s)));
         for (const s of hits) reached.add(s);
         if (hits.length) picked.set(file, { unit, file, why: 'imports' });
-        else if (r.unseen) picked.set(file, { unit, file, why: 'unseen' });
+        else if (r.unseen && sources.length) picked.set(file, { unit, file, why: 'unseen' });
       }
     }
   }
@@ -141,6 +163,33 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
     }
   }
   return [...picked.values()];
+}
+
+/**
+ * The packages whose calls are listed for the compare, read before the install: each package compared whole, each
+ * package of a changed source no test file reaches, and each one holding a file under a test name that reaches a changed
+ * file, or that the step cannot follow when code changed. A package nothing here reaches is not installed for or listed.
+ */
+export function reachedPackages({ copy, tracked, packages, outside }) {
+  const { whole, sources, helpers } = outside;
+  const out = new Set(whole);
+  const used = [...sources, ...helpers];
+  if (!used.length) return out;
+  const cache = new Map();
+  const reached = new Set();
+  for (const file of tracked) {
+    const pkg = packageOf(packages, file);
+    if (!pkg?.vitest || !looksLikeTest(file) || !isSource(file)) continue;
+    const r = reachOf({ copy, tracked, packages, testFile: file, cache });
+    const hits = used.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s)));
+    for (const s of hits) reached.add(s);
+    if (hits.length || (r.unseen && sources.length)) out.add(pkg);
+  }
+  for (const s of sources) {
+    const pkg = packageOf(packages, s);
+    if (!reached.has(s) && pkg?.vitest) out.add(pkg);
+  }
+  return out;
 }
 
 const again = 'then run `pnpm tests-can-fail` again';
@@ -163,6 +212,8 @@ async function baseCounts(ctx, unit, file) {
 export async function compareRuns({ ctx, record, top, set, excused, mechanicalWhy }) {
   if (!set.length) return [];
   ctx.say(`comparing ${set.length} test files on the base and the head for a change outside every test file`);
+  // What the head's install and setup made or changed, kept for the head's runs (the base run is the base's tracked files).
+  const held = holdMade(top, record.head, record.base, ctx.dir, ctx.copy);
   writeTree(top, record.base, ctx.dir, ctx.copy, record.head);
   const base = new Map();
   const listedAtBase = new Map();
@@ -172,6 +223,7 @@ export async function compareRuns({ ctx, record, top, set, excused, mechanicalWh
     base.set(file, listedAtBase.get(unit).has(file) ? await baseCounts(ctx, unit, file) : new Map());
   }
   writeTree(top, record.head, ctx.dir, ctx.copy, record.base);
+  held.restore();
   const units = [];
   for (const { unit, file, why } of set) {
     const report = await reportOf(ctx, { ...unit, file });

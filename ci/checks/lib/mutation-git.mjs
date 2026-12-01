@@ -3,7 +3,7 @@
 // Every call goes through trustedGit's environment, and nothing here writes to the project or its .git.
 
 import { execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
@@ -129,16 +129,84 @@ export const writeCopy = (root, head, dir, copy) => writeTree(root, head, dir, c
 /**
  * One commit's tree written over the copy (§3.4, §3.5, D-057): every file it tracks written again, and each file only
  * `other` tracks removed, so the copy's tracked files are that commit's exactly. What the install and
- * ci/before-verify.sh made, which git does not track, stays.
+ * ci/before-verify.sh made at a path neither tracks stays; holdMade keeps the rest of it across a swap.
  */
 export function writeTree(root, rev, dir, copy, other = null) {
-  const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
-  const run = (args) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  const run = gitIn(root, dir);
   if (other !== null) {
-    const names = (r) => new Set(run(['ls-tree', '-r', '-z', '--name-only', r]).split('\0').filter(Boolean));
-    const keep = names(rev);
-    for (const path of names(other)) if (!keep.has(path)) rmSync(posix.join(copy, path), { force: true, recursive: true });
+    const keep = namesAt(run, rev);
+    for (const path of namesAt(run, other)) if (!keep.has(path) && insideCopy(copy, path)) rmSync(posix.join(copy, path), { force: true, recursive: true });
   }
   run(['read-tree', rev]);
   run(['checkout-index', '-a', '-f', `--prefix=${copy}/`]);
+}
+
+const gitIn = (root, dir, extra = {}) => {
+  const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index'), ...extra };
+  return (args) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 256 << 20 });
+};
+const namesAt = (run, rev) => new Set(run(['ls-tree', '-r', '-z', '--name-only', rev]).split('\0').filter(Boolean));
+
+/**
+ * Whether a path's folder, links followed, is inside the copy: a path is never removed or saved through a link that
+ * leads out of it. A folder that is not there holds nothing to remove. Anything else stops the run.
+ */
+export function insideCopy(copy, path) {
+  let parent;
+  try {
+    parent = realpathSync(posix.dirname(posix.join(copy, path)));
+  } catch {
+    return false;
+  }
+  if (parent === copy || parent.startsWith(`${copy}/`)) return true;
+  throw new Error(`\`${path}\` in the copy sits under a link that leads outside it, so this step will not remove or save it.`);
+}
+
+const there = (abs) => {
+  try {
+    lstatSync(abs);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What the head's install and ci/before-verify.sh made or changed among the paths a swap to `base` and back rewrites
+ * (D-057): a tracked file of the head's they changed, and a file at a path only the base tracks. Each is saved in `dir`
+ * before the swap; `restore()`, after the head's tree is written back, puts each back as it was, or removes it.
+ */
+export function holdMade(root, head, base, dir, copy) {
+  const run = gitIn(root, dir, { GIT_WORK_TREE: copy });
+  run(['read-tree', head]);
+  try {
+    run(['update-index', '-q', '--refresh']);
+  } catch {
+    // It exits 1 when a file differs; diff-files then names it.
+  }
+  const inHead = namesAt(run, head);
+  const changed = run(['diff-files', '-z', '--name-only']).split('\0').filter(Boolean);
+  const made = [...namesAt(run, base)].filter((p) => !inHead.has(p));
+  const held = [];
+  for (const path of new Set([...changed, ...made])) {
+    const from = posix.join(copy, path);
+    if (insideCopy(copy, path) && there(from)) {
+      const saved = posix.join(dir, 'held', path);
+      mkdirSync(posix.dirname(saved), { recursive: true });
+      cpSync(from, saved, { recursive: true, verbatimSymlinks: true });
+      held.push({ path, saved });
+      // A tracked file of the head's the setup removed is removed again.
+    } else if (inHead.has(path)) held.push({ path, saved: null });
+  }
+  return {
+    restore() {
+      for (const { path, saved } of held) {
+        const to = posix.join(copy, path);
+        if (saved) mkdirSync(posix.dirname(to), { recursive: true });
+        if (!insideCopy(copy, path)) continue;
+        rmSync(to, { force: true, recursive: true });
+        if (saved) cpSync(saved, to, { recursive: true, verbatimSymlinks: true });
+      }
+    },
+  };
 }

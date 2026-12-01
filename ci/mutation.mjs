@@ -17,7 +17,7 @@ import { IN_NO_CALL } from './checks/lib/mt1-messages.mjs';
 import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
-import { compareRuns, compareSet, outsideOf } from './checks/lib/mutation-compare.mjs';
+import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
 import { changedFiles, changedLines, defaultBranch, isRunnableName, looksLikeTest, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
@@ -183,7 +183,7 @@ async function body(root, record, ctx) {
   if (stop) throw new Stop(`\`${esc(stop)}\` was added or changed, and no package here uses Vitest, the only test runner this step can judge.`);
   // D-057 (#685): the packages a change outside every test file reaches have their calls listed too.
   const outside = outsideOf(paths, deleted, packages);
-  const listing = new Set([...byPackage.keys(), ...outside.whole, ...(outside.sources.length ? packages.filter((p) => p.vitest) : [])]);
+  const listing = new Set([...byPackage.keys(), ...reachedPackages({ copy: ctx.copy, tracked, packages, outside })]);
   if (!listing.size) return;
 
   // §3.4: the install, then ci/before-verify.sh, whose services are kept until the run ends.
@@ -265,7 +265,7 @@ async function body(root, record, ctx) {
 
   // D-057 (#685): the test files a change outside every test file reaches, compared on the base and the head.
   const skip = (file, pkg) => Boolean(keptOut(config, pkg, file) || live(`tests-can-fail#${file}`));
-  const set = compareSet({ copy: ctx.copy, tracked, packages, outside, listed: listedBy, changedTests: new Set(record.changedTestFiles), skip });
+  const set = compareSet({ copy: ctx.copy, tracked, packages, outside, listed: listedBy, changedTests: new Set(changed.filter((c) => !c.same).map((c) => c.file)), skip });
   units.push(...await compareRuns({ ctx, record, top, set, excused, mechanicalWhy }));
   if (excused) {
     record.mechanical = true;

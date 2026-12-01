@@ -9,6 +9,8 @@ import './mutation/mutants.part.mjs';
 import './mutation/run.part.mjs';
 import './mutation/changes.part.mjs';
 import './mutation/compare.part.mjs';
+import './mutation/compare-reach.part.mjs';
+import './mutation/swap.part.mjs';
 import './mutation/packages.part.mjs';
 import './mutation/limits.part.mjs';
 import './mutation/time-limit.part.mjs';

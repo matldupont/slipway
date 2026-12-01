@@ -7,7 +7,7 @@
 //   presence: { log, paths }, noResultWhen: [{ file, line, has }], unlisted: [file], namePattern, tagsFilter, tags,
 //   sleepMs, runSleepMs, changedRunSleepMs, noReportColumn, noColumnWhen, copies,
 //   changedSleepMs, marker, slowStop, worker, detachedWorker, record, project, envDump, noResult, noLine,
-//   noFailureMessages, placeAt, goneOnChange, hookFails }
+//   noFailureMessages, placeAt, goneOnChange, hookFails, listRowsOnce }
 // A rule is keyed by a test's name (a row's own, or its call's with %i), or by `<name>@<line>` for that line only.
 // rule: { failsWhen: [{ file, line, has }], loadFailsWhen: [...], failure: "<recording>", message, frame: { file, line },
 //   always: true, redOnce: true, redTwice: true, failsUntouchedAfterChange: true, skipped: true, skipsWhen: [...],
@@ -23,6 +23,8 @@
 // noReportColumn; badReport writes one that does not parse); `aliases: [name]` are test calls too, which `list`
 // leaves out with unlistedAliases, as Vitest 5's listing, read from the file without running it, does.
 // noResultWhen writes no result when its entry holds, as noResult does always. A rowsFrom key may be `<name>@<line>`.
+// listRowsOnce lists each call that makes rows once, under its own name, as a listing read from the file does; the
+// report still holds each row.
 // rowsFrom makes one row for each line of `file` (from the copy's root) that holds `has`, as a table in the code a test
 // imports makes rows of an it.each; none when the file is missing. presence appends to `log`, on every call, whether each
 // of `paths` (from the copy's root) is there, and which call it was.
@@ -97,7 +99,7 @@ const kept = (file, t) => !t.out && named(t) && tagged(t) && (!filters.length ||
 if (args[0] === 'list') {
   const unlisted = new Set((config.unlisted ?? []).map((f) => join(copy, f)));
   const listing = files(process.cwd()).filter((f) => !unlisted.has(f)).flatMap((file) =>
-    testsOf(file).filter((t) => kept(file, t) && !(config.unlistedAliases && t.alias)).map((t) => (config.noLine ? { name: t.name, file } : { name: t.name, file, location: { line: t.line, column: t.column } })));
+    testsOf(file).filter((t, k, all) => kept(file, t) && !(config.unlistedAliases && t.alias) && !(config.listRowsOnce && all.findIndex((o) => o.line === t.line && o.column === t.column) !== k)).map((t) => (config.listRowsOnce ? { ...t, name: t.rule } : t)).map((t) => (config.noLine ? { name: t.name, file } : { name: t.name, file, location: { line: t.line, column: t.column } })));
   process.stdout.write(JSON.stringify(listing));
   process.exit(0);
 }

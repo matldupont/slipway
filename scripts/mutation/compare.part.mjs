@@ -22,8 +22,9 @@ const tmpFolder = (t) => {
 };
 const lines = (path) => (existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
 
-test('a row a change outside every test file adds to a test file it did not change is new and judged; the old rows are not (D-057)', (t) => {
-  const p = project({ base: { [ROUTES]: routes(['one', 'two']), [ROUTES_TEST]: routesTest }, config: { rowsFrom: ROWS, tests: { 'route %i': KILL } } });
+test('a row a change outside every test file adds to a test file it did not change is new and judged, read from the report, never the listing; the old rows are not (D-057)', (t) => {
+  // The listing names the table's call once, as a listing read from the file does: only the report holds each row.
+  const p = project({ base: { [ROUTES]: routes(['one', 'two']), [ROUTES_TEST]: routesTest }, config: { listRowsOnce: true, rowsFrom: ROWS, tests: { 'route %i': KILL } } });
   t.after(() => p.remove());
   p.commit({ [ROUTES]: routes(['one', 'two', 'three']) });
   const { status, record } = p.run();
@@ -33,7 +34,7 @@ test('a row a change outside every test file adds to a test file it did not chan
   assert.deepEqual(record.tests.map((x) => [x.name, x.state, Boolean(x.failedOn)]), [['route 3', 'judged', true]]);
 });
 
-test('a second row with a name the base already had is new: the runs are compared by counts, read from the report (D-057)', (t) => {
+test('a second row with a name the base already had is new: the runs are compared by counts (D-057)', (t) => {
   const twice = `import { it, expect } from 'vitest';\nimport { check, routes } from './routes';\n\nit('same', () => {\n  expect(check('a')).toBe(true);\n});\nit.each(routes)('same', (r) => {\n  expect(check(r)).toBe(true);\n});\n`;
   const p = project({ base: { [ROUTES]: routes([]), [ROUTES_TEST]: twice }, config: { rowsFrom: { 'same@7': { file: ROUTES, has: "'r:" } }, tests: { same: KILL } } });
   t.after(() => p.remove());
