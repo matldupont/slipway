@@ -119,6 +119,17 @@ test('a copy of a dead call uncommented by the pull request stays left out: no c
   assert.match(r.json.findings[0].detail, /call at line 11\.$/);
 });
 
+test('a call out at the base with any whitespace changed on its lines stays left out, though the step\'s diff ignores it (#722, #726)', (t) => {
+  for (const [what, head] of [
+    ['its body reindented', gated().replace('  expect', '    expect')],
+    ['spaces after its last line', gated().replace('});\n', '});  \n')],
+    ['a space before it on its first line', gated().replace(') it(', ')  it(')],
+  ]) {
+    const r = judge(t, `${testFile(['old'])}\n${gated()}`, `${testFile(['old'])}\n${head}`);
+    assert.deepEqual(judged(r), LEFT, `${what}\n${r.out}`);
+  }
+});
+
 test('two calls on one line give no relief to either (#722, #726)', (t) => {
   const two = "if (process.env.NOT_SET) it('a', () => {}); if (process.env.NOT_SET) it('b', () => {});\n";
   const r = judge(t, `${testFile(['old'])}\n${two}`, `${testFile(['old'])}\n${two}// touched\n`);
