@@ -11,6 +11,8 @@ Amends: D-057 changes §3.1, §3.2 and §3.5: every test in a changed test file 
 
 Amends: D-057 changes §3.2, §3.5 and §3.10: a change outside every test file is found by comparing runs on the base and the head (#685).
 
+Amends: D-057 changes §3.5, §4 and §5: a call the pull request did not change, that the base's run also places no test in, is `out-at-base`, not a finding, when its text names one call on each side (#722).
+
 ## Problem
 
 **Job:** when a pull request adds tests, I want each new test shown to fail when the code it covers is
@@ -412,7 +414,17 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    The place decides nothing about what is new. It is read for the line a test is named by, for whether its own
    call says skip (§3.8), and to name a test call the report places no test in, changed or not. That call is
    `left-out` unless its own call, or a `describe` around it, says skip, `skipIf` or `runIf` (the owner's answer,
-   2026-11-23). A place that is no point
+   2026-11-23), or it was out before this pull request (D-057, #722). A call none of whose lines the diff touches is
+   held for the base's run of its file, at its path on the base (its old path for a rename), made in the same swap
+   as the compare's base runs below. The call is found on the base by its text: with all whitespace taken out, its
+   text must be that of exactly one call of the head's file and exactly one call of the base's file. That base call
+   must have the same text byte for byte, say no skip, and have no test the base's report places in it. The call is
+   then `out-at-base`: a warning, never a finding. A text two calls share, whitespace aside, on the base or on the
+   head, relieves nothing (#726). A call whose
+   text the pull request changed, whitespace included, stays `left-out`. A call the base's report places a test in stays `left-out`, and so does every call of an added file, of a file the
+   base's call does not list, of a file whose places the base does not trust, or of one whose base report places a test
+   in no call the step reads: with no base run to read, nothing is relieved (decision-defaults §4). A base run of the file that does not finish, writes no report or does not load it stops the
+   run, with the ways out of the compare's base run. A place that is no point
    of a call `spans()` reads belongs to none. A file with a tagged template anywhere in it (an `` it.each`…` ``
    table's rows can be placed lines away) or a source map comment (it moves every place) trusts none of its
    places, so every changed call in it is named, since the step cannot tell one whose tests did not run, and a test it
@@ -571,7 +583,7 @@ is what `/work-ticket` runs.
 A new test is one in `tests` or in `notJudged`. The reasons the owner gave never make `nothing-judged`:
 `excused`, `kept-out`, `mechanical`, and `other-runner` while `tests-can-fail#other-runner` is unexpired in
 `ci/exceptions.yaml`, which the verdict reads as it does for `excuse-expired`. Neither does `skipped`, which
-is the test's own text. A `left-out` finding is per test (the owner's answer, 2026-11-23, D-057). Every test in a
+is the test's own text. Neither does `out-at-base`: the call was out before this pull request and did not change (#722). A `left-out` finding is per test (the owner's answer, 2026-11-23, D-057). Every test in a
 changed file is judged, so old tests would otherwise hide a new test the run left out. What left a `narrowed` test
 out is not its own text (#652), and a test `flaky` in its baseline was not judged. Either fails the pull request by
 itself, whatever else was judged. The ways out are to make it run, keep it out in `ci/tests-can-fail.yaml`, or excuse
@@ -586,7 +598,7 @@ line gives the counts: new tests, passed, failed, not judged. Then two shares, a
 it is zero (D-037, amended 2026-11-02): the share of new tests not judged for a reason the rule causes
 (`no-subject`, `support-only`, `could-not-be-parsed`, `other-language`, `no-change-to-make`,
 `every-change-dropped`, and `other-runner` with no unexpired entry), and the share not judged for any reason. The reasons the owner
-gave, `skipped`, and the `left-out` reasons `narrowed` and `flaky` count in the second only. After them comes one line for each of these that is not
+gave, `skipped`, `out-at-base`, and the `left-out` reasons `narrowed` and `flaky` count in the second only. After them comes one line for each of these that is not
 zero, in the words of §3: test files stopped at a cap, each with the changes not tried; test files removed or
 renamed away; changed files that are not tests; test files changed only in whitespace with a test judged;
 test support files left out.
@@ -669,7 +681,9 @@ The fix is printed on its own `Fix:` line.
   call has no skip", for a call it cannot read "the run skips it; the step cannot read its call", and for a call the
   runner reports no test in "the runner reports no test in the call at line {n}", or in a file whose places are
   not trusted "this step cannot tell whether the runner ran a test in the call at line {n}, since {cause} in the
-  file moves where the runner says a test is"; "excused until
+  file moves where the runner says a test is"; for a call out at the base "the runner reports no test in the call at
+  line {n}, nor in the call with its text on the base branch, at line {m}", whose fix is `` Make it run, keep it out in `ci/tests-can-fail.yaml`, or
+  remove it, then run `pnpm tests-can-fail`. `` (#722); "excused until
   {date}: {reason}". Each has its fix, as a finding has, so a not-judged line names what to do too; the
   `other-runner` one names `tests-can-fail#other-runner`.
 - another commit: `` This record is for commit {a}, not the one being checked ({b}). Run
@@ -867,7 +881,15 @@ nothing else; and a result copied into a pull request by hand.
   what an existing test does, without adding a test, adds nothing new to judge. The base run is the base's tracked
   files, with the head's install and setup. A test file that imports a changed test file only through an import the
   step cannot follow is not compared for it. 5 findings on comparing runs are counted in #658, beside
-  its 3 others; #684 answered its 2 high findings.
+  its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
+  base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
+- **Relief for a call already out at the base needs a text only it has** (#722). A call that was out on the base
+  stays `left-out` when another call of its file has the same text, whitespace aside, on the base or the head, when
+  the pull request changes its text, whitespace included, though the step's own diff (§3.1) ignores whitespace, or
+  when a line of it is in that diff. Each fails closed: make it run, keep it out, or remove it. A call that moves with
+  none of its lines in the diff (the lines around it moved instead), or a copy uncommented where the original was
+  deleted, keeps the relief while its text names one call on each side. The relief does not judge a test the pull
+  request deletes: a deleted test is no finding here, with relief or without it.
 - **A test that reads a file from disk, rather than importing it, is not seen to use that file.** A change to that
   file can leave the test file uncompared (the owner's call, 2026-12-01, counted in #658).
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
@@ -1429,3 +1451,7 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-12-01 · MODIFIED · #685, the review of #721: §3.5's closure enters workspace packages imported by name, counts a changed file in any package and a changed helper under a test name, and treats a compiled file, a renamed workspace dependency, `createRequire`, `import.meta.glob`, `vi.importActual` and `vi.importMock` as imports it cannot follow. Only reached packages are listed. A test file whose only change is its mode is compared. The base run keeps what the head's setup made or changed for the head's runs, and stops on a link out of the copy. A reached file kept out or excused is named in `compared`. Known limitations name what stays. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #685, the second review of #721: a changed test file counts only for a test file that imports it; a helper or table under a test name counts as any changed file does, so one no test file imports compares its package; a readme alone compares no test file the step cannot follow. The hold before the base run runs no filter. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #685, the last round of #721's review, on the owner's yes: a readme alone again compares the test files the step cannot follow; a file renamed away counts as deleted; a runnable test file under a snapshot folder counts as a changed file; the base swap removes the folders it leaves empty and stops on a tracked path that is not valid UTF-8; the hold keeps a mode the setup changed. Known limitations name tests that read a file by its path. Version stays 0.5.
+- 2026-12-01 · MODIFIED · #722 builds D-057's relief, on the owner's yes: a call the pull request did not change, that the base's run of its file also places no test in, is `out-at-base`, a warning that never makes `nothing-judged` (§3.5, §4, §5). An added file, one the base's call does not list, and one whose places the base does not trust get no relief. A base run of the file that does not finish, writes no report or does not load stops the run. Known limitations say the base run's limits apply. Version stays 0.5.
+- 2026-12-01 · MODIFIED · #722, the review of #726: relief needs the base's file to have exactly one call with the call's text, and none from a base report that places a test in no call the step reads; a renamed file's stop names its path on the head in the excuse. Known limitations name a call moved, reformatted or with a twin. Version stays 0.5.
+- 2026-12-02 · MODIFIED · #722, the second review of #726, on the owner's choice: relief finds the call on the base by its place, through a diff that counts whitespace, not by its text. Each of its lines must map to the base unchanged, to exactly one base call with its text, and no two held calls may map to one. Known limitations say a moved call, or one with any change on its lines, loses relief. The out-at-base line names the call's base line. Version stays 0.5.
+- 2026-12-02 · MODIFIED · #722, the third review of #726, on the owner's yes: relief finds the call on the base by its text again, not by its place, and the diff of places is gone. With whitespace taken out, the call's text must name exactly one call of the head's file and one of the base's, and that base call must have the same text byte for byte, no skip and no test placed. The `never` claims of the earlier entries are replaced by that rule. Known limitations say a text two calls share loses relief. The out-at-base line names the base call with its text. Version stays 0.5.

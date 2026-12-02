@@ -77,7 +77,9 @@ test('two test calls on one line are two tests, and a second the runner places n
   const both = newTests([{ ...a, name: 'a' }, { ...b, name: 'b' }], spans('a.test.ts', text), lines, text);
   assert.deepEqual([both.groups.map((g) => [g.name, g.line, g.read]), both.unreported], [[['a', 2, true], ['b', 2, true]], []]);
   const one = newTests([{ ...a, name: 'a' }], spans('a.test.ts', text), lines, text);
-  assert.deepEqual([one.groups.map((g) => g.name), one.unreported], [['a'], [{ line: 2, skip: false, untrusted: null }]]);
+  assert.deepEqual([one.groups.map((g) => g.name), one.unreported], [['a'], [{ line: 2, skip: false, untrusted: null, changed: true, text: "it('b', () => { expect(2).toBe(2); })", once: true }]]);
+  // Its text is the call's own (#722): the base's run is matched by it. On a line the diff did not touch it is unchanged.
+  assert.equal(newTests([{ ...a, name: 'a' }], spans('a.test.ts', text), { added: new Set(), removedAfter: [] }, text).unreported[0].changed, false);
 });
 
 test('a skip the step cannot read, on the closing line of a test, is reported as not run with no call read (#655)', () => {

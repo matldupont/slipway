@@ -18,7 +18,7 @@ const KNOWN_BAD = fileURLToPath(new URL('../../ci/fixtures/known-bad/mt1/', impo
 // §5's next actions, read whatever the case of their first letter, since one can start a sentence or follow "then".
 const ACTIONS = ['Assert on', 'excuse', 'Rename or move', 'keep it out', 'Make it pass', 'Run `pnpm tests-can-fail`', 'Write the call', 'Remove it'];
 const acts = (text) => ACTIONS.some((a) => text.toLowerCase().includes(a.toLowerCase()));
-const REASONS = ['no-subject', 'support-only', 'could-not-be-parsed', 'other-language', 'no-change-to-make', 'every-change-dropped', 'kept-out', 'other-runner', 'no-package', 'skipped', 'narrowed', 'mechanical', 'excused', 'flaky'];
+const REASONS = ['no-subject', 'support-only', 'could-not-be-parsed', 'other-language', 'no-change-to-make', 'every-change-dropped', 'kept-out', 'other-runner', 'no-package', 'skipped', 'narrowed', 'mechanical', 'excused', 'flaky', 'out-at-base'];
 
 // One record holding a test of every finding and every reason a test is not judged, and the registry entries that
 // make the expiry findings and the spent warning.
@@ -73,7 +73,7 @@ test('the two flaky outcomes are told apart: a test red then green before any ch
 });
 
 test('nothing-judged is one line of fixed length; each test it counts has its not-judged warning with its own next action, and only no-subject is told to import by a relative path', () => {
-  const counts = REASONS.filter((w) => !['excused', 'kept-out', 'skipped', 'mechanical', 'narrowed', 'flaky'].includes(w));
+  const counts = REASONS.filter((w) => !['excused', 'kept-out', 'skipped', 'mechanical', 'narrowed', 'flaky', 'out-at-base'].includes(w));
   const v = judge(rec({ changedTestFiles: [FILE], notJudged: counts.map((why, i) => nj(why, { name: `t${i}`, detail: 'pkgs/app/src/s.ts' })) }));
   const found = v.findings.find((f) => f.where === 'nothing-judged');
   assert.equal(found.detail, `None of the ${counts.length} new or edited tests was judged, so this is not a pass, for ${counts.length} reasons: each test's not-judged warning says why and what to do.`);
@@ -145,8 +145,8 @@ test('no text of the record prints raw: C0, C1 and bidi characters in every fiel
 
 test('each known-bad fixture of MT1 is one PC1 runs, and every reason a record can give has its wording', () => {
   assert.deepEqual(readdirSync(KNOWN_BAD).sort(), ['findings', 'lacks-field', 'left-out-flaky', 'narrowed', 'no-record', 'not-json', 'nothing-judged', 'other-head', 'out-of-time-early', 'stopped', 'tried-zero']);
-  const judge = readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-judge.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/mutation.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-tests.mjs', import.meta.url)), 'utf8');
-  const given = new Set([...judge.matchAll(/why: '([a-z-]+)'/g), ...judge.matchAll(/notJudged\([^,]+, '([a-z-]+)'/g), ...judge.matchAll(/'(other-runner|kept-out|excused|no-package|mechanical|skipped|flaky|no-subject|support-only|could-not-be-parsed|other-language|no-change-to-make|every-change-dropped)'/g)].map((x) => x[1]));
+  const judge = readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-judge.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/mutation.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-tests.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-base.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-compare.mjs', import.meta.url)), 'utf8');
+  const given = new Set([...judge.matchAll(/why: '([a-z-]+)'/g), ...judge.matchAll(/notJudged\([^,]+, '([a-z-]+)'/g), ...judge.matchAll(/'(other-runner|kept-out|excused|no-package|mechanical|skipped|flaky|out-at-base|no-subject|support-only|could-not-be-parsed|other-language|no-change-to-make|every-change-dropped)'/g)].map((x) => x[1]));
   for (const why of given) assert.ok(REASONS.includes(why), `the run gives ${why}, which this test does not word`);
   for (const w of every().warnings.filter((x) => x.where.includes('#not-judged/'))) assert.doesNotMatch(w.detail, /is not one this step names/, w.where);
 });

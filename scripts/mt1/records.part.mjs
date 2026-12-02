@@ -121,6 +121,15 @@ test('none judged for a reason the owner did not give is nothing-judged; one jud
   }
 });
 
+test('a call out at the base is a warning, never a finding, and never makes nothing-judged (#722)', () => {
+  const out = nj('out-at-base', { file: FILE, name: null, detail: 'the runner reports no test in the call at line 8, nor in it on the base branch' });
+  const alone = judge(rec({ changedTestFiles: [FILE], notJudged: [out] }));
+  assert.deepEqual([alone.exit, alone.ids, alone.warned], [0, [], [`${FILE}#not-judged/out-at-base`]]);
+  // Beside a reason this step causes, nothing-judged still counts that reason alone.
+  const mixed = judge(rec({ changedTestFiles: [FILE], notJudged: [out, nj('no-subject', { name: 'a' })] }));
+  assert.deepEqual(mixed.ids, ['nothing-judged']);
+});
+
 test('new tests all excused, kept out, skipped or mechanical pass, each named; all other-runner passes beside an unexpired entry and fails without it', () => {
   const given = ['excused', 'kept-out', 'skipped', 'mechanical'].map((why) => nj(why, { detail: why === 'skipped' ? null : 'a reason (until 2099-12-31)' }));
   const v = judge(rec({ changedTestFiles: [FILE], notJudged: given, mechanical: true }), { registry: [entry('tests-can-fail#mechanical')] });

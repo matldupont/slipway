@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join, posix } from 'node:path';
 import { imports, spans } from './mutants.mjs';
-import { esc, listTests, reportOf, runFile, Stop } from './mutation-calls.mjs';
-import { EXTENSIONS, holdMade, isRunnableName, isTestFile, looksLikeTest, writeTree } from './mutation-git.mjs';
-import { lastLines } from './mutation-processes.mjs';
+import { reportOf } from './mutation-calls.mjs';
+import { baseListing, baseRun, onBase, outAtBase } from './mutation-base.mjs';
+import { EXTENSIONS, isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
 import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
 
@@ -198,41 +198,32 @@ export function reachedPackages({ copy, tracked, packages, outside }) {
   return out;
 }
 
-const again = 'then run `pnpm tests-can-fail` again';
-const ways = (file) => `Make it load on the base branch, or excuse \`${esc(file)}\` in \`ci/exceptions.yaml\` with \`id: tests-can-fail#${esc(file)}\` and a date, ${again}.`;
-
-// One run on the base: hung, no report, or a file that did not load is never a pass.
+// One run on the base: hung, no report, or a file that did not load is never a pass (baseRun).
 async function baseCounts(ctx, unit, file) {
-  const r = await runFile(ctx, { ...unit, file });
-  if (r.hung) throw new Stop(`The run of \`${esc(file)}\` on the base branch did not finish in its limit, so this step cannot tell which of its tests a change outside every test file adds. ${ways(file)}`);
-  if (r.none) throw new Stop(`The test runner wrote no report of \`${esc(file)}\` on the base branch, so this step cannot tell which of its tests a change outside every test file adds. ${ways(file)}\n${esc(lastLines(r.log))}`);
-  if (!r.loaded) throw new Stop(`The run of \`${esc(file)}\` on the base branch did not load it, so this step cannot tell which of its tests a change outside every test file adds. ${ways(file)}\n${esc(lastLines(r.log))}`);
-  return nameCounts(r.tests);
+  return nameCounts((await baseRun(ctx, unit, file, 'which of its tests a change outside every test file adds')).tests);
 }
 
 /**
  * The two runs and what they find (D-057): the base's tracked files written over the copy, each compared file listed
- * and run there, the head's written back, then each run on the head. Both finish before anything is changed for
- * judging. Returns the units to judge; `record.compared` names each file compared.
+ * and run there, and each of `held`'s changed test files for #722's relief (outAtBase), the head's written back, then
+ * each compared file run on the head. Both finish before anything is changed for judging. Returns the units to judge;
+ * `record.compared` names each file compared, and `record.notJudged` gets each held call's entry.
  */
-export async function compareRuns({ ctx, record, top, set: all, excused, mechanicalWhy }) {
+export async function compareRuns({ ctx, record, top, set: all, held = [], excused, mechanicalWhy }) {
   // A file the owner kept out or excused is named with that reason, and not run.
   for (const { unit, file, out } of all) if (out) record.compared.push({ file, package: unit.pkg.name, why: out, newNames: null });
   const set = all.filter((s) => !s.out);
-  if (!set.length) return [];
-  ctx.say(`comparing ${set.length} test files on the base and the head for a change outside every test file`);
-  // What the head's install and setup made or changed, kept for the head's runs (the base run is the base's tracked files).
-  const held = holdMade(top, record.head, record.base, ctx.dir, ctx.copy);
-  writeTree(top, record.base, ctx.dir, ctx.copy, record.head);
+  if (!set.length && !held.length) return [];
+  if (set.length) ctx.say(`comparing ${set.length} test files on the base and the head for a change outside every test file`);
   const base = new Map();
-  const listedAtBase = new Map();
-  for (const { unit, file } of set) {
-    if (!listedAtBase.has(unit)) listedAtBase.set(unit, new Set((await listTests(ctx, unit)).map((t) => t.file)));
-    // A file the base's call does not list (a config that newly takes it in): every test in it is new.
-    base.set(file, listedAtBase.get(unit).has(file) ? await baseCounts(ctx, unit, file) : new Map());
-  }
-  writeTree(top, record.head, ctx.dir, ctx.copy, record.base);
-  held.restore();
+  await onBase({ ctx, record, top }, async () => {
+    const listedAtBase = baseListing(ctx);
+    for (const { unit, file } of set) {
+      // A file the base's call does not list (a config that newly takes it in): every test in it is new.
+      base.set(file, (await listedAtBase(unit)).has(file) ? await baseCounts(ctx, unit, file) : new Map());
+    }
+    record.notJudged.push(...await outAtBase(ctx, held, listedAtBase));
+  });
   const units = [];
   for (const { unit, file, why } of set) {
     const report = await reportOf(ctx, { ...unit, file });

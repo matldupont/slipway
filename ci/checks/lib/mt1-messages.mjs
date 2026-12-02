@@ -40,6 +40,9 @@ const REASONS = {
       : String(d ?? '').includes('cannot read')
         ? ['the run skips it; the step cannot read its call', `Write it as \`it(…)\` or \`test(…)\`, any \`.skip\` on that call, then ${AGAIN}.`]
         : ['the run skips it; its call has no skip', `Remove the filter, \`.only\` or hook skipping it, or mark its call \`.skip\`, then ${AGAIN}.`]),
+  // D-057, #722: a call the pull request did not change, out of the base's run too. Nobody gave it, so it is not
+  // OWNER_GAVE; it is no finding, and never makes nothing-judged (mt1-tests-can-fail.mjs).
+  'out-at-base': (d) => [e(d), `Make it run, keep it out in \`ci/tests-can-fail.yaml\`, or remove it, then ${AGAIN}.`],
   mechanical: (d) => [`this pull request is excused as a mechanical change ${untilReason(d)}`, 'Remove it from `ci/exceptions.yaml` in the next pull request, as it counts only in this one.'],
   excused: (d) => [`excused ${untilReason(d)}`, 'Remove its entry from `ci/exceptions.yaml` once the test checks what the code does.'],
   // §3.8's notJudged flaky: red, then green, before any change. The tests state `flaky` (§3.9) is a finding, worded apart.
