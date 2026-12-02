@@ -1,13 +1,14 @@
 // The tests-can-fail step's runs on the base (dev/features/tests-can-fail.md §3.5, D-057): the base's tracked files
 // written over the copy once, for #685's compare of a change outside every test file and for #722's relief, then the
 // head's written back. Relief: a call of a changed test file that the head's report places no test in, that the pull
-// request did not change, and that the base's report of the same file also places no test in, was out before this pull
-// request. It is named `out-at-base`, never a finding.
+// request did not change, and that sits at the same place in the base's file, unchanged, with no test the base's report
+// places in it, was out before this pull request. It is named `out-at-base`, never a finding.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spans } from './mutants.mjs';
 import { esc, listTests, placed, runFile, Stop } from './mutation-calls.mjs';
+import { trustedGit } from './manifest.mjs';
 import { holdMade, writeTree } from './mutation-git.mjs';
 import { lastLines } from './mutation-processes.mjs';
 import { newTests, safely } from './mutation-tests.mjs';
@@ -53,33 +54,72 @@ export async function baseRun(ctx, unit, from, what, file = from) {
 }
 
 /**
- * #722's relief, inside onBase. `held` is each candidate: `{ unit, file, from, line, text, entry }`, a call of changed test
- * file `file` (at `from` on the base) that the head places no test in and that the pull request did not change; `entry` is
- * its `narrowed` entry. Returns the entries for `notJudged`:
- * `out-at-base` for a call whose text is one call of the base's file too, and one the base's report places no test in
- * and that says no skip; `entry` for any other. A text two calls share is never matched, so a call that ran on the base
- * cannot take the base's evidence of another (#726's review). A file the base's call does not list, whose places the
- * base cannot trust, or whose base report places a test in no call the step reads, has no base evidence: its calls
- * keep `entry` (decision-defaults §4). A base run that hangs, writes no report or does not load the file stops the run.
+ * The base line each head line of `file` sits at, by a whitespace-sensitive diff from `from` on the base to `file` on the
+ * head (`changedLines`' diff without `-w` and `--ignore-blank-lines`), read by its hunk headers only. Returns a function
+ * giving a head line's base line, or null for a line in a hunk; null in place of the function when the diff is not of
+ * one file pair (a rename git did not pair), so nothing is mapped.
  */
-export async function outAtBase(ctx, held, listedAtBase) {
+export function baseLines(top, base, head, { file, from }) {
+  const args = ['--literal-pathspecs', 'diff', '--text', '--no-textconv', '-U0', '-M', '--no-color', '--no-ext-diff', base, head, '--'];
+  const out = trustedGit(top, from === file ? [...args, file] : [...args, from, file]);
+  if ((out.match(/^diff --git /gm) ?? []).length > 1) return null;
+  const hunks = [...out.matchAll(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].map((m) => ({ removed: m[1] === undefined ? 1 : Number(m[1]), at: Number(m[2]), added: m[3] === undefined ? 1 : Number(m[3]) }));
+  return (line) => {
+    let shift = 0;
+    for (const h of hunks) {
+      // A hunk that only removes lines sits after line `at` of the head (`@@ -12,2 +11,0 @@` sits after line 11).
+      if (h.added && line >= h.at && line < h.at + h.added) return null;
+      if (h.added ? h.at + h.added - 1 < line : h.at < line) shift += h.removed - h.added;
+    }
+    return line + shift;
+  };
+}
+
+/**
+ * #722's relief, inside onBase. `held` is each candidate: `{ unit, file, from, line, text, lines, entry }`, a call of
+ * changed test file `file` (at `from` on the base) that the head places no test in and that the pull request did not
+ * change; `lines` are the head's lines it spans, `entry` its `narrowed` entry. Returns the entries for `notJudged`:
+ * `out-at-base` for a call found at the same place on the base, and `entry` for any other. The same place: every line of
+ * the call sits outside every hunk of a whitespace-sensitive diff of the file (`baseLines`), at consecutive base lines,
+ * and those base lines are the head's byte for byte; exactly one base call starts on the first of them, spans them all,
+ * has the call's text, says no skip, and has no test the base's report places in it; and no other held call maps to
+ * it. A moved call, or one with any change on its lines, whitespace included, keeps `entry`. So does every call of a
+ * file the base's call does not list, whose places the base cannot trust, or whose base report places a test in no
+ * call the step reads: there is no base evidence (decision-defaults §4). A base run that hangs, writes no report or does
+ * not load the file stops the run.
+ */
+export async function outAtBase(ctx, held, listedAtBase, { top, base, head }) {
   const out = [];
   const byFile = new Map();
   for (const h of held) byFile.set(h.file, [...(byFile.get(h.file) ?? []), h]);
   for (const [file, calls] of byFile) {
     const { unit, from } = calls[0];
-    const relieved = new Set();
+    const found = new Map();
     if ((await listedAtBase(unit)).has(from)) {
       const r = placed({ ...unit, file: from }, await baseRun(ctx, unit, from, `which of the calls of \`${esc(file)}\` the base already left out`, file));
       const text = readFileSync(join(ctx.copy, from), 'utf8');
       const read = safely(spans, from, text);
-      if (!read.unreadable && !read.untrusted) {
-        const found = newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text);
-        if (found.groups.every((g) => g.read)) for (const c of found.unreported) if (!c.skip && c.alone) relieved.add(c.text);
+      const at = baseLines(top, base, head, { file, from });
+      if (at && !read.unreadable && !read.untrusted) {
+        const reported = newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text);
+        const lines = text.split('\n');
+        if (reported.groups.every((g) => g.read)) {
+          const seen = new Map();
+          for (const h of calls) {
+            const first = at(h.line);
+            if (first === null || h.lines.some((l, i) => at(h.line + i) !== first + i || lines[first + i - 1] !== l)) continue;
+            const starts = read.tests.filter((c) => c.first === first);
+            const dead = reported.unreported.find((c) => c.line === first);
+            if (starts.length !== 1 || !dead || dead.skip || dead.text !== h.text || dead.last - first !== h.lines.length - 1) continue;
+            seen.set(first, (seen.get(first) ?? 0) + 1);
+            found.set(h, first);
+          }
+          for (const [h, first] of found) if (seen.get(first) !== 1) found.delete(h);
+        }
       }
     }
     for (const h of calls) {
-      out.push(relieved.has(h.text) ? { file, name: null, why: 'out-at-base', detail: `the runner reports no test in the call at line ${h.line}, nor in it on the base branch` } : h.entry);
+      out.push(found.has(h) ? { file, name: null, why: 'out-at-base', detail: `the runner reports no test in the call at line ${h.line}, nor in the same call, at line ${found.get(h)}, on the base branch` } : h.entry);
     }
   }
   return out;

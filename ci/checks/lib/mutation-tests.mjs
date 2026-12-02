@@ -103,7 +103,7 @@ const callAt = (calls, offset) => (offset === null ? null : calls.find((c) => c.
  * `skip` when its call, or a describe around it, says skip; `read` when the step found its call; `line` is its call's
  * first line, or the reported line with no call.
  * @param {Array<{ name: string, line: number, column: number, status?: string }>} reported
- * @returns {{ groups: Array<{ name: string, line: number, at: { line: number, column: number }, run: boolean, skip: boolean, read: boolean }>, untrusted: string | null, unreported: Array<{ line: number, skip: boolean, untrusted: string | null, changed: boolean, text: string, alone: boolean }> }}
+ * @returns {{ groups: Array<{ name: string, line: number, at: { line: number, column: number }, run: boolean, skip: boolean, read: boolean }>, untrusted: string | null, unreported: Array<{ line: number, skip: boolean, untrusted: string | null, changed: boolean, text: string, last: number }> }}
  */
 export function newTests(reported, read, { added, removedAfter }, text) {
   const calls = read.unreadable ? [] : read.tests;
@@ -119,10 +119,10 @@ export function newTests(reported, read, { added, removedAfter }, text) {
   // A test call the runner places no test in, changed or not: gated by a condition, an empty table, or never called
   // (§3.5). In a file whose places are not trusted, the step cannot tell such a call from one whose tests ran, so it
   // names only the changed ones.
-  // `changed` when the diff touches one of its lines; `text`, the call's own text, which the base's run is matched by;
-  // `alone` when no other call of the file has that text, since only then does the text say which call it is (D-057, #722).
+  // `changed` when the diff touches one of its lines; `text`, the call's own text, and `last`, its last line, which
+  // the base's call at the same place is checked against (D-057, #722).
   const own = (c) => text.slice(c.start, c.end);
-  const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owner.includes(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), alone: calls.filter((o) => own(o) === own(c)).length === 1 }));
+  const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owner.includes(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), last: c.last }));
   return { groups, untrusted, unreported };
 }
 
