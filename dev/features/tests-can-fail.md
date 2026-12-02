@@ -416,11 +416,12 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    `left-out` unless its own call, or a `describe` around it, says skip, `skipIf` or `runIf` (the owner's answer,
    2026-11-23), or it was out before this pull request (D-057, #722). A call none of whose lines the diff touches is
    held for the base's run of its file, at its path on the base (its old path for a rename), made in the same swap
-   as the compare's base runs below. When the base's report also places no test in a call with the same text, the
-   call is `out-at-base`: a warning, never a finding. Each base call relieves one head call. A call the base's report
-   places a test in stays `left-out`, and so does every call of an added file, of a file the base's call does not
-   list, or of a file whose places the base does not trust: with no base run to read, nothing is relieved
-   (decision-defaults §4). A base run of the file that does not finish, writes no report or does not load it stops the
+   as the compare's base runs below. When the base's file has exactly one call with the same text, that call says no
+   skip, and the base's report places no test in it, the call is `out-at-base`: a warning, never a finding. A text two
+   calls of the base's file share relieves nothing, so a call the base ran never takes the evidence of another (#726).
+   A call the base's report places a test in stays `left-out`, and so does every call of an added file, of a file the
+   base's call does not list, of a file whose places the base does not trust, or of one whose base report places a test
+   in no call the step reads: with no base run to read, nothing is relieved (decision-defaults §4). A base run of the file that does not finish, writes no report or does not load it stops the
    run, with the ways out of the compare's base run. A place that is no point
    of a call `spans()` reads belongs to none. A file with a tagged template anywhere in it (an `` it.each`…` ``
    table's rows can be placed lines away) or a source map comment (it moves every place) trusts none of its
@@ -880,6 +881,10 @@ nothing else; and a result copied into a pull request by hand.
   step cannot follow is not compared for it. 5 findings on comparing runs are counted in #658, beside
   its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
   base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
+- **Relief for a call already out at the base finds the call by its text** (#722). A call that was out on the base
+  stays `left-out` when the pull request moves it or reformats it (the diff ignores whitespace, the text compare does
+  not), or when the base's file has another call with the same text. Each fails closed: make it run, keep it out, or
+  remove it.
 - **A test that reads a file from disk, rather than importing it, is not seen to use that file.** A change to that
   file can leave the test file uncompared (the owner's call, 2026-12-01, counted in #658).
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
@@ -1442,3 +1447,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-12-01 · MODIFIED · #685, the second review of #721: a changed test file counts only for a test file that imports it; a helper or table under a test name counts as any changed file does, so one no test file imports compares its package; a readme alone compares no test file the step cannot follow. The hold before the base run runs no filter. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #685, the last round of #721's review, on the owner's yes: a readme alone again compares the test files the step cannot follow; a file renamed away counts as deleted; a runnable test file under a snapshot folder counts as a changed file; the base swap removes the folders it leaves empty and stops on a tracked path that is not valid UTF-8; the hold keeps a mode the setup changed. Known limitations name tests that read a file by its path. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #722 builds D-057's relief, on the owner's yes: a call the pull request did not change, that the base's run of its file also places no test in, is `out-at-base`, a warning that never makes `nothing-judged` (§3.5, §4, §5). An added file, one the base's call does not list, and one whose places the base does not trust get no relief. A base run of the file that does not finish, writes no report or does not load stops the run. Known limitations say the base run's limits apply. Version stays 0.5.
+- 2026-12-01 · MODIFIED · #722, the review of #726: relief needs the base's file to have exactly one call with the call's text, and none from a base report that places a test in no call the step reads; a renamed file's stop names its path on the head in the excuse. Known limitations name a call moved, reformatted or with a twin. Version stays 0.5.

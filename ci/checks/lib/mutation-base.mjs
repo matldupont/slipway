@@ -35,15 +35,32 @@ export function baseListing(ctx) {
   };
 }
 
-const ways = (file) => `Make it load on the base branch, or excuse \`${esc(file)}\` in \`ci/exceptions.yaml\` with \`id: tests-can-fail#${esc(file)}\` and a date, then run \`pnpm tests-can-fail\` again.`;
+// What to do when a base run cannot be read: make the file load there, or excuse it by its path on the head, the path
+// `ci/exceptions.yaml` names it by.
+export const ways = (from, file = from) => `Make it load on the base branch, or excuse \`${esc(file)}\` in \`ci/exceptions.yaml\` with \`id: tests-can-fail#${esc(file)}\` and a date, then run \`pnpm tests-can-fail\` again.`;
+
+/**
+ * One run of a file on the base, at its base path `from`, inside onBase. One that hangs, writes no report or does not
+ * load the file is never a pass: the run stops, saying what it could not tell (`what`) and the ways out (`ways`).
+ */
+export async function baseRun(ctx, unit, from, what, file = from) {
+  const r = await runFile(ctx, { ...unit, file: from });
+  const why = `so this step cannot tell ${what}. ${ways(from, file)}`;
+  if (r.hung) throw new Stop(`The run of \`${esc(from)}\` on the base branch did not finish in its limit, ${why}`);
+  if (r.none) throw new Stop(`The test runner wrote no report of \`${esc(from)}\` on the base branch, ${why}\n${esc(lastLines(r.log))}`);
+  if (!r.loaded) throw new Stop(`The run of \`${esc(from)}\` on the base branch did not load it, ${why}\n${esc(lastLines(r.log))}`);
+  return r;
+}
 
 /**
  * #722's relief, inside onBase. `held` is each candidate: `{ unit, file, from, line, text, entry }`, a call of changed test
- * file `file` (at `from` on the base) that the head places no test in and the pull request did not change, and
- * `entry` its `narrowed` entry. Returns the entries for `notJudged`: `out-at-base` for a call whose text the base's
- * report also places no test in, one base call for each; `entry` for any other. A file the base's call does not list,
- * or whose places the base cannot trust, has no base evidence: its calls keep `entry` (decision-defaults §4). A base run
- * that hangs, writes no report or does not load the file stops the run.
+ * file `file` (at `from` on the base) that the head places no test in and that the pull request did not change; `entry` is
+ * its `narrowed` entry. Returns the entries for `notJudged`:
+ * `out-at-base` for a call whose text is one call of the base's file too, and one the base's report places no test in
+ * and that says no skip; `entry` for any other. A text two calls share is never matched, so a call that ran on the base
+ * cannot take the base's evidence of another (#726's review). A file the base's call does not list, whose places the
+ * base cannot trust, or whose base report places a test in no call the step reads, has no base evidence: its calls
+ * keep `entry` (decision-defaults §4). A base run that hangs, writes no report or does not load the file stops the run.
  */
 export async function outAtBase(ctx, held, listedAtBase) {
   const out = [];
@@ -51,28 +68,18 @@ export async function outAtBase(ctx, held, listedAtBase) {
   for (const h of held) byFile.set(h.file, [...(byFile.get(h.file) ?? []), h]);
   for (const [file, calls] of byFile) {
     const { unit, from } = calls[0];
-    const left = new Map();
+    const relieved = new Set();
     if ((await listedAtBase(unit)).has(from)) {
-      const r = await runFile(ctx, { ...unit, file: from });
-      const why = `so this step cannot tell which of the calls of \`${esc(file)}\` the base already left out. ${ways(from)}`;
-      if (r.hung) throw new Stop(`The run of \`${esc(from)}\` on the base branch did not finish in its limit, ${why}`);
-      if (r.none) throw new Stop(`The test runner wrote no report of \`${esc(from)}\` on the base branch, ${why}\n${esc(lastLines(r.log))}`);
-      if (!r.loaded) throw new Stop(`The run of \`${esc(from)}\` on the base branch did not load it, ${why}\n${esc(lastLines(r.log))}`);
-      placed({ ...unit, file: from }, r);
+      const r = placed({ ...unit, file: from }, await baseRun(ctx, unit, from, `which of the calls of \`${esc(file)}\` the base already left out`, file));
       const text = readFileSync(join(ctx.copy, from), 'utf8');
       const read = safely(spans, from, text);
       if (!read.unreadable && !read.untrusted) {
-        for (const c of newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text).unreported) {
-          if (!c.skip) left.set(c.text, (left.get(c.text) ?? 0) + 1);
-        }
+        const found = newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text);
+        if (found.groups.every((g) => g.read)) for (const c of found.unreported) if (!c.skip && c.alone) relieved.add(c.text);
       }
     }
     for (const h of calls) {
-      const n = left.get(h.text) ?? 0;
-      if (n > 0) {
-        left.set(h.text, n - 1);
-        out.push({ file, name: null, why: 'out-at-base', detail: `the runner reports no test in the call at line ${h.line}, nor in it on the base branch` });
-      } else out.push(h.entry);
+      out.push(relieved.has(h.text) ? { file, name: null, why: 'out-at-base', detail: `the runner reports no test in the call at line ${h.line}, nor in it on the base branch` } : h.entry);
     }
   }
   return out;

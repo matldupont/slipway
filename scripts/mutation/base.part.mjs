@@ -56,4 +56,14 @@ test('a renamed file is run on the base at its old path; with no base run of the
   ({ status, record } = q.run());
   assert.equal(status, 0, record?.stopped);
   assert.deepEqual(record.notJudged.map((n) => [n.file, n.why]), [[FILE, 'narrowed']]);
+  // A renamed file whose base run writes no report is excused by its path on the head, the one the excuse is read by.
+  // flag.ts lacks `head` on the base only, so only the base run writes no report.
+  const FLAG = 'pkgs/app/src/flag.ts';
+  const r = project({ base: { 'pkgs/app/src/cart.ts': CART, [FILE]: BASE, [FLAG]: 'export const at = "base";\n' }, config: { tests: { old: KILL }, noResultWhen: [{ file: FLAG, line: 1, has: 'head' }] } });
+  t.after(() => r.remove());
+  r.commit({ [FILE]: null, [MOVED]: TOUCHED, [FLAG]: 'export const at = "head";\n' });
+  ({ status, record } = r.run());
+  assert.equal(status, 2, JSON.stringify(record?.notJudged));
+  assert.match(record.stopped, /wrote no report of `pkgs\/app\/src\/cart\.test\.ts` on the base branch/);
+  assert.match(record.stopped, /excuse `pkgs\/app\/src\/moved\.test\.ts` in `ci\/exceptions\.yaml` with `id: tests-can-fail#pkgs\/app\/src\/moved\.test\.ts`/);
 });

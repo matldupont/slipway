@@ -7,10 +7,9 @@ import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join, posix } from 'node:path';
 import { imports, spans } from './mutants.mjs';
-import { esc, reportOf, runFile, Stop } from './mutation-calls.mjs';
-import { baseListing, onBase, outAtBase } from './mutation-base.mjs';
+import { reportOf } from './mutation-calls.mjs';
+import { baseListing, baseRun, onBase, outAtBase } from './mutation-base.mjs';
 import { EXTENSIONS, isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
-import { lastLines } from './mutation-processes.mjs';
 import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
 
@@ -199,16 +198,9 @@ export function reachedPackages({ copy, tracked, packages, outside }) {
   return out;
 }
 
-const again = 'then run `pnpm tests-can-fail` again';
-const ways = (file) => `Make it load on the base branch, or excuse \`${esc(file)}\` in \`ci/exceptions.yaml\` with \`id: tests-can-fail#${esc(file)}\` and a date, ${again}.`;
-
-// One run on the base: hung, no report, or a file that did not load is never a pass.
+// One run on the base: hung, no report, or a file that did not load is never a pass (baseRun).
 async function baseCounts(ctx, unit, file) {
-  const r = await runFile(ctx, { ...unit, file });
-  if (r.hung) throw new Stop(`The run of \`${esc(file)}\` on the base branch did not finish in its limit, so this step cannot tell which of its tests a change outside every test file adds. ${ways(file)}`);
-  if (r.none) throw new Stop(`The test runner wrote no report of \`${esc(file)}\` on the base branch, so this step cannot tell which of its tests a change outside every test file adds. ${ways(file)}\n${esc(lastLines(r.log))}`);
-  if (!r.loaded) throw new Stop(`The run of \`${esc(file)}\` on the base branch did not load it, so this step cannot tell which of its tests a change outside every test file adds. ${ways(file)}\n${esc(lastLines(r.log))}`);
-  return nameCounts(r.tests);
+  return nameCounts((await baseRun(ctx, unit, file, 'which of its tests a change outside every test file adds')).tests);
 }
 
 /**

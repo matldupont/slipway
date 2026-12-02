@@ -169,6 +169,46 @@ test('an untouched test call the base places a test in and the head does not sta
   assert.match(r.json.findings[0].detail, /the runner reports no test in the call at line 9\.$/);
 });
 
+// #726's review: relief is matched by the call's text, so only a text one call of the file has, on the base and the
+// head, says which call it is. A call that ran on the base never takes another's evidence, and a base report that places
+// a test in no call the step reads, or a call the base skipped, gives none.
+const ROWS = 'pkgs/app/src/rows.ts';
+const EACH = "it.each(rows)('row %i', (r) => {\n  expect(add(1, 2)).toBe(3);\n});\n";
+const ROWS_ONE = "export const rows = [\n  'row:1',\n];\n";
+const ROWS_NONE = 'export const rows = [\n];\n';
+const tabled = (file, config = {}) => project({ base: { 'pkgs/app/src/cart.ts': CART, [ROWS]: ROWS_ONE, [FILE]: file }, config: { tests: { old: OLD }, rowsFrom: { 'row %i@9': { file: ROWS, has: 'row:' }, 'row %i@13': { file: 'pkgs/app/src/none.ts', has: 'row:' } }, ...config } });
+test('a call that ran on the base never takes the relief of a dead call with the same text, deleted or kept (#722, #726)', (t) => {
+  // Lines 9-11 run one row on the base; lines 13-15, the same text reading a table that is not there, are out at the base.
+  const both = `${testFile(['old'])}\nimport { rows } from './rows';\n${EACH}\n${EACH}`;
+  for (const head of [`${testFile(['old'])}\nimport { rows } from './rows';\n${EACH}`, `${both}// touched\n`]) {
+    const p = tabled(both);
+    removeAll(t, p);
+    p.commit({ [ROWS]: ROWS_NONE, [FILE]: head });
+    const r = mt1(p);
+    assert.equal(r.status, 1, r.out);
+    assert.ok(r.ids.every((id) => id === `${FILE}#left-out`) && r.ids.length >= 1, r.out);
+    assert.deepEqual(r.warned, [], r.out);
+  }
+});
+
+test('a base report that places a test in no call the step reads gives no relief (#722, #726)', (t) => {
+  const base = `${testFile(['old'])}\nimport { rows } from './rows';\n${EACH}`;
+  const p = tabled(base, { placeAt: { 'row 1': { line: 3, column: 1 } } });
+  removeAll(t, p);
+  p.commit({ [ROWS]: ROWS_NONE, [FILE]: `${base}// touched\n` });
+  const r = mt1(p);
+  assert.deepEqual([r.status, r.ids, r.warned], [1, [`${FILE}#left-out`], []], r.out);
+});
+
+test('a call the base skipped, unskipped by the pull request around it and still out, stays left out (#722, #726)', (t) => {
+  const inside = (open) => `${testFile(['old'])}\n${open}('d', () => {\n${gated()}});\n`;
+  const p = routed({ base: inside('describe.skip') });
+  removeAll(t, p);
+  p.commit({ [FILE]: inside('describe') });
+  const r = mt1(p);
+  assert.deepEqual([r.status, r.ids, r.warned], [1, [`${FILE}#left-out`], []], r.out);
+});
+
 test('an untouched test call that says skip, reported or not, stays the owner\'s skip (D-057)', (t) => {
   const base = `${testFile(['old'])}\n${gated('.skip')}`;
   const p = routed({ base });
