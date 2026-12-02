@@ -211,6 +211,7 @@ async function body(root, record, ctx) {
   const excused = Boolean(mechanical && !record.mechanicalSpent);
   const mechanicalWhy = excused ? `${mechanical.reason} (until ${mechanical.expires})` : null;
   const units = [];
+  const held = [];
   const listedBy = new Map();
   for (const pkg of listing) {
     const entries = byPackage.get(pkg) ?? [];
@@ -257,16 +258,23 @@ async function body(root, record, ctx) {
       if (!entry.identical && !lines.added.size && !lines.removedAfter.length) record.whitespaceOnly.push({ file: entry.file });
       // A new test the clean run skips is not judged (§3.8).
       for (const g of found.groups.filter((x) => !x.run)) record.notJudged.push(skippedEntry(entry.file, g));
-      for (const c of found.unreported) record.notJudged.push(excused ? { file: entry.file, name: null, why: 'mechanical', detail: mechanicalWhy } : unreportedEntry(entry.file, c));
+      for (const c of found.unreported) {
+        if (excused) record.notJudged.push({ file: entry.file, name: null, why: 'mechanical', detail: mechanicalWhy });
+        // A call this pull request did not change waits for the base's run of the file, at its path on the base (#722,
+        // compareRuns). An added file has no base evidence (decision-defaults §4).
+        else if (!c.untrusted && !c.skip && !c.changed && !entry.added) held.push({ unit: by.unit, file: entry.file, from: entry.from, line: c.line, text: c.text, entry: unreportedEntry(entry.file, c) });
+        else record.notJudged.push(unreportedEntry(entry.file, c));
+      }
       const run = found.groups.filter((g) => g.run);
       if (run.length) units.push({ ...by.unit, file: entry.file, text, expects: read.unreadable ? [] : read.expects, groups: run, first: report ?? undefined });
     }
   }
 
-  // D-057 (#685): the test files a change outside every test file reaches, compared on the base and the head.
+  // D-057 (#685): the test files a change outside every test file reaches, compared on the base and the head; and the
+  // held calls' base runs (#722).
   const skip = (file, pkg) => (keptOut(config, pkg, file) ? 'kept-out' : live(`tests-can-fail#${file}`) ? 'excused' : null);
   const set = compareSet({ copy: ctx.copy, tracked, packages, outside, listed: listedBy, changedTests: new Set(changed.filter((c) => !c.same).map((c) => c.file)), skip });
-  units.push(...await compareRuns({ ctx, record, top, set, excused, mechanicalWhy }));
+  units.push(...await compareRuns({ ctx, record, top, set, held, excused, mechanicalWhy }));
   if (excused) {
     record.mechanical = true;
     for (const unit of units) for (const g of unit.groups) record.notJudged.push({ file: unit.file, name: g.name, why: 'mechanical', detail: mechanicalWhy });

@@ -90,7 +90,8 @@ export function verdict(record, { registry = [], today, head = null }) {
   // §4: none of the new tests judged, and one of them not judged for a reason the owner did not give. A left-out test
   // is its own finding above, so it is not counted twice.
   const total = record.tests.length + record.notJudged.length;
-  const given = (n) => m.OWNER_GAVE.includes(n.why) || n.why === 'skipped' || (n.why === 'other-runner' && otherRunner);
+  // `out-at-base` (#722): the call was out before this pull request and did not change, so it is no reason this one gave.
+  const given = (n) => m.OWNER_GAVE.includes(n.why) || n.why === 'skipped' || n.why === 'out-at-base' || (n.why === 'other-runner' && otherRunner);
   const notGiven = record.notJudged.filter((n) => !given(n) && !m.isLeftOut(n));
   if (total > 0 && record.tests.length === 0 && notGiven.length) {
     const counted = {};

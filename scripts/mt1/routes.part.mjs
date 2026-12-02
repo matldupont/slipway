@@ -135,14 +135,34 @@ test('a new test call the runner reports no test in is narrowed, never a silent 
   assert.ok(w.detail.replace(`\`${FILE}\``, '').length <= 160 && w.fix.length <= 160, w.detail);
 });
 
-test('an untouched test call the runner reports no test in fails the pull request, named by its line (D-057)', (t) => {
+// #722: an untouched call the base's run also places no test in was out before this pull request. It is named
+// `out-at-base`, a warning: never a finding, and never what makes nothing-judged.
+test('an untouched test call the base also places no test in is out-at-base: named by its line, never a finding (#722)', (t) => {
   const base = `${testFile(['old'])}\n${gated()}`;
   const p = routed({ base });
   removeAll(t, p);
   p.commit({ [FILE]: `${base}// touched\n` });
   const r = mt1(p);
+  assert.deepEqual([r.status, r.ids, r.warned], [0, [], [`${FILE}#not-judged/out-at-base`]], r.out);
+  assert.match(r.json.warnings[0].detail, /the runner reports no test in the call at line 8, nor in it on the base branch\.$/);
+  assert.match(r.json.warnings[0].fix, /^Make it run, keep it out in `ci\/tests-can-fail\.yaml`, or remove it/);
+  // The same call with a line of its own changed is this pull request's: a left-out finding, though the base left it out.
+  p.commit({ [FILE]: `${testFile(['old'])}\n${gated().replace('add(1, 2)', 'add(2, 1)')}` });
+  const changed = mt1(p);
+  assert.deepEqual([changed.status, changed.ids, changed.warned], [1, [`${FILE}#left-out`], []], changed.out);
+});
+
+test('an untouched test call the base places a test in and the head does not stays a left-out finding (#722)', (t) => {
+  // The call makes one row for each line of rows.ts holding `row:`: the base has one, the head none.
+  const ROWS = 'pkgs/app/src/rows.ts';
+  const each = "import { rows } from './rows';\nit.each(rows)('row %i', (r) => {\n  expect(add(1, 2)).toBe(3);\n});\n";
+  const base = `${testFile(['old'])}\n${each}`;
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, [ROWS]: "export const rows = [\n  'row:1',\n];\n", [FILE]: base }, config: { tests: { old: OLD }, rowsFrom: { 'row %i': { file: ROWS, has: 'row:' } } } });
+  removeAll(t, p);
+  p.commit({ [ROWS]: 'export const rows = [\n];\n', [FILE]: `${base}// touched\n` });
+  const r = mt1(p);
   assert.deepEqual([r.status, r.ids, r.warned], [1, [`${FILE}#left-out`], []], r.out);
-  assert.match(r.json.findings[0].detail, /the runner reports no test in the call at line 8\.$/);
+  assert.match(r.json.findings[0].detail, /the runner reports no test in the call at line 9\.$/);
 });
 
 test('an untouched test call that says skip, reported or not, stays the owner\'s skip (D-057)', (t) => {
