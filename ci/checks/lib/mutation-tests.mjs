@@ -50,6 +50,35 @@ export function workspacePackages(copy) {
 }
 export const packageOf = (packages, file) => packages.find((p) => p.dir === '' || file.startsWith(`${p.dir}/`)) ?? null;
 export const within = (pkg, file) => (pkg.dir ? file.slice(pkg.dir.length + 1) : file);
+// The `keep-out:` entry of ci/tests-can-fail.yaml that names a file or a folder above it, or undefined (§3.3).
+export const keptOut = (config, pkg, file) => config.keepOut.find((k) => k.package === pkg.name && (within(pkg, file) === k.path || within(pkg, file).startsWith(`${k.path}/`)));
+
+/**
+ * §3.3, §3.7: which changed test files can be judged at all, by package; the rest go in the record. `stop` names a test
+ * file when no package uses Vitest and no `tests-can-fail#other-runner` entry says so.
+ */
+export function byPackageOf({ changed, packages, config, excuse, live, record }) {
+  const anyVitest = packages.some((p) => p.vitest);
+  const byPackage = new Map();
+  const notJudged = (file, why, detail = null) => record.notJudged.push({ file, name: null, why, detail });
+  for (const entry of changed) {
+    const { file } = entry;
+    const pkg = packageOf(packages, file);
+    if (!pkg) {
+      notJudged(file, 'no-package');
+      continue;
+    }
+    const kept = keptOut(config, pkg, file);
+    const excused = kept ? null : excuse(file);
+    if (kept) notJudged(file, 'kept-out', kept.reason);
+    else if (excused) notJudged(file, 'excused', `${excused.reason} (until ${excused.expires})`);
+    else if (pkg.vitest) byPackage.set(pkg, [...(byPackage.get(pkg) ?? []), entry]);
+    else if (!/\.(?:test|spec)\.[^/]+$/.test(file)) record.notTests.push({ file });
+    else if (!anyVitest && !live('tests-can-fail#other-runner')) return { byPackage, stop: file };
+    else notJudged(file, 'other-runner', pkg.name);
+  }
+  return { byPackage, stop: null };
+}
 
 // Where the runner places a test: the offset of its line and column (both counted from 1) in the file's text, or null
 // when that place is not in the text. A test belongs to the call one of whose points (spans()) is its place (#655).
@@ -111,7 +140,7 @@ export const unreportedEntry = (file, c) => (c.untrusted
 
 // A relative import, resolved to a tracked file inside the repository: as written, with each extension, `.js` read as
 // its TypeScript source, or as a folder's index.
-function resolve(tracked, fromFile, spec) {
+export function resolve(tracked, fromFile, spec) {
   const target = posix.normalize(posix.join(posix.dirname(fromFile), spec));
   if (target === '..' || target.startsWith('../') || posix.isAbsolute(target)) return null;
   if (tracked.has(target)) return target;
@@ -121,7 +150,7 @@ function resolve(tracked, fromFile, spec) {
   return null;
 }
 
-function entryOf(tracked, pkg) {
+export function entryOf(tracked, pkg) {
   const exp = pkg.json.exports;
   const dot = typeof exp === 'string' ? exp : exp?.['.'];
   const named = [typeof dot === 'string' ? dot : dot?.import ?? dot?.default, pkg.json.module, pkg.json.main].filter((x) => typeof x === 'string');

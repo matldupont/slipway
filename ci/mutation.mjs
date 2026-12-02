@@ -17,10 +17,11 @@ import { IN_NO_CALL } from './checks/lib/mt1-messages.mjs';
 import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
-import { changedFiles, changedLines, defaultBranch, isRunnableName, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
+import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
+import { changedFiles, changedLines, defaultBranch, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
-import { newTests, packageOf, safely, skippedEntry, unreportedEntry, within, workspacePackages } from './checks/lib/mutation-tests.mjs';
+import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
 import { readTestsCanFail, readTimeLimit, runnerCall, unreadableScript } from './checks/lib/runner-call.mjs';
 import { isRecordedMajor } from './checks/lib/runner-output.mjs';
 import { readList } from './checks/lib/yaml-list.mjs';
@@ -37,7 +38,7 @@ export const emptyRecord = (limit) => ({
   head: null, base: null, seconds: 0, budget: BUDGET_SECONDS, limit, outOfTime: false, stopped: null, signal: null,
   uncommitted: 0, changedTestFiles: [], runs: [], order: [], tests: [], neverRun: [], notJudged: [], unreadable: [],
   support: [], noChange: [], notTests: [], whitespaceOnly: [], removedTestFiles: 0, mechanical: false, mechanicalSpent: false,
-  excuseProblems: [], capped: [], leftProcesses: 0,
+  excuseProblems: [], capped: [], leftProcesses: 0, compared: [],
 });
 
 // §1: each run first removes the tests-can-fail-* folders of the temporary directory more than a day old.
@@ -135,11 +136,12 @@ async function body(root, record, ctx) {
   } catch (e) {
     throw new Stop(esc(e.message));
   }
-  const { tests: changed, paths, removed } = changedFiles(top, record.base, record.head);
+  const { tests: changed, paths, removed, deleted } = changedFiles(top, record.base, record.head);
   record.removedTestFiles = removed;
   record.changedTestFiles = changed.map((c) => c.file);
   ctx.say(`${changed.length} changed test files, ${removed} removed or renamed away`);
-  if (!changed.length) return;
+  // D-057 (#685): a change outside every test file can bring new tests into a test file it did not change.
+  if (!changed.length && ![...paths, ...deleted].some((p) => !isTestFile(p))) return;
 
   // §3.7: the registry is read from the commit; the mechanical entry counts only in the change that adds it.
   let registry;
@@ -177,28 +179,12 @@ async function body(root, record, ctx) {
   }
 
   // §3.3, §3.7: which changed test files can be judged at all.
-  const anyVitest = packages.some((p) => p.vitest);
-  const byPackage = new Map();
-  const notJudged = (file, why, detail = null) => record.notJudged.push({ file, name: null, why, detail });
-  for (const entry of changed) {
-    const { file } = entry;
-    const pkg = packageOf(packages, file);
-    if (!pkg) {
-      notJudged(file, 'no-package');
-      continue;
-    }
-    const inPkg = within(pkg, file);
-    const kept = config.keepOut.find((k) => k.package === pkg.name && (inPkg === k.path || inPkg.startsWith(`${k.path}/`)));
-    const excused = kept ? null : excuse(file);
-    if (kept) notJudged(file, 'kept-out', kept.reason);
-    else if (excused) notJudged(file, 'excused', `${excused.reason} (until ${excused.expires})`);
-    else if (pkg.vitest) byPackage.set(pkg, [...(byPackage.get(pkg) ?? []), entry]);
-    else if (!/\.(?:test|spec)\.[^/]+$/.test(file)) record.notTests.push({ file });
-    else if (!anyVitest && !live('tests-can-fail#other-runner')) {
-      throw new Stop(`\`${esc(file)}\` was added or changed, and no package here uses Vitest, the only test runner this step can judge.`);
-    } else notJudged(file, 'other-runner', pkg.name);
-  }
-  if (!byPackage.size) return;
+  const { byPackage, stop } = byPackageOf({ changed, packages, config, excuse, live, record });
+  if (stop) throw new Stop(`\`${esc(stop)}\` was added or changed, and no package here uses Vitest, the only test runner this step can judge.`);
+  // D-057 (#685): the packages a change outside every test file reaches have their calls listed too.
+  const outside = outsideOf(paths, deleted, packages);
+  const listing = new Set([...byPackage.keys(), ...reachedPackages({ copy: ctx.copy, tracked, packages, outside })]);
+  if (!listing.size) return;
 
   // §3.4: the install, then ci/before-verify.sh, whose services are kept until the run ends.
   ctx.say('installing in the copy');
@@ -206,7 +192,7 @@ async function body(root, record, ctx) {
   ctx.checkpoint(install);
   if (install.status !== 0) throw new Stop(`The install in the copy of this commit failed:\n${esc(lastLines(join(ctx.dir, 'install.log')))}`);
   const versions = new Map();
-  for (const pkg of byPackage.keys()) {
+  for (const pkg of listing) {
     const version = vitestVersion(ctx.copy, pkg);
     if (!isRecordedMajor(version)) throw new Stop(`\`${esc(pkg.name)}\` has Vitest ${esc(version ?? 'of no version this step can read')}, and this step was written for Vitest 4 and 5. It reads the runner's output only as recorded for those.`);
     versions.set(pkg, version);
@@ -225,7 +211,9 @@ async function body(root, record, ctx) {
   const excused = Boolean(mechanical && !record.mechanicalSpent);
   const mechanicalWhy = excused ? `${mechanical.reason} (until ${mechanical.expires})` : null;
   const units = [];
-  for (const [pkg, entries] of byPackage) {
+  const listedBy = new Map();
+  for (const pkg of listing) {
+    const entries = byPackage.get(pkg) ?? [];
     const scripts = config.runs.get(pkg.name) ?? (typeof pkg.json.scripts?.test === 'string' ? [pkg.json.scripts.test] : []);
     const listed = [];
     for (const script of scripts) {
@@ -235,6 +223,7 @@ async function body(root, record, ctx) {
       record.runs.push({ package: pkg.name, call: script, version: unit.version });
       listed.push({ unit, tests: await listTests(ctx, unit) });
     }
+    listedBy.set(pkg, listed);
     for (const entry of entries) {
       const by = listed.find((l) => l.tests.some((t) => t.file === entry.file));
       // Only a regular file the commit tracks is read. A symlink or a submodule with a test name, or that a run lists, is
@@ -274,6 +263,10 @@ async function body(root, record, ctx) {
     }
   }
 
+  // D-057 (#685): the test files a change outside every test file reaches, compared on the base and the head.
+  const skip = (file, pkg) => (keptOut(config, pkg, file) ? 'kept-out' : live(`tests-can-fail#${file}`) ? 'excused' : null);
+  const set = compareSet({ copy: ctx.copy, tracked, packages, outside, listed: listedBy, changedTests: new Set(changed.filter((c) => !c.same).map((c) => c.file)), skip });
+  units.push(...await compareRuns({ ctx, record, top, set, excused, mechanicalWhy }));
   if (excused) {
     record.mechanical = true;
     for (const unit of units) for (const g of unit.groups) record.notJudged.push({ file: unit.file, name: g.name, why: 'mechanical', detail: mechanicalWhy });

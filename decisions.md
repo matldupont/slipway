@@ -1672,10 +1672,15 @@ findings are open in #658, and a third route is open: a change outside every tes
   option they chose: when a pull request changes anything outside the test files (code, config or setup), the test
   files that use it run on the base and on the pull request, and a test the second run has more of is new and judged.
   When the step cannot tell which test files use the change, or a config or setup file changed, it takes every test
-  file in that package. Built in #685.
+  file in that package. Built in #685. Outside every package, only named root files count. The owner, 2026-12-01, in
+  #685: "Named root files only (Second opinion's pick)". The root `package.json`, `pnpm-workspace.yaml`, a root
+  runner or TypeScript config, `ci/before-verify.sh` or a tracked `.env` file compares every package. Any other file
+  outside every package compares nothing.
 - **The costs** (#656). Old tests that never fail, in a test file the pull request touches, become findings on that
   pull request: they are fixed, or excused with a dated entry in `ci/exceptions.yaml`. Judging runs every test in the
-  file, not only the changed ones. A change outside every test file adds two clean runs of the test files that use it.
+  file, not only the changed ones. A change outside every test file adds two clean runs of the test files that use it,
+  or of every test file in a package when the step cannot tell which use it. A file outside every package adds them
+  only when it is a named root file (#685).
 - **#658.** This closes both of its high findings, through #684. Its 3 other findings stay open in #658.
 - **For #681** (the Second opinion's advice, relayed by the orchestrator, not the owner's words; #681 takes it on).
   Judging every test in a touched file makes runs longer, so #681's per-test budget and its time-limit

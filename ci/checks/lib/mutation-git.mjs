@@ -3,6 +3,7 @@
 // Every call goes through trustedGit's environment, and nothing here writes to the project or its .git.
 
 import { execFileSync } from 'node:child_process';
+import { cpSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
@@ -17,6 +18,8 @@ export function looksLikeTest(path) {
 }
 // §3.5: a name a runner would pick up, so a file of it no call lists is a finding.
 export const isRunnableName = (path) => EXTENSIONS.some((e) => path.endsWith(`.test${e}`) || path.endsWith(`.spec${e}`));
+// D-057: a changed test file, judged whole; every other changed path is a change outside every test file.
+export const isTestFile = (path) => looksLikeTest(path) && isRunnableName(path);
 
 const git = (root, args) => trustedGit(root, args);
 const tryGit = (root, args) => {
@@ -48,7 +51,8 @@ export const mergeBase = (root, a, b) => git(root, ['merge-base', a, b]).trim();
 
 /**
  * The files the change touches (§3.2): each changed test file by its path at head (and whether the change adds it),
- * the count removed or renamed away from a test name, and every path changed at head. Blob ids decide what changed
+ * the count removed or renamed away from a test name, every path changed at head, and in `deleted` each path the change
+ * deletes or renames away that is not a test file (isTestFile). Blob ids decide what changed
  * (D-057): `identical` is a file of the same type (a file, a link) whose content is the base's, and `same` is one of
  * those at the same path, a change of mode alone, so it judges nothing. An identical rename or copy is judged. A `same`
  * file stays listed, so one no run picks up is still never-run.
@@ -57,6 +61,7 @@ export function changedFiles(root, base, head) {
   const words = git(root, ['diff', '--raw', '-z', '-M', '--no-abbrev', '--no-ext-diff', base, head]).split('\0');
   const tests = [];
   const paths = [];
+  const deleted = [];
   let removed = 0;
   const entry = (file, from, added, identical) => ({ file, from, added, identical, same: identical && from === file });
   for (let i = 0; i < words.length - 1; ) {
@@ -69,17 +74,21 @@ export function changedFiles(root, base, head) {
       paths.push(to);
       if (looksLikeTest(to)) tests.push(entry(to, from, false, identical));
       else if (looksLikeTest(from) && status.startsWith('R')) removed += 1;
+      // A rename takes the file away from its old path, as a deletion does (D-057).
+      if (status.startsWith('R') && !isTestFile(from)) deleted.push(from);
     } else {
       const path = words[i++];
       if (status === 'D') {
         if (looksLikeTest(path)) removed += 1;
+        // A deleted helper or table under a test name is a deleted file a test file may use (D-057).
+        if (!isTestFile(path)) deleted.push(path);
         continue;
       }
       paths.push(path);
       if (looksLikeTest(path)) tests.push(entry(path, path, status === 'A', identical));
     }
   }
-  return { tests, paths, removed };
+  return { tests, paths, removed, deleted };
 }
 
 /**
@@ -121,9 +130,150 @@ export const uncommitted = (root) => git(root, ['--no-optional-locks', 'status',
 
 // §3.4: the tree of head written out into `copy` through an index file of its own in `dir`, so nothing is registered
 // in the project's .git and its index is not touched.
-export function writeCopy(root, head, dir, copy) {
+export const writeCopy = (root, head, dir, copy) => writeTree(root, head, dir, copy);
+
+/**
+ * One commit's tree written over the copy (§3.4, §3.5, D-057): every file it tracks written again, and each file only
+ * `other` tracks removed, so the copy's tracked files are that commit's exactly. What the install and
+ * ci/before-verify.sh made at a path neither tracks stays; holdMade keeps the rest of it across a swap.
+ */
+export function writeTree(root, rev, dir, copy, other = null) {
+  const run = gitIn(root, dir);
+  if (other !== null) {
+    const keep = namesAt(run, rev);
+    for (const path of namesAt(run, other)) {
+      if (keep.has(path) || !insideCopy(copy, path)) continue;
+      rmSync(posix.join(copy, path), { force: true, recursive: true });
+      // A folder the removal leaves empty goes too, up to the first that is not empty, never past the copy: a test
+      // that lists a folder sees the commit's tree, not an empty folder of the other's.
+      for (let at = posix.dirname(path); at !== '.' && insideCopy(copy, posix.join(at, 'x')); at = posix.dirname(at)) {
+        try {
+          rmdirSync(posix.join(copy, at));
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+  run(['read-tree', rev]);
+  run(['checkout-index', '-a', '-f', `--prefix=${copy}/`]);
+}
+
+const gitIn = (root, dir) => {
   const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
-  const run = (args) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, stdio: ['ignore', 'ignore', 'pipe'] });
-  run(['read-tree', head]);
-  run(['checkout-index', '-a', `--prefix=${copy}/`]);
+  return (args, input, encoding = 'utf8') => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20 });
+};
+const namesAt = (run, rev) => new Set(treeOf(run, rev).map((e) => e.path));
+
+/**
+ * A commit's tree, read as bytes: `{ mode, type, oid, path }` for each entry. A path that is not the same bytes once
+ * read as text stops the run, since a file this step cannot name exactly is one it cannot remove or keep.
+ */
+export function treeOf(run, rev) {
+  return splitTree(run(['ls-tree', '-r', '-z', rev], undefined, 'buffer'));
+}
+export function splitTree(buf) {
+  const out = [];
+  for (let at = 0; at < buf.length; ) {
+    let end = buf.indexOf(0, at);
+    if (end < 0) end = buf.length;
+    const raw = buf.subarray(at, end);
+    at = end + 1;
+    const tab = raw.indexOf(9);
+    const path = raw.subarray(tab + 1).toString('utf8');
+    if (!Buffer.from(path, 'utf8').equals(raw.subarray(tab + 1))) throw new Error('A tracked path is not valid UTF-8, so this step cannot name it exactly. Rename it, then run `pnpm tests-can-fail` again.');
+    const [mode, type, oid] = raw.subarray(0, tab).toString('utf8').split(' ');
+    out.push({ mode, type, oid, path });
+  }
+  return out;
+}
+
+/**
+ * Whether a path's folder, links followed, is inside the copy: a path is never removed or saved through a link that
+ * leads out of it. A folder that is not there holds nothing to remove. Anything else stops the run.
+ */
+export function insideCopy(copy, path) {
+  let parent;
+  try {
+    parent = realpathSync(posix.dirname(posix.join(copy, path)));
+  } catch {
+    return false;
+  }
+  if (parent === copy || parent.startsWith(`${copy}/`)) return true;
+  throw new Error(`\`${path}\` in the copy sits under a link that leads outside it, so this step will not remove or save it.`);
+}
+
+function nearestInside(copy, path) {
+  let at = posix.dirname(posix.join(copy, path));
+  while (!there(at)) at = posix.dirname(at);
+  return insideCopy(copy, posix.join(posix.relative(copy, at), 'x'));
+}
+
+// A link is copied as the text it holds, so one that leads nowhere from where it is kept is still kept; anything else
+// is copied whole.
+const place = (from, to) => (lstatSync(from).isSymbolicLink() ? symlinkSync(readlinkSync(from), to) : cpSync(from, to, { recursive: true, verbatimSymlinks: true }));
+
+const there = (abs) => {
+  try {
+    lstatSync(abs);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What the head's install and ci/before-verify.sh made or changed among the paths a swap to `base` and back rewrites
+ * (D-057): a tracked file of the head's they changed, and a file at a path only the base tracks. Each is saved in `dir`
+ * before the swap; `restore()`, after the head's tree is written back, puts each back as it was, or removes it.
+ */
+export function holdMade(root, head, base, dir, copy) {
+  const run = gitIn(root, dir);
+  const inHead = namesAt(run, head);
+  const made = [...namesAt(run, base)].filter((p) => !inHead.has(p));
+  // A tracked file of the head's differs when its bytes do, hashed with no filter, so no filter the pull request's
+  // attributes name runs. A file a smudge or line-ending rule rewrote reads as changed and is kept as it is.
+  const changed = [];
+  const files = [];
+  for (const { mode, type, oid, path } of treeOf(run, head)) {
+    if (type !== 'blob') continue;
+    let stat = null;
+    try {
+      stat = insideCopy(copy, path) ? lstatSync(posix.join(copy, path)) : null;
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+    // A link, a file the setup turned into something else, a mode it changed, and a path `--stdin-paths` cannot carry
+    // (a line break, or a carriage return it drops) are kept as changed.
+    if (!stat || !stat.isFile() || (stat.mode & 0o100 ? '100755' : '100644') !== mode || /[\r\n]/.test(path)) changed.push(path);
+    else files.push({ path, oid });
+  }
+  if (files.length) {
+    const input = files.map((f) => posix.join(copy, f.path)).join('\n');
+    const oids = gitIn(root, dir)(['hash-object', '--no-filters', '--stdin-paths'], input).split('\n');
+    files.forEach((f, k) => oids[k] !== f.oid && changed.push(f.path));
+  }
+  const held = [];
+  for (const path of new Set([...changed, ...made])) {
+    const from = posix.join(copy, path);
+    if (insideCopy(copy, path) && there(from)) {
+      const saved = posix.join(dir, 'held', path);
+      mkdirSync(posix.dirname(saved), { recursive: true });
+      place(from, saved);
+      held.push({ path, saved });
+      // A tracked file of the head's the setup removed is removed again.
+    } else if (inHead.has(path)) held.push({ path, saved: null });
+  }
+  return {
+    restore() {
+      for (const { path, saved } of held) {
+        const to = posix.join(copy, path);
+        // The nearest folder that is there is checked first, so no folder is made through a link out of the copy.
+        if (saved && nearestInside(copy, path)) mkdirSync(posix.dirname(to), { recursive: true });
+        if (!insideCopy(copy, path)) continue;
+        rmSync(to, { force: true, recursive: true });
+        if (saved) place(saved, to);
+      }
+    },
+  };
 }

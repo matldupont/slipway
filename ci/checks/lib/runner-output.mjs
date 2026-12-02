@@ -64,6 +64,14 @@ export function readResult(value, pkg, version) {
 
 export const notRun = (status) => NOT_RUN.has(status);
 
+// How many times a run's report holds each test name (D-057, #685): two runs are compared by these counts, never as
+// sets, so a second row with a name the base already had is new.
+export function nameCounts(tests) {
+  const counts = new Map();
+  for (const t of tests) counts.set(t.name, (counts.get(t.name) ?? 0) + 1);
+  return counts;
+}
+
 // The first frame of a stack: the absolute file and line, or null when it cannot be read.
 function firstFrame(message) {
   const frame = message.split('\n').find((l) => /^\s+at\s/.test(l));
