@@ -11,7 +11,7 @@ Amends: D-057 changes §3.1, §3.2 and §3.5: every test in a changed test file 
 
 Amends: D-057 changes §3.2, §3.5 and §3.10: a change outside every test file is found by comparing runs on the base and the head (#685).
 
-Amends: D-057 changes §3.5, §4 and §5: a call the pull request did not change, that the base's run also places no test in, is `out-at-base`, not a finding (#722).
+Amends: D-057 changes §3.5, §4 and §5: a call the pull request did not change, that the base's run also places no test in, is `out-at-base`, not a finding, when its text names one call on each side (#722).
 
 ## Problem
 
@@ -884,9 +884,11 @@ nothing else; and a result copied into a pull request by hand.
   its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
   base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
 - **Relief for a call already out at the base needs a text only it has** (#722). A call that was out on the base
-  stays `left-out` when another call of its file has the same text, whitespace aside, on the base or the head, or
-  when the pull request moves it or changes its text, whitespace included, though the step's own diff (§3.1) ignores
-  whitespace. Each fails closed: make it run, keep it out, or remove it. The relief does not judge a test the pull
+  stays `left-out` when another call of its file has the same text, whitespace aside, on the base or the head, when
+  the pull request changes its text, whitespace included, though the step's own diff (§3.1) ignores whitespace, or
+  when a line of it is in that diff. Each fails closed: make it run, keep it out, or remove it. A call that moves with
+  none of its lines in the diff (the lines around it moved instead), or a copy uncommented where the original was
+  deleted, keeps the relief while its text names one call on each side. The relief does not judge a test the pull
   request deletes: a deleted test is no finding here, with relief or without it.
 - **A test that reads a file from disk, rather than importing it, is not seen to use that file.** A change to that
   file can leave the test file uncompared (the owner's call, 2026-12-01, counted in #658).

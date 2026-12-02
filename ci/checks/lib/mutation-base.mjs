@@ -74,12 +74,13 @@ export async function outAtBase(ctx, held, listedAtBase) {
       const r = placed({ ...unit, file: from }, await baseRun(ctx, unit, from, `which of the calls of \`${esc(file)}\` the base already left out`, file));
       const text = readFileSync(join(ctx.copy, from), 'utf8');
       const read = safely(spans, from, text);
-      if (!read.unreadable && !read.untrusted) {
+      // A base file whose places are not trusted gives no unreported call: nothing is relieved there either.
+      if (!read.unreadable) {
         const reported = newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text);
         if (reported.groups.every((g) => g.read)) {
           for (const h of calls) {
             const same = read.tests.filter((c) => bare(text.slice(c.start, c.end)) === bare(h.text));
-            const dead = same.length === 1 ? reported.unreported.find((c) => c.line === same[0].first && c.text === h.text) : undefined;
+            const dead = same.length === 1 ? reported.unreported.find((c) => c.text === h.text) : undefined;
             if (dead && !dead.skip) found.set(h, dead.line);
           }
         }

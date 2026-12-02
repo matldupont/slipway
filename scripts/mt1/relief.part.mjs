@@ -94,6 +94,7 @@ test('a text two calls of the base share relieves neither, kept, deleted, slid o
   const relieved = [];
   for (const [what, base, head, made = tabled] of [
     ['both kept', twins(), `${twins()}// touched\n`],
+    ['the dead one first, the one that ran deleted', twins(), `${IMPORT}${EACH}`, at(13, 9)],
     ['the dead one deleted', twins(), `${IMPORT}${EACH}`],
     ['the dead one deleted, two blank lines above', twins(['\n\n', '']), `${IMPORT}\n\n${EACH}`, at(11, 15)],
     ['the one that ran deleted above the dead one', twins(['// ran\n', '// dead\n']), `${IMPORT}// dead\n${EACH}`, at(10, 15)],
@@ -110,6 +111,10 @@ test('a text two calls of the base share relieves neither, kept, deleted, slid o
 test('a copy of a dead call uncommented by the pull request leaves both left out: two calls of the head share the text (#722, #726)', (t) => {
   const r = judge(t, `${testFile(['old'])}\n${gated()}/*\n${gated()}*/\n`, `${testFile(['old'])}\n${gated()}${gated()}`);
   assert.deepEqual(judged(r), LEFT, r.out);
+  // A copy that differs only in whitespace is a copy too: the head's texts are counted with whitespace taken out.
+  const deep = gated().replace('  expect', '    expect');
+  const spaced = judge(t, `${testFile(['old'])}\n${gated()}/*\n${deep}*/\n`, `${testFile(['old'])}\n${gated()}${deep}`);
+  assert.deepEqual(judged(spaced), LEFT, spaced.out);
   // Two dead calls with one text on one line are two calls of one text too.
   const two = "if (process.env.NOT_SET) it('a', () => {}); if (process.env.NOT_SET) it('a', () => {});\n";
   const line = judge(t, `${testFile(['old'])}\n${two}`, `${testFile(['old'])}\n${two}// touched\n`);
@@ -139,4 +144,12 @@ test('a lone dead call keeps its relief when lines around it are added or remove
     assert.deepEqual(judged(r), OUT, `${head}\n${r.out}`);
     assert.match(r.json.warnings[0].detail, new RegExp(`call at line ${line}, nor in the call with its text on the base branch, at line 10\\.$`));
   }
+});
+
+test('a base file the step cannot read gives no relief, and a call the head puts under a skip is the owner\'s skip (#722, #726)', (t) => {
+  // The base does not parse; the head fixes it. The call is unchanged and out on both sides.
+  const broken = judge(t, `${testFile(['old'])}\nconst x = ;\n${gated()}`, `${testFile(['old'])}\nconst x = 1;\n${gated()}`);
+  assert.deepEqual(judged(broken), LEFT, broken.out);
+  const skipped = judge(t, `${testFile(['old'])}\n${gated()}`, `${testFile(['old'])}\ndescribe.skip('d', () => {\n${gated()}});\n`);
+  assert.deepEqual(judged(skipped), [0, [], [`${FILE}#not-judged/skipped`]], skipped.out);
 });
