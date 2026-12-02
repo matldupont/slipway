@@ -150,6 +150,10 @@ test('an untouched test call the base also places no test in is out-at-base: nam
   p.commit({ [FILE]: `${testFile(['old'])}\n${gated().replace('add(1, 2)', 'add(2, 1)')}` });
   const changed = mt1(p);
   assert.deepEqual([changed.status, changed.ids, changed.warned], [1, [`${FILE}#left-out`], []], changed.out);
+  // Moved above the old test with its text kept, its lines are in the diff: it is this pull request's too.
+  p.commit({ [FILE]: `${testFile([])}${gated()}\n${testFile(['old']).slice(testFile([]).length)}` });
+  const moved = mt1(p);
+  assert.deepEqual([moved.status, moved.ids, moved.warned], [1, [`${FILE}#left-out`], []], moved.out);
 });
 
 test('an untouched test call the base places a test in and the head does not stays a left-out finding (#722)', (t) => {
