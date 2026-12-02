@@ -73,7 +73,7 @@ test('the two flaky outcomes are told apart: a test red then green before any ch
 });
 
 test('nothing-judged is one line of fixed length; each test it counts has its not-judged warning with its own next action, and only no-subject is told to import by a relative path', () => {
-  const counts = REASONS.filter((w) => !['excused', 'kept-out', 'skipped', 'mechanical', 'narrowed', 'flaky'].includes(w));
+  const counts = REASONS.filter((w) => !['excused', 'kept-out', 'skipped', 'mechanical', 'narrowed', 'flaky', 'out-at-base'].includes(w));
   const v = judge(rec({ changedTestFiles: [FILE], notJudged: counts.map((why, i) => nj(why, { name: `t${i}`, detail: 'pkgs/app/src/s.ts' })) }));
   const found = v.findings.find((f) => f.where === 'nothing-judged');
   assert.equal(found.detail, `None of the ${counts.length} new or edited tests was judged, so this is not a pass, for ${counts.length} reasons: each test's not-judged warning says why and what to do.`);
