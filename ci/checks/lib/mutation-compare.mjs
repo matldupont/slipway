@@ -222,7 +222,7 @@ export async function compareRuns({ ctx, record, top, set: all, held = [], excus
       // A file the base's call does not list (a config that newly takes it in): every test in it is new.
       base.set(file, (await listedAtBase(unit)).has(file) ? await baseCounts(ctx, unit, file) : new Map());
     }
-    record.notJudged.push(...await outAtBase(ctx, held, listedAtBase, { top, base: record.base, head: record.head }));
+    record.notJudged.push(...await outAtBase(ctx, held, listedAtBase));
   });
   const units = [];
   for (const { unit, file, why } of set) {

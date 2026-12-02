@@ -260,9 +260,9 @@ async function body(root, record, ctx) {
       for (const g of found.groups.filter((x) => !x.run)) record.notJudged.push(skippedEntry(entry.file, g));
       for (const c of found.unreported) {
         if (excused) record.notJudged.push({ file: entry.file, name: null, why: 'mechanical', detail: mechanicalWhy });
-        // A call this pull request did not change waits for the base's run of the file, at its path on the base (#722,
-        // compareRuns). An added file has no base evidence (decision-defaults §4).
-        else if (!c.untrusted && !c.skip && !c.changed && !entry.added) held.push({ unit: by.unit, file: entry.file, from: entry.from, line: c.line, text: c.text, lines: text.split('\n').slice(c.line - 1, c.last), entry: unreportedEntry(entry.file, c) });
+        // A call this pull request did not change, whose text names it alone, waits for the base's run of the file at its
+        // base path (#722, compareRuns). An added file has no base evidence (decision-defaults §4).
+        else if (!c.untrusted && !c.skip && !c.changed && c.once && !entry.added) held.push({ unit: by.unit, file: entry.file, from: entry.from, line: c.line, text: c.text, entry: unreportedEntry(entry.file, c) });
         else record.notJudged.push(unreportedEntry(entry.file, c));
       }
       const run = found.groups.filter((g) => g.run);

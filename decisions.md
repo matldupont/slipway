@@ -1665,7 +1665,7 @@ findings are open in #658, and a third route is open: a change outside every tes
   file with a date. That covers every test call in a changed file the report places no test in, changed or not,
   unless its own call or a `describe` around it says skip, `skipIf` or `runIf`. The owner, 2026-11-23, in #684: "Yes,
   name them (Second opinion's pick)". Relief for a call already out at the base is built in #722: a call the pull
-  request did not change, that the base's run also places no test in, is named `out-at-base` and is not a finding.
+  request did not change, that the base's run also places no test in, is named `out-at-base` and is not a finding when its text names one call on each side.
 - **A run the step cannot read stops or is a finding** (decision-defaults §4, #684). A clean run that fails outside any
   test (a hook, a setup file or a missing env value) stops the run. A changed test file the step cannot read is a
   finding, fixed or excused with a date.

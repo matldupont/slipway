@@ -416,14 +416,12 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    `left-out` unless its own call, or a `describe` around it, says skip, `skipIf` or `runIf` (the owner's answer,
    2026-11-23), or it was out before this pull request (D-057, #722). A call none of whose lines the diff touches is
    held for the base's run of its file, at its path on the base (its old path for a rename), made in the same swap
-   as the compare's base runs below. The call is found on the base by its place: a diff of the file that counts
-   whitespace (`-U0`, without `-w` or `--ignore-blank-lines`) gives the base line of each head line outside its
-   hunks. Every line of the call must sit outside them, at consecutive base lines that are the head's byte for byte.
-   Exactly one base call must start on the first of them and span them all, with the call's text, no skip, and no
-   test the base's report places in it; and no other held call may map to it. The call is then `out-at-base`: a
-   warning, never a finding. A call that ran on the base never takes the evidence of another (#726): a moved call, or
-   one with any change on its lines, whitespace included, stays `left-out`. Two calls starting on one line, or a diff
-   git does not read as one file pair, relieve nothing. A call the base's report places a test in stays `left-out`, and so does every call of an added file, of a file the
+   as the compare's base runs below. The call is found on the base by its text: with all whitespace taken out, its
+   text must be that of exactly one call of the head's file and exactly one call of the base's file. That base call
+   must have the same text byte for byte, say no skip, and have no test the base's report places in it. The call is
+   then `out-at-base`: a warning, never a finding. A text two calls share, whitespace aside, on the base or on the
+   head, relieves nothing (#726). A call whose
+   text the pull request changed, whitespace included, stays `left-out`. A call the base's report places a test in stays `left-out`, and so does every call of an added file, of a file the
    base's call does not list, of a file whose places the base does not trust, or of one whose base report places a test
    in no call the step reads: with no base run to read, nothing is relieved (decision-defaults §4). A base run of the file that does not finish, writes no report or does not load it stops the
    run, with the ways out of the compare's base run. A place that is no point
@@ -684,7 +682,7 @@ The fix is printed on its own `Fix:` line.
   runner reports no test in "the runner reports no test in the call at line {n}", or in a file whose places are
   not trusted "this step cannot tell whether the runner ran a test in the call at line {n}, since {cause} in the
   file moves where the runner says a test is"; for a call out at the base "the runner reports no test in the call at
-  line {n}, nor in the same call, at line {m}, on the base branch", whose fix is `` Make it run, keep it out in `ci/tests-can-fail.yaml`, or
+  line {n}, nor in the call with its text on the base branch, at line {m}", whose fix is `` Make it run, keep it out in `ci/tests-can-fail.yaml`, or
   remove it, then run `pnpm tests-can-fail`. `` (#722); "excused until
   {date}: {reason}". Each has its fix, as a finding has, so a not-judged line names what to do too; the
   `other-runner` one names `tests-can-fail#other-runner`.
@@ -885,10 +883,11 @@ nothing else; and a result copied into a pull request by hand.
   step cannot follow is not compared for it. 5 findings on comparing runs are counted in #658, beside
   its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
   base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
-- **Relief for a call already out at the base needs the call at its own place, unchanged** (#722). A call that was
-  out on the base stays `left-out` when the pull request moves it, or changes any of its lines, whitespace and blank
-  lines included, though the step's own diff (§3.1) ignores those. So does a call that shares its first line with
-  another call. Each fails closed: make it run, keep it out, or remove it.
+- **Relief for a call already out at the base needs a text only it has** (#722). A call that was out on the base
+  stays `left-out` when another call of its file has the same text, whitespace aside, on the base or the head, or
+  when the pull request moves it or changes its text, whitespace included, though the step's own diff (§3.1) ignores
+  whitespace. Each fails closed: make it run, keep it out, or remove it. The relief does not judge a test the pull
+  request deletes: a deleted test is no finding here, with relief or without it.
 - **A test that reads a file from disk, rather than importing it, is not seen to use that file.** A change to that
   file can leave the test file uncompared (the owner's call, 2026-12-01, counted in #658).
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
@@ -1453,3 +1452,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-12-01 · MODIFIED · #722 builds D-057's relief, on the owner's yes: a call the pull request did not change, that the base's run of its file also places no test in, is `out-at-base`, a warning that never makes `nothing-judged` (§3.5, §4, §5). An added file, one the base's call does not list, and one whose places the base does not trust get no relief. A base run of the file that does not finish, writes no report or does not load stops the run. Known limitations say the base run's limits apply. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #722, the review of #726: relief needs the base's file to have exactly one call with the call's text, and none from a base report that places a test in no call the step reads; a renamed file's stop names its path on the head in the excuse. Known limitations name a call moved, reformatted or with a twin. Version stays 0.5.
 - 2026-12-02 · MODIFIED · #722, the second review of #726, on the owner's choice: relief finds the call on the base by its place, through a diff that counts whitespace, not by its text. Each of its lines must map to the base unchanged, to exactly one base call with its text, and no two held calls may map to one. Known limitations say a moved call, or one with any change on its lines, loses relief. The out-at-base line names the call's base line. Version stays 0.5.
+- 2026-12-02 · MODIFIED · #722, the third review of #726, on the owner's yes: relief finds the call on the base by its text again, not by its place, and the diff of places is gone. With whitespace taken out, the call's text must name exactly one call of the head's file and one of the base's, and that base call must have the same text byte for byte, no skip and no test placed. The `never` claims of the earlier entries are replaced by that rule. Known limitations say a text two calls share loses relief. The out-at-base line names the base call with its text. Version stays 0.5.
