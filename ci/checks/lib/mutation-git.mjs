@@ -75,7 +75,8 @@ export function changedFiles(root, base, head) {
       const path = words[i++];
       if (status === 'D') {
         if (looksLikeTest(path)) removed += 1;
-        else deleted.push(path);
+        // A deleted helper or table under a test name is a deleted file a test file may use (D-057).
+        if (!isRunnableName(path)) deleted.push(path);
         continue;
       }
       paths.push(path);
@@ -141,9 +142,9 @@ export function writeTree(root, rev, dir, copy, other = null) {
   run(['checkout-index', '-a', '-f', `--prefix=${copy}/`]);
 }
 
-const gitIn = (root, dir, extra = {}) => {
-  const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index'), ...extra };
-  return (args) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 256 << 20 });
+const gitIn = (root, dir) => {
+  const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
+  return (args, input) => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 256 << 20 });
 };
 const namesAt = (run, rev) => new Set(run(['ls-tree', '-r', '-z', '--name-only', rev]).split('\0').filter(Boolean));
 
@@ -162,6 +163,12 @@ export function insideCopy(copy, path) {
   throw new Error(`\`${path}\` in the copy sits under a link that leads outside it, so this step will not remove or save it.`);
 }
 
+function nearestInside(copy, path) {
+  let at = posix.dirname(posix.join(copy, path));
+  while (!there(at)) at = posix.dirname(at);
+  return insideCopy(copy, posix.join(posix.relative(copy, at), 'x'));
+}
+
 const there = (abs) => {
   try {
     lstatSync(abs);
@@ -177,16 +184,32 @@ const there = (abs) => {
  * before the swap; `restore()`, after the head's tree is written back, puts each back as it was, or removes it.
  */
 export function holdMade(root, head, base, dir, copy) {
-  const run = gitIn(root, dir, { GIT_WORK_TREE: copy });
-  run(['read-tree', head]);
-  try {
-    run(['update-index', '-q', '--refresh']);
-  } catch {
-    // It exits 1 when a file differs; diff-files then names it.
-  }
+  const run = gitIn(root, dir);
   const inHead = namesAt(run, head);
-  const changed = run(['diff-files', '-z', '--name-only']).split('\0').filter(Boolean);
   const made = [...namesAt(run, base)].filter((p) => !inHead.has(p));
+  // A tracked file of the head's differs when its bytes do, hashed with no filter, so no filter the pull request's
+  // attributes name runs. A file a smudge or line-ending rule rewrote reads as changed and is kept as it is.
+  const changed = [];
+  const files = [];
+  for (const line of run(['ls-tree', '-r', '-z', head]).split('\0').filter(Boolean)) {
+    const tab = line.indexOf('\t');
+    const [mode, type, oid] = line.slice(0, tab).split(' ');
+    const path = line.slice(tab + 1);
+    if (type !== 'blob') continue;
+    let stat = null;
+    try {
+      stat = insideCopy(copy, path) ? lstatSync(posix.join(copy, path)) : null;
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+    if (!stat || mode === '120000' || !stat.isFile() || path.includes('\n')) changed.push(path);
+    else files.push({ path, oid });
+  }
+  if (files.length) {
+    const input = files.map((f) => posix.join(copy, f.path)).join('\n');
+    const oids = gitIn(root, dir)(['hash-object', '--no-filters', '--stdin-paths'], input).split('\n');
+    files.forEach((f, k) => oids[k] !== f.oid && changed.push(f.path));
+  }
   const held = [];
   for (const path of new Set([...changed, ...made])) {
     const from = posix.join(copy, path);
@@ -202,7 +225,8 @@ export function holdMade(root, head, base, dir, copy) {
     restore() {
       for (const { path, saved } of held) {
         const to = posix.join(copy, path);
-        if (saved) mkdirSync(posix.dirname(to), { recursive: true });
+        // The nearest folder that is there is checked first, so no folder is made through a link out of the copy.
+        if (saved && nearestInside(copy, path)) mkdirSync(posix.dirname(to), { recursive: true });
         if (!insideCopy(copy, path)) continue;
         rmSync(to, { force: true, recursive: true });
         if (saved) cpSync(saved, to, { recursive: true, verbatimSymlinks: true });

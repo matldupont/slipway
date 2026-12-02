@@ -381,13 +381,15 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    of it is judged. A name the base's report does not hold counts 0 there.
    - **Which test files use the change.** A test file uses a changed file when the file is in its import closure:
      its relative imports and re-exports, and the workspace packages it imports by name, entered at their entry and
-     followed in turn, with no depth cap. A changed file in any package counts, data included, and so does a changed
-     helper or table under a test name or folder. A test file whose closure the step cannot follow (an import it
+     followed in turn, with no depth cap. Any file of a package it imports by name counts. A changed file in any
+     package counts, data included, and so does a changed helper or table under a test name or folder; a changed test
+     file counts only for a test file that imports it. A test file whose closure the step cannot follow (an import it
      cannot resolve, such as an alias or a generated file; a file it cannot read; a file a framework compiles, such as
      a `.vue` file; a dependency the workspace gives under another name; a dynamic `import()`, a `require()`,
-     `createRequire`, `import.meta.glob`, `vi.importActual` or `vi.importMock`) is compared whenever a file outside
-     every test file changed. A changed file no test file reaches compares every test file in its package. Only the
-     packages that hold a test file the change reaches, or that are compared whole, are listed.
+     `createRequire`, `import.meta.glob`, `vi.importActual` or `vi.importMock`) is compared whenever a changed file
+     holds code or data; a readme or other words alone do not. A changed file no test file reaches, a table a test
+     reads by its path among them, compares every test file in its package. Only the packages that hold a test file
+     the change reaches, or that are compared whole, are listed.
    - **What compares a whole package.** A changed file inside a package that is not JavaScript or TypeScript (a
      `package.json`, a `tsconfig`, data, markdown), a runner config, and a deleted file compare every test file of
      that package. Outside every package only named root files count (the owner's answer, 2026-12-01): the root
@@ -863,8 +865,8 @@ nothing else; and a result copied into a pull request by hand.
   place, so each is told apart by its name; two with the same name stop the run (#655).
 - **A change outside every test file is found by comparing runs, by name** (D-057, #685). A change that alters
   what an existing test does, without adding a test, adds nothing new to judge. The base run is the base's tracked
-  files, with the head's install and setup. A test file that reaches a changed helper under a test name only through
-  an import the step cannot follow is not compared for it. 3 findings on comparing runs are counted in #658, beside
+  files, with the head's install and setup. A test file that imports a changed test file only through an import the
+  step cannot follow is not compared for it. 3 findings on comparing runs are counted in #658, beside
   its 3 others; #684 answered its 2 high findings.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
   good the tests are.
@@ -908,7 +910,8 @@ nothing else; and a result copied into a pull request by hand.
 - **The install and `ci/before-verify.sh` run with the full environment**, as your own install does. Only test runs
   are narrowed (§3.4).
 - **The copy costs an install.** Offline and from the store the project's own install filled, but on a large
-  workspace it is tens of seconds of the budget. A pull request that changes no test pays none of it.
+  workspace it is tens of seconds of the budget. A pull request that changes no test file and no file a test file
+  uses pays none of it.
 - **Open security findings.** 3 security findings (2 medium, 1 low) are open in #695; they were on main before #681.
 
 ## Acceptance
@@ -1422,3 +1425,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-11-23 · MODIFIED · #684, on the owner's yes: a test in no call §2 reads keeps its warning, as before #684, in its own words. §3.5, §4 and the Threat model state the scope these rules hold in. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #685 builds D-057's second part: §3.5 compares runs on the base and the head for a change outside every test file, by name counts from the report; a test file's whole import closure decides which files use the change, and only named root files outside every package count (the owner's answer, 2026-12-01). §3.2 ends the run only when neither a test file nor such a change is there. The record gains `compared`. Known limitations replace the open route. Version stays 0.5.
 - 2026-12-01 · MODIFIED · #685, the review of #721: §3.5's closure enters workspace packages imported by name, counts a changed file in any package and a changed helper under a test name, and treats a compiled file, a renamed workspace dependency, `createRequire`, `import.meta.glob`, `vi.importActual` and `vi.importMock` as imports it cannot follow. Only reached packages are listed. A test file whose only change is its mode is compared. The base run keeps what the head's setup made or changed for the head's runs, and stops on a link out of the copy. A reached file kept out or excused is named in `compared`. Known limitations name what stays. Version stays 0.5.
+- 2026-12-01 · MODIFIED · #685, the second review of #721: a changed test file counts only for a test file that imports it; a helper or table under a test name counts as any changed file does, so one no test file imports compares its package; a readme alone compares no test file the step cannot follow. The hold before the base run runs no filter. Version stays 0.5.

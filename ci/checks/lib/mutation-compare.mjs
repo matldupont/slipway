@@ -8,7 +8,7 @@ import { builtinModules } from 'node:module';
 import { join, posix } from 'node:path';
 import { imports, spans } from './mutants.mjs';
 import { esc, listTests, reportOf, runFile, Stop } from './mutation-calls.mjs';
-import { EXTENSIONS, holdMade, looksLikeTest, writeTree } from './mutation-git.mjs';
+import { EXTENSIONS, holdMade, isRunnableName, looksLikeTest, writeTree } from './mutation-git.mjs';
 import { lastLines } from './mutation-processes.mjs';
 import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
@@ -22,6 +22,9 @@ const ROOT_FILES = [/^package\.json$/, /^pnpm-workspace\.yaml$/, /^(?:vitest|vit
 const CONFIG = /(?:^|\/)(?:vitest|vite)\.(?:config|workspace)\.[^/]+$/;
 // A call this step does not follow: a test reaching code through one is compared whenever code changed.
 const UNSEEN = /\bimport\s*\(|\brequire\s*\(|\bimport\.meta\.glob\b|\bimport(?:Actual|Mock)\b|\bcreateRequire\b/;
+// A file that holds words for a person, not code or data a test reads: it alone never compares a test file this step
+// cannot follow.
+const WORDS = /\.(?:md|markdown|txt|rst|adoc)$/i;
 // A file a framework compiles, whose imports this step does not read.
 const COMPILED = /\.(?:vue|svelte|astro|mdx)$/;
 
@@ -30,8 +33,9 @@ export const isRootFile = (path) => ROOT_FILES.some((r) => r.test(path));
 
 /**
  * Which of the packages' tests a change outside every test file reaches. `whole` holds each package whose every test
- * file is compared; `sources` the changed files outside every test file that a test file may import, in any package;
- * `helpers` the changed files under a test name or folder, which a test file that imports them is compared for too.
+ * file is compared; `sources` the changed files that are not test files, a helper or table under a test name included,
+ * that a test file may use, in any package; `helpers` the changed test files, which a test file that imports one is
+ * compared for too.
  */
 export function outsideOf(paths, deleted, packages) {
   const whole = new Set();
@@ -39,7 +43,7 @@ export function outsideOf(paths, deleted, packages) {
   const helpers = [];
   for (const path of [...paths, ...deleted]) {
     const pkg = packageOf(packages, path);
-    if (looksLikeTest(path)) {
+    if (isRunnableName(path)) {
       if (pkg) helpers.push(path);
       continue;
     }
@@ -123,6 +127,10 @@ export function reachOf({ copy, tracked, packages, testFile, cache }) {
   return { files, named, unseen };
 }
 
+// The changed files one test file's reach holds: a changed test file only when the test file imports it, any other
+// changed file also when the test file imports its workspace package by name.
+const hitsOf = (r, sources, helpers, packages) => [...sources.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s))), ...helpers.filter((h) => r.files.has(h))];
+
 /**
  * The test files to compare: each listed one this pull request did not change, that a change outside every test file
  * reaches, with why. `listed` maps a package to its calls' listings; `skip(file, pkg)` gives `kept-out` or `excused`
@@ -131,6 +139,7 @@ export function reachOf({ copy, tracked, packages, testFile, cache }) {
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
   const used = [...sources, ...helpers];
+  const code = sources.some((s) => !WORDS.test(s));
   const picked = new Map();
   const cache = new Map();
   const reached = new Set();
@@ -145,10 +154,10 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
         }
         if (!used.length) continue;
         const r = reachOf({ copy, tracked, packages, testFile: file, cache });
-        const hits = used.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s)));
+        const hits = hitsOf(r, sources, helpers, packages);
         for (const s of hits) reached.add(s);
         if (hits.length) pick(pkg, unit, file, 'imports');
-        else if (r.unseen && sources.length) pick(pkg, unit, file, 'unseen');
+        else if (r.unseen && code) pick(pkg, unit, file, 'unseen');
       }
     }
   }
@@ -175,6 +184,7 @@ export function reachedPackages({ copy, tracked, packages, outside }) {
   const { whole, sources, helpers } = outside;
   const out = new Set(whole);
   const used = [...sources, ...helpers];
+  const code = sources.some((s) => !WORDS.test(s));
   if (!used.length) return out;
   const cache = new Map();
   const reached = new Set();
@@ -182,9 +192,9 @@ export function reachedPackages({ copy, tracked, packages, outside }) {
     const pkg = packageOf(packages, file);
     if (!pkg?.vitest || !looksLikeTest(file) || !isSource(file)) continue;
     const r = reachOf({ copy, tracked, packages, testFile: file, cache });
-    const hits = used.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s)));
+    const hits = hitsOf(r, sources, helpers, packages);
     for (const s of hits) reached.add(s);
-    if (hits.length || (r.unseen && sources.length)) out.add(pkg);
+    if (hits.length || (r.unseen && code)) out.add(pkg);
   }
   for (const s of sources) {
     const pkg = packageOf(packages, s);

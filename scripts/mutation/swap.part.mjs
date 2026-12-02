@@ -63,3 +63,27 @@ test('the base swap removes nothing through a link that leads out of the copy: t
   assert.throws(() => writeTree(r.root, r.base, r.dir, r.copy, r.head), /`dep\/file\.ts` in the copy sits under a link that leads outside it/);
   assert.equal(readFileSync(join(outside, 'file.ts'), 'utf8'), 'marker\n');
 });
+
+test('the hold runs no filter the pull request\'s attributes name, and makes no folder through a link out of the copy (D-057)', (t) => {
+  const r = repo(t, { 'a.ts': 'a\n' }, { 'a.ts': 'a\n', '.gitattributes': '* filter=probe\n' });
+  const marker = join(r.top, 'filter-ran');
+  execFileSync('git', ['-C', r.root, 'config', 'filter.probe.clean', `sh -c 'echo x >> ${marker}; cat'`]);
+  execFileSync('git', ['-C', r.root, 'config', 'filter.probe.smudge', 'cat']);
+  writeCopy(r.root, r.head, r.dir, r.copy);
+  rmSync(marker, { force: true });
+  holdMade(r.root, r.head, r.base, r.dir, r.copy);
+  assert.equal(existsSync(marker), false, 'a clean filter ran');
+  // A saved file whose folder is, by the time it is put back, a link out of the copy: the run stops, and nothing is made
+  // outside.
+  const s = repo(t, { 'k/a/b/y.ts': 'y\n' }, { 'k/keep.ts': 'k\n' });
+  writeCopy(s.root, s.head, s.dir, s.copy);
+  mkdirSync(join(s.copy, 'k/a/b'), { recursive: true });
+  writeFileSync(join(s.copy, 'k/a/b/y.ts'), 'made\n');
+  const held = holdMade(s.root, s.head, s.base, s.dir, s.copy);
+  const outside = join(s.top, 'outside');
+  mkdirSync(outside);
+  rmSync(join(s.copy, 'k'), { recursive: true });
+  symlinkSync(outside, join(s.copy, 'k'));
+  assert.throws(() => held.restore(), /sits under a link that leads outside it/);
+  assert.equal(existsSync(join(outside, 'a')), false, 'a folder was made outside the copy');
+});

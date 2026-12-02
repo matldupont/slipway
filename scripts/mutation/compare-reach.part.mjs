@@ -126,7 +126,7 @@ test('a file the head setup makes at a path only the base tracks is there for th
   assert.deepEqual(lines.filter((l) => !l.there[GEN]), []);
 });
 
-test('a test file reaching code by vi.importActual, through a file a framework compiles, or by a renamed workspace dependency is one the step cannot follow (D-057)', (t) => {
+test('a test file reaching code by vi.importActual, vi.importMock or createRequire, through a file a framework compiles, or by a renamed workspace dependency is one the step cannot follow (D-057)', (t) => {
   const copy = mkdtempSync(join(tmpdir(), 'mutation-reach-'));
   t.after(() => rmSync(copy, { recursive: true, force: true }));
   const files = {
@@ -134,6 +134,8 @@ test('a test file reaching code by vi.importActual, through a file a framework c
     'pkgs/app/package.json': pkgJson('app', { devDependencies: { core2: 'workspace:core@*' } }),
     'pkgs/app/src/plain.test.ts': "import { add } from './cart';\n",
     'pkgs/app/src/actual.test.ts': "const m = await vi.importActual('./cart');\n",
+    'pkgs/app/src/mock.test.ts': "const m = await vi.importMock('./cart');\n",
+    'pkgs/app/src/req.test.ts': "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\n",
     'pkgs/app/src/view.test.ts': "import View from './View.vue';\n",
     'pkgs/app/src/View.vue': '<script setup>import { add } from "./cart";</script>\n',
     'pkgs/app/src/alias.test.ts': "import { add } from 'core2';\n",
@@ -145,7 +147,7 @@ test('a test file reaching code by vi.importActual, through a file a framework c
   }
   const packages = [{ name: 'app', dir: 'pkgs/app', json: JSON.parse(files['pkgs/app/package.json']), vitest: true }];
   const unseen = (testFile) => reachOf({ copy, tracked: new Set(Object.keys(files)), packages, testFile, cache: new Map() }).unseen;
-  assert.deepEqual(['plain', 'actual', 'view', 'alias'].map((n) => unseen(`pkgs/app/src/${n}.test.ts`)), [false, true, true, true]);
+  assert.deepEqual(['plain', 'actual', 'mock', 'req', 'view', 'alias'].map((n) => unseen(`pkgs/app/src/${n}.test.ts`)), [false, true, true, true, true, true]);
 });
 
 test('a test file the change reaches that the owner excused is named in compared with that reason, and not run (D-057)', (t) => {
@@ -161,4 +163,69 @@ test('a test file the change reaches that the owner excused is named in compared
   assert.deepEqual(record.compared.map((c) => [c.file, c.why, c.newNames]).sort(), [['pkgs/app/src/a.test.ts', 'imports', 0], ['pkgs/app/src/b.test.ts', 'excused', null]]);
   const runs = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call === 'run');
   assert.deepEqual([...new Set(runs.map((l) => l.file))], ['src/a.test.ts']);
+});
+
+test('a table under a test folder that a test file reads by its path compares the whole package; so does a deleted one (D-057)', (t) => {
+  const CASES = 'pkgs/app/src/__tests__/cases.json';
+  const TEST = 'pkgs/app/src/routes.test.ts';
+  const json = (rows) => `[\n${rows.map((r) => `  "'r:${r}'"`).join(',\n')}\n]\n`;
+  const reads = `import { it, expect } from 'vitest';\nimport { readFileSync } from 'node:fs';\n\nconst cases = JSON.parse(readFileSync('src/__tests__/cases.json', 'utf8'));\nit.each(cases)('route %i', (r) => {\n  expect(r.length > 2).toBe(true);\n});\n`;
+  const p = project({ base: { [CASES]: json(['one', 'two']), 'pkgs/app/src/__tests__/skip.json': '[]\n', [TEST]: reads }, config: { rowsFrom: rowsFrom(CASES) } });
+  t.after(() => p.remove());
+  p.commit({ [CASES]: json(['one', 'two', 'three']) });
+  let { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why, c.newNames]), [[TEST, 'package', 1]]);
+  assert.equal(record.tests.length + record.notJudged.length, 1);
+  p.git(['checkout', '-q', '-B', 'work', 'main']);
+  p.commit({ 'pkgs/app/src/__tests__/skip.json': null });
+  ({ status, record } = p.run());
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why]), [[TEST, 'package']]);
+});
+
+test('a pull request that changes only a test file compares no test file that only imports its package by name (D-057)', (t) => {
+  const p = project({
+    base: {
+      'pkgs/ui/package.json': pkgJson('ui', { main: 'src/index.ts', scripts: { test: 'vitest run' }, devDependencies: { vitest: 'link:../../standin' } }),
+      'pkgs/ui/src/index.ts': CART,
+      'pkgs/ui/src/button.test.ts': testFile(['b1'], { imports: "import { add } from './index';" }),
+      'pkgs/app/src/page.test.ts': testFile(['p1'], { imports: "import { add } from 'ui';" }),
+    },
+  });
+  t.after(() => p.remove());
+  p.commit({ 'pkgs/ui/src/button.test.ts': testFile(['b1', 'b2'], { imports: "import { add } from './index';" }) });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared, []);
+  assert.deepEqual([...new Set(record.runs.map((r) => r.package))], ['ui']);
+});
+
+test('a changed readme compares its own package, and never a test file this step cannot follow elsewhere (D-057)', (t) => {
+  const p = project({
+    base: {
+      'pkgs/app/src/cart.ts': CART,
+      'pkgs/app/src/cart.test.ts': testFile(['adds']),
+      'pkgs/app/README.md': 'one\n',
+      'pkgs/old/package.json': pkgJson('old', { scripts: { test: 'vitest run' }, devDependencies: { vitest: 'link:../../oldstandin' } }),
+      'pkgs/old/src/sum.test.ts': testFile(['sums'], { imports: "import { add } from '@/sum';" }),
+      'oldstandin/package.json': JSON.stringify({ name: 'vitest', version: '3.2.0' }),
+    },
+  });
+  t.after(() => p.remove());
+  p.commit({ 'pkgs/app/README.md': 'two\n' });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual([...new Set(record.runs.map((r) => r.package))], ['app']);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why]), [['pkgs/app/src/cart.test.ts', 'package']]);
+});
+
+test('a test file the change reaches that the owner keeps out is named in compared with that reason, and not run (D-057)', (t) => {
+  const kept = 'entries:\n  - package: app\n    keep-out: src/e2e\n    reason: browser tests\n';
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, 'pkgs/app/src/e2e/flow.test.ts': testFile(['flows'], { imports: "import { add } from '../cart';" }), 'ci/tests-can-fail.yaml': kept } });
+  t.after(() => p.remove());
+  p.commit({ 'pkgs/app/src/cart.ts': `${CART}// more\n` });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why, c.newNames]), [['pkgs/app/src/e2e/flow.test.ts', 'kept-out', null]]);
 });
