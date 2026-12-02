@@ -229,3 +229,20 @@ test('a test file the change reaches that the owner keeps out is named in compar
   assert.equal(status, 0, record?.stopped);
   assert.deepEqual(record.compared.map((c) => [c.file, c.why, c.newNames]), [['pkgs/app/src/e2e/flow.test.ts', 'kept-out', null]]);
 });
+
+test('a changed readme compares no test file this step cannot follow in a package listed for a changed test file (D-057)', (t) => {
+  const p = project({
+    base: {
+      'pkgs/app/src/cart.ts': CART,
+      'pkgs/app/src/cart.test.ts': testFile(['adds']),
+      'pkgs/app/src/alias.test.ts': testFile(['aliased'], { imports: "import { add } from '@/cart';" }),
+      'pkgs/docs/package.json': pkgJson('docs'),
+      'pkgs/docs/README.md': 'one\n',
+    },
+  });
+  t.after(() => p.remove());
+  p.commit({ 'pkgs/docs/README.md': 'two\n', 'pkgs/app/src/cart.test.ts': testFile(['adds', 'adds again']) });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared, []);
+});
