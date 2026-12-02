@@ -182,6 +182,24 @@ test('a table under a test folder that a test file reads by its path compares th
   ({ status, record } = p.run());
   assert.equal(status, 0, record?.stopped);
   assert.deepEqual(record.compared.map((c) => [c.file, c.why]), [[TEST, 'package']]);
+  // Moved out of its package, it is gone from there as a deleted one is.
+  p.git(['checkout', '-q', '-B', 'work', 'main']);
+  p.git(['mv', 'pkgs/app/src/__tests__/skip.json', 'skip.json']);
+  p.commit({});
+  ({ status, record } = p.run());
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why]), [[TEST, 'package']]);
+});
+
+test('a test file under a snapshot folder that a runner runs is compared, and its new test judged (D-057)', (t) => {
+  const ODD = 'pkgs/app/src/__snapshots__/odd.test.ts';
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, [ODD]: testFile(['one'], { imports: "import { add } from '../cart';" }) } });
+  t.after(() => p.remove());
+  p.commit({ [ODD]: testFile(['one', 'two'], { imports: "import { add } from '../cart';" }) });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.newNames]), [[ODD, 1]]);
+  assert.deepEqual(record.tests.map((x) => x.name), ['two']);
 });
 
 test('a pull request that changes only a test file compares no test file that only imports its package by name (D-057)', (t) => {
@@ -201,7 +219,7 @@ test('a pull request that changes only a test file compares no test file that on
   assert.deepEqual([...new Set(record.runs.map((r) => r.package))], ['ui']);
 });
 
-test('a changed readme compares its own package, and never a test file this step cannot follow elsewhere (D-057)', (t) => {
+test('a changed readme fails closed: a test file this step cannot follow in a package whose Vitest it cannot read stops the run (D-057)', (t) => {
   const p = project({
     base: {
       'pkgs/app/src/cart.ts': CART,
@@ -215,9 +233,8 @@ test('a changed readme compares its own package, and never a test file this step
   t.after(() => p.remove());
   p.commit({ 'pkgs/app/README.md': 'two\n' });
   const { status, record } = p.run();
-  assert.equal(status, 0, record?.stopped);
-  assert.deepEqual([...new Set(record.runs.map((r) => r.package))], ['app']);
-  assert.deepEqual(record.compared.map((c) => [c.file, c.why]), [['pkgs/app/src/cart.test.ts', 'package']]);
+  assert.equal(status, 2);
+  assert.match(record.stopped, /`old` has Vitest 3\.2\.0/);
 });
 
 test('a test file the change reaches that the owner keeps out is named in compared with that reason, and not run (D-057)', (t) => {
@@ -230,7 +247,7 @@ test('a test file the change reaches that the owner keeps out is named in compar
   assert.deepEqual(record.compared.map((c) => [c.file, c.why, c.newNames]), [['pkgs/app/src/e2e/flow.test.ts', 'kept-out', null]]);
 });
 
-test('a changed readme compares no test file this step cannot follow in a package listed for a changed test file (D-057)', (t) => {
+test('a changed readme compares a test file this step cannot follow, as any changed file does (D-057)', (t) => {
   const p = project({
     base: {
       'pkgs/app/src/cart.ts': CART,
@@ -244,5 +261,5 @@ test('a changed readme compares no test file this step cannot follow in a packag
   p.commit({ 'pkgs/docs/README.md': 'two\n', 'pkgs/app/src/cart.test.ts': testFile(['adds', 'adds again']) });
   const { status, record } = p.run();
   assert.equal(status, 0, record?.stopped);
-  assert.deepEqual(record.compared, []);
+  assert.deepEqual(record.compared.map((c) => [c.file, c.why]), [['pkgs/app/src/alias.test.ts', 'unseen']]);
 });

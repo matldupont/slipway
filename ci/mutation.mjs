@@ -18,7 +18,7 @@ import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
 import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
-import { changedFiles, changedLines, defaultBranch, isRunnableName, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
+import { changedFiles, changedLines, defaultBranch, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
 import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
@@ -141,7 +141,7 @@ async function body(root, record, ctx) {
   record.changedTestFiles = changed.map((c) => c.file);
   ctx.say(`${changed.length} changed test files, ${removed} removed or renamed away`);
   // D-057 (#685): a change outside every test file can bring new tests into a test file it did not change.
-  if (!changed.length && ![...paths, ...deleted].some((p) => !isRunnableName(p))) return;
+  if (!changed.length && ![...paths, ...deleted].some((p) => !isTestFile(p))) return;
 
   // §3.7: the registry is read from the commit; the mechanical entry counts only in the change that adds it.
   let registry;

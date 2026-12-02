@@ -8,7 +8,7 @@ import { builtinModules } from 'node:module';
 import { join, posix } from 'node:path';
 import { imports, spans } from './mutants.mjs';
 import { esc, listTests, reportOf, runFile, Stop } from './mutation-calls.mjs';
-import { EXTENSIONS, holdMade, isRunnableName, looksLikeTest, writeTree } from './mutation-git.mjs';
+import { EXTENSIONS, holdMade, isRunnableName, isTestFile, looksLikeTest, writeTree } from './mutation-git.mjs';
 import { lastLines } from './mutation-processes.mjs';
 import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
@@ -22,9 +22,6 @@ const ROOT_FILES = [/^package\.json$/, /^pnpm-workspace\.yaml$/, /^(?:vitest|vit
 const CONFIG = /(?:^|\/)(?:vitest|vite)\.(?:config|workspace)\.[^/]+$/;
 // A call this step does not follow: a test reaching code through one is compared whenever code changed.
 const UNSEEN = /\bimport\s*\(|\brequire\s*\(|\bimport\.meta\.glob\b|\bimport(?:Actual|Mock)\b|\bcreateRequire\b/;
-// A file that holds words for a person, not code or data a test reads: it alone never compares a test file this step
-// cannot follow.
-const WORDS = /\.(?:md|markdown|txt|rst|adoc)$/i;
 // A file a framework compiles, whose imports this step does not read.
 const COMPILED = /\.(?:vue|svelte|astro|mdx)$/;
 
@@ -43,7 +40,7 @@ export function outsideOf(paths, deleted, packages) {
   const helpers = [];
   for (const path of [...paths, ...deleted]) {
     const pkg = packageOf(packages, path);
-    if (isRunnableName(path)) {
+    if (isTestFile(path)) {
       if (pkg) helpers.push(path);
       continue;
     }
@@ -139,7 +136,6 @@ const hitsOf = (r, sources, helpers, packages) => [...sources.filter((s) => r.fi
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
   const used = [...sources, ...helpers];
-  const code = sources.some((s) => !WORDS.test(s));
   const picked = new Map();
   const cache = new Map();
   const reached = new Set();
@@ -157,7 +153,7 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
         const hits = hitsOf(r, sources, helpers, packages);
         for (const s of hits) reached.add(s);
         if (hits.length) pick(pkg, unit, file, 'imports');
-        else if (r.unseen && code) pick(pkg, unit, file, 'unseen');
+        else if (r.unseen && sources.length) pick(pkg, unit, file, 'unseen');
       }
     }
   }
@@ -184,17 +180,16 @@ export function reachedPackages({ copy, tracked, packages, outside }) {
   const { whole, sources, helpers } = outside;
   const out = new Set(whole);
   const used = [...sources, ...helpers];
-  const code = sources.some((s) => !WORDS.test(s));
   if (!used.length) return out;
   const cache = new Map();
   const reached = new Set();
   for (const file of tracked) {
     const pkg = packageOf(packages, file);
-    if (!pkg?.vitest || !looksLikeTest(file) || !isSource(file)) continue;
+    if (!pkg?.vitest || !(looksLikeTest(file) || isRunnableName(file)) || !isSource(file)) continue;
     const r = reachOf({ copy, tracked, packages, testFile: file, cache });
     const hits = hitsOf(r, sources, helpers, packages);
     for (const s of hits) reached.add(s);
-    if (hits.length || (r.unseen && code)) out.add(pkg);
+    if (hits.length || (r.unseen && sources.length)) out.add(pkg);
   }
   for (const s of sources) {
     const pkg = packageOf(packages, s);
