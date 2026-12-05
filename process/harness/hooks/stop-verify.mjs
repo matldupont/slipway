@@ -89,7 +89,7 @@ const redReason = (status, tail, note = '') =>
   `stop-verify: ${gate} red (exit ${status}).${note}\n${tail}\n\nFix it before finishing. If it is out of scope for this turn, say exactly what is failing and why.`;
 
 // The base this session pinned at its start, read as base-guard.sh reads it: the first line of a regular file (no link
-// followed), 40 or 64 hex, naming a commit. null when there is none or it cannot be read.
+// followed), 40 or 64 hex. null when there is none or it cannot be read.
 function pinnedBase() {
   const sid = process.env.CLAUDE_CODE_SESSION_ID ?? '';
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(sid) || !process.env.HOME) return null;
@@ -99,8 +99,7 @@ function pinnedBase() {
     const st = fstatSync(fd);
     if (!st.isFile() || st.size > 256) return null;
     const pin = readFileSync(fd, 'utf8').split('\n')[0];
-    if (!HEX.test(pin)) return null;
-    return git('cat-file', '-e', `${pin}^{commit}`).status === 0 ? pin : null;
+    return HEX.test(pin) ? pin : null; // one that names no commit fails `git merge-base`, the next step
   } catch {
     return null;
   } finally {
