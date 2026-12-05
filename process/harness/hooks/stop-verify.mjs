@@ -9,7 +9,7 @@
 // - A tree verified red is not re-verified while it is unchanged (#484): the fingerprint, the time and the failure
 //   lines go to .git/stop-verify-red, and the hook blocks at once with those lines. It still blocks: a red turn does
 //   not end silently. The cache expires after RED_TTL_MS, so a load-sensitive failure is run again, not held.
-// - A change that is plain markdown runs `pnpm meta` and `pnpm check:prose` in place of `verify:fast` (#729): the checks
+// - A change that is plain markdown runs `pnpm meta` and `pnpm check:prose` in place of `verify:fast` (#729, D-059): the checks
 //   markdown can break, not the test suites. Every path changed since the session's pinned base (merge-base to the working
 //   tree, untracked files too) must be a regular `.md` file outside every workspace package that is no gate or owner-only
 //   path, a lookalike included (docsOnly). Anything else, anything unreadable, no pin, no vale or no such script, runs
