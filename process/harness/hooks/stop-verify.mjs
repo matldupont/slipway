@@ -112,34 +112,57 @@ function pinnedBase() {
   }
 }
 
-// The docs-only path (#729): `{ key }` when every changed path is plain markdown and the docs checks can run; `{ note }`
-// when it is plain markdown and they cannot, so verify:fast runs and the note says the prose check did not; null
-// otherwise. Fails closed: any doubt, error or unreadable input is null, the full path.
-// The files the pin's CLAUDE.md, CLAUDE.local.md and AGENT.md import with `@path`, at any depth and through the files
-// they import, which process/slipway-rules.md makes owner-only. Each `@` word counts, read from its file's folder and
-// from the root: more than Claude Code imports, never less. A file the pin lacks adds nothing; a git error throws.
-function imported(pin) {
-  const tree = git('ls-tree', '-r', '-z', '--name-only', pin);
+// The files CLAUDE.md, CLAUDE.local.md and AGENT.md import with `@path`, at any depth and through the files they import,
+// which process/slipway-rules.md makes owner-only. The memory files are the pin's, and the working tree's CLAUDE.local.md
+// files, which are usually gitignored. Each `@` word is read as Claude Code reads it (cut at `#`, `\ ` a space) and cut
+// at punctuation too, from its file's folder and from the root, and an absolute one inside the root counts: more paths
+// than Claude Code imports, never fewer. An imported link, an unreadable file or a git error throws: the full path.
+function imported(pin, canonical) {
+  const tree = git('ls-tree', '-r', '-z', pin);
   if (tree.status !== 0) throw new Error('git ls-tree');
-  const queue = tree.stdout.split('\0').filter((p) => /^(?:AGENT|CLAUDE|CLAUDE\.local)\.md$/.test(posix.basename(p)));
-  const all = new Set(tree.stdout.split('\0'));
+  const mode = new Map(tree.stdout.split('\0').filter(Boolean).map((l) => [l.slice(l.indexOf('\t') + 1), l.slice(0, 6)]));
+  // Ignored ones only: an untracked CLAUDE.local.md that is not ignored is a changed gate path, the full path already.
+  const local = git('ls-files', '-z', '-o', '-i', '--exclude-standard', '--', ':(glob)**/CLAUDE.local.md');
+  if (local.status !== 0) throw new Error('git ls-files');
+  const memory = (p) => ['agent.md', 'claude.md', 'claude.local.md'].includes(canonical(posix.basename(p)));
+  const queue = [...[...mode.keys()].filter(memory), ...local.stdout.split('\0').filter((p) => posix.basename(p) === 'CLAUDE.local.md')];
   const seen = new Set(queue);
+  const real = realpathSync(root);
+  const read = (p) => {
+    if (mode.has(p)) {
+      if (mode.get(p) === '120000') throw new Error('an imported link');
+      const t = git('show', `${pin}:${p}`);
+      if (t.status !== 0) throw new Error('git show');
+      return t.stdout;
+    }
+    let st;
+    try { st = lstatSync(join(root, p)); } catch { return ''; } // in neither: nothing to follow
+    if (!st.isFile() || st.size > 1 << 20) throw new Error('an imported link or folder');
+    return readFileSync(join(root, p), 'utf8');
+  };
   for (let i = 0; i < queue.length; i++) {
     if (i >= 500) throw new Error('too many imports'); // more than it reads: the full path
-    const text = git('show', `${pin}:${queue[i]}`);
-    if (text.status !== 0) throw new Error('git show');
-    for (const [, word] of text.stdout.matchAll(/(?:^|\s)@([^\s`'"()<>]+)/g)) {
-      if (/^[~/]/.test(word)) continue;
-      for (const p of [posix.join(posix.dirname(queue[i]), word), posix.normalize(word)]) {
-        if (seen.has(p)) continue;
-        seen.add(p);
-        if (all.has(p)) queue.push(p);
+    for (const [, raw] of read(queue[i]).matchAll(/(?:^|\s)@((?:[^\s\\]|\\ )+)/g)) {
+      const words = [raw.split('#')[0].replace(/\\ /g, ' '), raw.match(/^[^\s`'"()<>\\]*/)[0]];
+      for (const w of words.filter(Boolean)) {
+        if (w.startsWith('~')) continue;
+        const rel = w.startsWith('/') ? [relative(real, w), relative(root, w)].filter((r) => r && !r.startsWith('..')) : [w];
+        for (const r of rel) {
+          for (const p of w.startsWith('/') ? [posix.normalize(r)] : [posix.join(posix.dirname(queue[i]), r), posix.normalize(r)]) {
+            if (seen.has(p)) continue;
+            seen.add(p);
+            queue.push(p);
+          }
+        }
       }
     }
   }
   return [...seen];
 }
 
+// The docs-only path (#729): `{ key }` when every changed path is plain markdown and the docs checks can run; `{ note }`
+// when it is plain markdown and they cannot, so verify:fast runs and the note says the prose check did not; null
+// otherwise. Fails closed: any doubt, error or unreadable input is null, the full path.
 async function docsOnly() {
   try {
     const pin = pinnedBase();
@@ -178,7 +201,7 @@ async function docsOnly() {
     if (hasAgent.status !== 0) return null;
     const agent = hasAgent.stdout.trim() ? git('show', `${pin}:AGENT.md`) : { status: 0, stdout: '' };
     if (agent.status !== 0) return null;
-    const named = [...namedDocs(agent.stdout), ...imported(pin)].map(canonical);
+    const named = [...namedDocs(agent.stdout), ...imported(pin, canonical)].map(canonical);
     const gates = [...globs, ...GUARD_GLOBS].map((g) => globToRegExp(canonical(g)));
     // A package by the path the workspace names and by its real path, so a package reached through a link still counts.
     const real = realpathSync(root);

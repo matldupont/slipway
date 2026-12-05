@@ -48,7 +48,7 @@ const NO_VALE = bin('bin-no-vale', false);
 cpSync(join(SRC, 'process/harness/hooks/stop-verify.mjs'), join(root, 'process/harness/hooks/stop-verify.mjs'));
 cpSync(join(SRC, 'process/harness/settings.json'), join(root, 'process/harness/settings.json'));
 cpSync(join(SRC, 'ci/checks/lib'), join(root, 'ci/checks/lib'), { recursive: true });
-put('ci/verify.mjs', `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(LOG)}, 'verify\\n');\n`);
+put('ci/verify.mjs', `import { appendFileSync, existsSync } from 'node:fs';\nappendFileSync(${JSON.stringify(LOG)}, 'verify\\n');\nif (existsSync(${JSON.stringify(join(T, 'exit-verify'))})) { console.log('FAIL verify'); process.exit(1); }\n`);
 put('package.json', JSON.stringify({ name: 'p', private: true, scripts: { meta: 'm', 'check:prose': 'p' } }) + '\n');
 put('pnpm-workspace.yaml', 'packages:\n  - apps/*\n');
 put('apps/web/package.json', '{ "name": "web" }\n');
@@ -309,4 +309,61 @@ test('fail closed: an unsafe session id with a pin at its escaped path, the root
   fresh();
   assert.equal(stop(), null);
   assert.deepEqual(ran(), ['verify'], 'an empty change took the docs path');
+});
+
+test('acceptance 3: every form Claude Code reads as an import counts, and an imported link takes the full path', () => {
+  const forms = [
+    ['an anchor', '@docs/rules.md#intro', 'docs/rules.md'],
+    ['an escaped space', '@docs/team\\ rules.md', 'docs/team rules.md'],
+    ['parentheses', '@docs/rules(v2).md', 'docs/rules(v2).md'],
+    ['an absolute path inside the root', `@${join(root, 'docs/abs.md')}`, 'docs/abs.md'],
+    ['a dot-slash path', '@./docs/dot.md', 'docs/dot.md'],
+  ];
+  for (const [why, word, file] of forms) {
+    const side = sideBase(() => {
+      put(file, '# imported\n');
+      put('CLAUDE.md', `# Agent instructions\n\n${word}\n`);
+    });
+    fresh(side);
+    put(file, '# edited\n');
+    assert.equal(stop(), null, why);
+    assert.deepEqual(ran(), ['verify'], `${why}: not the full path`);
+  }
+  const linked = sideBase(() => {
+    put('process/real.md', '# real\n');
+    symlinkSync('../process/real.md', join(root, 'docs/link.md'));
+    put('CLAUDE.md', '# Agent instructions\n\n@docs/link.md\n');
+  });
+  fresh(linked);
+  put('process/real.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an imported link: not the full path');
+});
+
+test('acceptance 3: a file an ignored CLAUDE.local.md imports takes the full path; a plain markdown edit beside it does not', () => {
+  const side = sideBase(() => put('.gitignore', 'CLAUDE.local.md\n'));
+  fresh(side);
+  put('CLAUDE.local.md', '# mine\n\n@docs/mine.md\n');
+  put('docs/mine.md', '# mine, edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an ignored CLAUDE.local.md import took the docs path');
+  fresh(side);
+  put('CLAUDE.local.md', '# mine\n\n@docs/mine.md\n');
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), DOCS);
+});
+
+test('a cached red with no vale still says the prose check did not run', () => {
+  fresh();
+  put('docs/guide.md', '# edited\n');
+  writeFileSync(join(T, 'exit-verify'), '');
+  const says = /the prose check did not run/;
+  const first = stop({ path: NO_VALE });
+  assert.equal(first?.decision, 'block');
+  assert.match(first.systemMessage ?? '', says);
+  const again = stop({ path: NO_VALE });
+  assert.match(again?.reason ?? '', /Cached from/);
+  assert.match(again.systemMessage ?? '', says, 'the cached red dropped the note');
+  rmSync(join(T, 'exit-verify'));
 });
