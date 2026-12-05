@@ -92,7 +92,7 @@ const moveBase = (then) => {
   }
 };
 
-test('a session pins origin/HEAD once, outside the repository; origin/HEAD moved mid-session moves neither the guard nor the base', () => {
+test('a session pins origin/HEAD once, outside the repository; origin/HEAD moved mid-session moves neither the guard nor the pin, and is believed only for the gate files it matches (D-060)', () => {
   clean();
   assert.equal(statSync(pinOf()).mode & 0o777, 0o600);
   assert.equal(git('-C', work, 'status', '--porcelain', '--ignored'), '', 'the pin is inside the repository');
@@ -102,15 +102,115 @@ test('a session pins origin/HEAD once, outside the repository; origin/HEAD moved
   }
   reset();
   moveBase(() => {
+    // The checkout is B and origin/HEAD names B, which the pin leads to: B's gate files are believed (D-060), so the
+    // working tree's hooks run. The guard is still the pin's: B's never runs.
     for (const h of HOOKS) run(h);
-    assert.deepEqual(marks(), [], 'the moved base\'s guard or the branch\'s hook ran');
+    assert.ok(!marks().includes('B-GUARD'), 'the moved base\'s guard ran');
+    assert.ok(marks().includes('B-STOP'), 'a gate file that matches the moved origin/HEAD still held the hooks');
+    reset();
+    put('process/harness/hooks/stop-verify.sh', stub('stop-verify.sh', 'C-STOP')); // differs from the pin and from B
+    for (const h of HOOKS) run(h);
+    assert.deepEqual(marks(), [], 'a gate file that differs from both the pin and B ran');
     const out = JSON.parse(run('stop-verify.sh').out);
-    assert.equal(out.decision, 'block', 'the checkout is B, and it was compared with B, not with the pin');
-    assert.match(out.reason, /process\/harness\/hooks\/base-guard\.sh process\/harness\/hooks\/stop-verify\.sh /);
+    assert.equal(out.decision, 'block', 'a gate file that differs from both the pin and B did not block');
+    assert.match(out.reason, /Gate files: process\/harness\/hooks\/stop-verify\.sh \./, 'the block named more than the file that differs from both');
     for (const source of ['startup', 'resume', 'compact', 'clear']) start(SID, source);
     assert.equal(readFileSync(pinOf(), 'utf8'), `${BASE}\n`, 'a later SessionStart re-pinned');
     assert.deepEqual(marks(), []);
   });
+});
+
+// #728, D-060: main moves on to O with a reviewed gate-file change, and the session's branch merges it. origin/HEAD is
+// moved by its local ref, as a fetch moves it, and put back after.
+const id = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
+const allRun = (why) => {
+  reset();
+  for (const h of HOOKS) run(h);
+  assert.deepEqual(marks().sort(), [...HOOKS].sort(), why);
+};
+const held = (why, named = /Gate files: /) => {
+  reset();
+  for (const h of HOOKS) run(h);
+  assert.deepEqual(marks(), [], `${why}: a hook ran`);
+  const out = stopJson();
+  assert.equal(out.decision, 'block', why);
+  assert.match(out.reason, named, why);
+};
+const merged = (then, { onMain = () => put('ci/verify.mjs', '// reviewed on main\n'), paths = ['ci/verify.mjs'], merge = true } = {}) => {
+  git('-C', work, 'checkout', '-q', '-B', 'main-next', BASE);
+  onMain();
+  git('-C', work, 'add', '-A', '--', ...paths);
+  commit('O, reviewed and merged on main');
+  const O = git('-C', work, 'rev-parse', 'HEAD');
+  git('-C', work, 'update-ref', 'refs/remotes/origin/main', O);
+  git('-C', work, 'checkout', '-q', '-B', 'worker', BASE);
+  put('src/app.ts', 'export const mine = 1;\n');
+  git('-C', work, 'add', '--', 'src/app.ts');
+  commit('the worker\'s own change');
+  if (merge) git('-C', work, ...id, 'merge', '-q', '--no-edit', 'main-next');
+  try {
+    then(O);
+  } finally {
+    git('-C', work, 'update-ref', 'refs/remotes/origin/main', BASE);
+    git('-C', work, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    git('-C', work, 'remote', 'set-url', 'origin', origin);
+  }
+};
+
+test('#728: a merge of main that brings a reviewed gate-file change leaves the hooks running; a gate file that differs from both the pin and main still holds them', () => {
+  clean();
+  assert.ok(existsSync(join(T, '.claude/slipway/sessions', SID, 'url')), 'SessionStart pinned no address');
+  merged(() => {
+    allRun('a gate file that matches origin/HEAD held the hooks');
+    put('ci/verify.mjs', '// the worker\'s own edit\n');
+    held('a gate file that differs from both the pin and origin/HEAD', /Gate files: ci\/verify\.mjs \./);
+    git('-C', work, 'checkout', '-q', '--', 'ci/verify.mjs');
+    rmSync(join(work, 'ci/verify.mjs'));
+    held('a gate file the checkout deleted and origin/HEAD keeps', /Gate files: ci\/verify\.mjs \./);
+  });
+  clean();
+  merged(() => allRun('a gate file deleted on main and in the merge held the hooks'), { onMain: () => rmSync(join(work, 'ci/verify.mjs')) });
+});
+
+test('#728: an untracked gate file counts whatever origin/HEAD holds', () => {
+  clean();
+  merged(() => {
+    git('-C', work, 'reset', '-q', '--hard', BASE);
+    put('ci/new.mjs', '// on main\n');
+    held('an untracked gate file that origin/HEAD tracks', /Gate files: ci\/new\.mjs \./);
+  }, { onMain: () => put('ci/new.mjs', '// on main\n'), paths: ['ci/new.mjs'], merge: false });
+});
+
+test('#728: no origin/HEAD, one the pin does not lead to, another address or none pinned: every gate file that differs from the pin counts', () => {
+  clean();
+  merged(() => {
+    git('-C', work, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+    held('no origin/HEAD');
+  });
+  clean();
+  merged(() => {
+    const loose = git('-C', work, 'commit-tree', 'HEAD^{tree}', '-m', 'the checkout\'s tree, with no parent');
+    git('-C', work, 'update-ref', 'refs/remotes/origin/main', loose);
+    held('an origin/HEAD the pin does not lead to');
+  });
+  clean();
+  merged(() => {
+    git('-C', work, 'remote', 'set-url', 'origin', join(T, 'elsewhere.git'));
+    held('another address');
+  });
+  clean();
+  merged(() => {
+    rmSync(join(T, '.claude/slipway/sessions', SID, 'url'));
+    held('no address pinned');
+  });
+});
+
+test('#728: a yes the owner gave before the merge still holds after it', () => {
+  clean();
+  put('ci/mine.mjs', '// the session\'s own gate file\n');
+  assert.match(JSON.parse(run(TRUST, say('trust gates')).out).systemMessage, /your yes is recorded for 1 gate file/);
+  merged(() => allRun('the yes no longer held while main moved on, before the merge'), { merge: false });
+  merged(() => allRun('the yes no longer held after a merge of main'));
 });
 
 test('a compaction or a resume never pins: with no pin no hook runs, the moved base\'s guard included, and Stop and SessionStart say so', () => {

@@ -4,11 +4,13 @@
 #   sh -c "$(git -C "$CLAUDE_PROJECT_DIR" --no-replace-objects cat-file blob <pin>:process/harness/hooks/base-guard.sh)" base-guard <hook>
 # The pin (#145) is origin/HEAD's commit as the session's first SessionStart found it, kept outside the repository in
 # ~/.claude/slipway/sessions/<session id>/base. It is written once, never on a compaction or a resume, and a session
-# with none runs no hook. No command writes it, or the session's `tree` file beside it (#481, below), but this file's
+# with none runs no hook. No command writes it, or the `tree` and `url` files beside it (below), but this file's
 # SessionStart path.
-# It runs the working tree's <hook> only when the checkout's gate files are the pinned commit's, or the owner's own
-# message has said yes to exactly these gate files (below). Otherwise that hook does not run: the Stop hook blocks
-# once to say so, SessionStart says so, the advisory hooks stay quiet.
+# It runs the working tree's <hook> only when each gate file the checkout changed against the pinned commit matches the
+# commit the local origin/HEAD names (D-060, below), or the owner's own message has said yes to exactly these gate
+# files. Otherwise that hook does not run: the Stop hook blocks once to say so, SessionStart says so, the advisory
+# hooks stay quiet. D-060 (#728) believes origin/HEAD only when the pin leads to it and `git ls-remote --get-url
+# origin` gives the `url` SessionStart pinned; none pinned, none believed.
 # Gate files: the base's own ask-level edit globs (settings.json, #133) but its owner-only prose and tooling, every
 # package.json, everything under a .claude folder but its skills (#173), a skill folder that is a plugin (#373),
 # .gitmodules and .gitattributes, matched ignoring case, and each gate folder itself (`node_modules`, `.claude`), so
@@ -17,23 +19,18 @@
 # may open `node_moduleſ` as `node_modules`. So does a symlink or a submodule link added, removed or changed at
 # any path: the folder it stands for may hold gate files no pattern can name.
 # File names are only ever read from git's output, never passed back to git as pathspecs.
-# The yes (#145): the UserPromptSubmit hook runs this file as `trust-gates`, which runs no working-tree script. Only
-# when the owner's whole message is the phrase `trust gates` does it write the fingerprint of the changed gate files
-# to the session's `yes` file: the pinned commit, then each file's name, kind (file, executable, deleted) and content
-# hash. The hooks run again in that session while the fingerprint is the same. A quoted name, a symlink, a submodule
-# link or a folder where a gate file goes is never covered by a yes.
+# The yes (#145): run as `trust-gates` from UserPromptSubmit (no working-tree script), and only when the owner's whole
+# message is `trust gates`, this writes the session's `yes`: the fingerprint of the pinned commit and each changed gate
+# file's name, kind and content hash. The hooks run while it matches. A quoted name, a link or a folder where a gate
+# file goes is never covered.
 # A prompt the session arranges for itself reaches UserPromptSubmit as a typed one does (#213), and nothing here can
 # tell them apart. So the refusal is not in this file (#222): a PreToolUse command in settings.json, which needs no
 # pin, denies a scheduling, messaging, terminal or typing tool call that carries the phrase as a whole value.
-# The session's tree (#481): in a session that runs in a git worktree, CLAUDE_PROJECT_DIR names the main checkout. So
-# the SessionStart that pins the base also pins, in the session's `tree` file, the top of the folder it started in when
-# that is a worktree of the same repository (the same git common dir), and the project folder otherwise. That folder is
-# the `cwd` of the SessionStart input (#506): the hook process may start in the main checkout, so its own folder says
-# nothing. An input whose `cwd` cannot be read without parsing a string pins the project folder, and says so. Every
-# hook then checks that tree and runs its hooks with CLAUDE_PROJECT_DIR set to it. The tree is written before the base, so a
-# session this file pinned always has one (a session pinned earlier runs its own, older guard). A `tree` file that is
-# missing, cannot be read, or names a folder that is no longer the project folder or the top of a worktree of this
-# repository runs no hook: never another tree in its place.
+# The session's tree (#481): in a worktree session CLAUDE_PROJECT_DIR names the main checkout, so SessionStart also
+# pins in `tree` the top of the folder it started in (the input's `cwd`, #506, never the hook's own folder) when that is
+# a worktree of the same repository, else the project folder, and says so when `cwd` cannot be read without parsing a
+# string. Every hook runs with CLAUDE_PROJECT_DIR set to that tree. It is written before the base. A `tree` file that is
+# missing, unreadable, or no longer the project folder or a worktree top of this repository runs no hook.
 # POSIX sh with git, sed, grep, awk, sort, head, tr, cat, rm, mkdir and printf: hooks run under /bin/sh without your PATH (L-34).
 
 set -f # the globs below are git's, never the shell's
@@ -93,10 +90,9 @@ if [ "$hook" = session-state.sh ] && [ ! -e "$state/base" ] && [ ! -L "$state/ba
   case "$input" in
     *'"source":"startup"'*|*'"source": "startup"'*|*'"source":"clear"'*|*'"source": "clear"'*|*'"source":"fork"'*|*'"source": "fork"'*)
       base=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') || fail 'no origin/HEAD (git remote set-head origin --auto)'
-      # The tree first: a session whose tree could not be written gets no base either, so it runs no hook. The folder
-      # is the input's `cwd` (#506), never this process's own folder: one member, its value with no `\` or `"` in it,
-      # and absolute. Any other input pins the project folder and says so; a folder git places in no worktree of this
-      # repository pins it silently, as a session outside the project does.
+      # The tree first: a session whose tree could not be written gets no base, so runs no hook. The folder is the
+      # input's `cwd` (#506): one member, absolute, with no `\` or `"`. Any other input pins the project folder and says
+      # so; a folder in no worktree of this repository pins it silently, as a session outside the project does.
       cwd=
       once cwd && m '(^|[{,])[[:space:]]*"cwd"[[:space:]]*:[[:space:]]*"[^"\\]*"[[:space:]]*([,}]|$)' &&
         cwd=$(printf '%s' "$flat" | LC_ALL=C sed -nE 's/^(.*[{,])?[[:space:]]*"cwd"[[:space:]]*:[[:space:]]*"([^"\\]*)"[[:space:]]*([,}].*)?$/\2/p')
@@ -106,6 +102,9 @@ if [ "$hook" = session-state.sh ] && [ ! -e "$state/base" ] && [ ! -L "$state/ba
       case "$t" in /*) ;; *) fail 'the folder this session started in could not be pinned' ;; esac
       case "$t" in *"$nl"*) fail 'the folder this session started in could not be pinned' ;; esac
       (umask 077 && mkdir -p "$state" && set -C && printf '%s\n' "$t" >"$state/tree") 2>/dev/null || fail 'the folder this session started in could not be pinned'
+      # The remote's address (D-060), what the local origin/HEAD is believed for. None written, no relief: never a block.
+      u=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) || u=
+      case "$u" in ''|*"$nl"*) ;; *) (umask 077 && set -C && printf '%s\n' "$u" >"$state/url") 2>/dev/null ;; esac
       (umask 077 && set -C && printf '%s\n' "$base" >"$state/base") 2>/dev/null || fail 'the base could not be pinned for this session' ;;
   esac
 fi
@@ -145,8 +144,7 @@ run() {
   case "$hook" in
     session-state.sh)
       [ -z "$note" ] && { printf '%s' "$input" | sh "$d/process/harness/hooks/$hook"; exit; }
-      # The pin's sentence, where it keeps the output what it was: in session-state's one-line object, after plain
-      # text (no node), and on stderr for any other shape, left as it is.
+      # The pin's sentence: in session-state's one-line object, after plain text (no node), else on stderr.
       out=$(printf '%s' "$input" | sh "$d/process/harness/hooks/$hook"); rc=$?
       case "$out" in
         *'{'*) case "$out" in
@@ -166,44 +164,40 @@ run() {
 # The gate paths as pathspecs, from the base's settings (one list); a rule outside the repository (/tmp, ~/) is skipped.
 globs=$(g cat-file blob "$base:process/harness/settings.json" | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p')
 [ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
+# The listing, against the commit $1 (D-060 runs it twice): the changed gate files in `changed`, the links among them in
+# `links`, the names git has to quote in `odd`, and every untracked file in `others`.
+list() {
+against=$1
 set --
 for glob in $globs '**/package.json' '**/.gitmodules' '**/.gitattributes'; do
-  # Owner-only files that don't change what a gate runs (#163): prose (.md) and slipway's own sync tooling. The harness
-  # asks before an edit to each, but owner-only and gate code are two lists, and this guard needs only the second.
-  # The base's `**/.claude/**` rule is owner-only too: the guard's own .claude list, below, decides that folder.
+  # Owner-only but not gate code (#163): prose (.md) and slipway's own sync tooling. The base's `**/.claude/**` rule is
+  # owner-only too: the guard's own .claude list, below, decides that folder.
   case "$glob" in *.md|'**/dev/ownership.yaml'|'**/scripts/new-project.mjs'|'**/.claude/**') continue ;; esac
   set -- "$@" ":(glob,icase)$glob"
   case "$glob" in */'**') set -- "$@" ":(glob,icase)${glob%/\*\*}" ;; esac # the folder itself: a link in its place
 done
 
-# Tracked files against the pinned base through the real index (an ignored file the branch tracks included), then
-# untracked ones. Submodules are compared by commit whatever .gitmodules says.
-gdiff() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$base" -- "$@"; }
+# Tracked files through the real index (ignored ones included), then untracked; submodules compared by commit.
+gdiff() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$against" -- "$@"; }
 tracked=$(gdiff "$@") || fail 'git diff failed'
 untracked=$(g ls-files -o --exclude-standard -- "$@") || fail 'git ls-files failed'
-# .claude (#173): every file under it is gate code, documents included (settings, hooks, agents, commands, and what
-# Claude Code reads from there next), and so is the folder itself, for a link in its place. Only the skills tree is
-# not: a skill runs when it is invoked, by a person or the agent, never from a hook, so it is owner-only and no more.
-# The tree is left out here, a .claude folder or an untracked link inside it included, and the plugin folders in it
-# are counted below. Its own pathspecs, so a name the list above matches (a skill's package.json, .npmrc or
-# .claude/settings.json) still counts.
+# .claude (#173): every file under it is gate code, documents included, and so is the folder itself (a link in its
+# place). Only the skills tree is not: a skill runs when invoked, never from a hook, so it is owner-only and no more;
+# its plugin folders are counted below. Its own pathspecs, so a name the list above matches still counts.
 set -- ':(glob,icase)**/.claude/**' ':(glob,icase)**/.claude' ':(exclude,glob,icase)**/.claude/skills/**'
 dotclaude=$(gdiff "$@") || fail 'git diff failed'
 dotclaude_new=$(g ls-files -o --exclude-standard -- "$@") || fail 'git ls-files failed'
-# A plugin folder in a skills tree (#373, D-039): a skill folder that holds a `.claude-plugin` entry is a plugin, and
-# Claude Code loads what it holds without anyone invoking the skill, so it is gate code by the rule above. The
-# folder `.claude/skills/<name>` counts whole when an entry of that name (a folder, a file or a link, at any depth
-# below it) is in the pinned base, the index or the untracked files: a file added to, changed in or removed from it
-# is a changed gate file. No manifest is read. Names are compared as text, lower-cased, and never handed to git; a
-# name git quotes loses its opening quote first, so an entry with such a name marks the folder its plain names are in.
-# An empty `.claude-plugin` folder is in none of the three lists (git lists files), so it is not seen.
+# A plugin folder in a skills tree (#373, D-039): Claude Code loads it with no one invoking the skill, so it is gate
+# code. `.claude/skills/<name>` counts whole when a `.claude-plugin` entry (folder, file or link, any depth) is in the
+# compared commit, the index or the untracked files. No manifest is read. Names are compared as text, lower-cased,
+# never handed to git; a quoted name loses its opening quote first. An empty `.claude-plugin` folder is not seen.
 set -- ':(glob,icase)**/.claude/skills/**'
 skills=$(gdiff "$@") || fail 'git diff failed'
 skills_new=$(g ls-files -o --exclude-standard -- "$@") || fail 'git ls-files failed'
 others=$(g ls-files -o --exclude-standard) || fail 'git ls-files failed'
 plugin=
 if [ -n "$skills$skills_new" ]; then
-  at_base=$(g ls-tree -r --name-only "$base") || fail 'git ls-tree failed'
+  at_base=$(g ls-tree -r --name-only "$against") || fail 'git ls-tree failed'
   indexed=$(g ls-files -c) || fail 'git ls-files failed'
   plugin=$(printf '%s\n%s\n%s\n/\n%s\n%s\n' "$at_base" "$indexed" "$others" "$skills" "$skills_new" | LC_ALL=C awk '
     $0 == "/" { changes = 1; next }
@@ -213,12 +207,30 @@ if [ -n "$skills$skills_new" ]; then
 fi
 changed=$(printf '%s\n%s\n%s\n%s\n%s\n' "$tracked" "$untracked" "$dotclaude" "$dotclaude_new" "$plugin" | sed '/^$/d' | grep -v '^"' | sort -u)
 # Every change, with its modes (`:old new sha sha status<TAB>name`): the name is what follows the fifth field.
-raw=$(g diff --raw --no-renames --no-ext-diff --ignore-submodules=none "$base" --) || fail 'git diff failed'
+raw=$(g diff --raw --no-renames --no-ext-diff --ignore-submodules=none "$against" --) || fail 'git diff failed'
 path() { sed 's/^:[^[:space:]]* [^[:space:]]* [^[:space:]]* [^[:space:]]* [^[:space:]]*[[:space:]]//'; }
 all=$(printf '%s\n' "$raw" | path)
 links=$(printf '%s\n' "$raw" | grep -E '^:(120000|160000) |^:[0-7]+ (120000|160000) ' | path)
 changed=$(printf '%s\n%s\n' "$changed" "$links" | sed '/^$/d' | grep -v '^"' | LC_ALL=C sort -u)
 odd=$(printf '%s\n%s\n' "$all" "$others" | grep '^"' | sort -u)
+}
+list "$base"
+# D-060 (#728): a gate file that matches the commit the local origin/HEAD names was reviewed and merged there, not
+# changed by this session. When the pin leads to that commit and the remote's address is the one SessionStart pinned
+# (no network call), the listing runs again against it, and only names in both lists count; untracked files are in
+# both. A condition not met, or one git cannot answer, leaves the first listing; a failed second listing runs no hook.
+u=
+[ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
+if [ -n "$changed$odd" ] && [ -n "$u" ] && g config --get remote.origin.url >/dev/null &&
+  [ "$(g ls-remote --get-url origin 2>/dev/null)" = "$u" ] && merged=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
+  [ "$merged" != "$base" ] && g merge-base --is-ancestor "$base" "$merged" 2>/dev/null; then
+  both() { printf '%s\n/\n%s\n' "$1" "$2" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { one[$0] = 1; next } $0 != "" && $0 in one'; }
+  c1=$changed l1=$links o1=$odd
+  list "$merged"
+  changed=$(both "$c1" "$changed") || fail 'the gate files could not be compared'
+  links=$(both "$l1" "$links") || fail 'the gate files could not be compared'
+  odd=$(both "$o1" "$odd") || fail 'the gate files could not be compared'
+fi
 if [ -z "$changed" ] && [ -z "$odd" ]; then
   [ "$hook" = trust-gates ] && fail 'no gate file differs from the base pinned for this session'
   # A session that changed nothing (#699, D-058): HEAD is the pinned commit and git status reports nothing, so the Stop
