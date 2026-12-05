@@ -189,7 +189,7 @@ test('#728: no origin/HEAD, one the pin does not lead to, another address or non
   });
   clean();
   merged(() => {
-    const loose = git('-C', work, 'commit-tree', 'HEAD^{tree}', '-m', 'the checkout\'s tree, with no parent');
+    const loose = git('-C', work, ...id, 'commit-tree', 'HEAD^{tree}', '-m', 'the checkout\'s tree, with no parent');
     git('-C', work, 'update-ref', 'refs/remotes/origin/main', loose);
     held('an origin/HEAD the pin does not lead to');
   });
