@@ -224,3 +224,89 @@ test('with no workspace package the docs path does not run: verify is asked, as 
   assert.equal(stop(), null);
   assert.deepEqual(ran(), ['verify']);
 });
+
+test('acceptance 2: code committed on the branch, or untracked, beside a markdown edit takes the full path', () => {
+  fresh();
+  put('src/app.ts', 'export const committed = 1;\n');
+  commit('code');
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'committed code was not seen');
+  fresh();
+  put('src/new.ts', 'export {};\n');
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an untracked .ts was not seen');
+});
+
+test('a replace ref cannot hide a code change from the docs path', () => {
+  fresh();
+  put('src/app.ts', 'export const hidden = 1;\n');
+  put('docs/guide.md', '# edited\n');
+  const was = git('rev-parse', `${BASE}:src/app.ts`);
+  const now = git('hash-object', '-w', 'src/app.ts');
+  git('replace', was, now);
+  try {
+    assert.equal(stop(), null);
+    assert.deepEqual(ran(), ['verify'], 'a replace ref hid src/app.ts');
+  } finally {
+    git('replace', '-d', was);
+  }
+});
+
+test('markdown in a workspace package reached through a link takes the full path', () => {
+  const side = sideBase(() => {
+    put('packages/web2/package.json', '{ "name": "web2" }\n');
+    put('packages/web2/README.md', '# web2\n');
+    symlinkSync('../packages/web2', join(root, 'apps/web2'));
+  });
+  fresh(side);
+  put('packages/web2/README.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify']);
+});
+
+test('acceptance 3: a file the pin\'s CLAUDE.md imports, or one it imports in turn, takes the full path', () => {
+  const side = sideBase(() => {
+    put('CLAUDE.md', '# Agent instructions\n\n@docs/team-rules.md\n');
+    put('docs/team-rules.md', '# rules\n\nSee @more.md\n');
+    put('docs/more.md', '# more\n');
+  });
+  for (const p of ['docs/team-rules.md', 'docs/more.md']) {
+    fresh(side);
+    put(p, '# edited\n');
+    assert.equal(stop(), null, p);
+    assert.deepEqual(ran(), ['verify'], `${p}: not the full path`);
+  }
+  fresh(side);
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), DOCS, 'a file nothing imports lost the docs path');
+});
+
+test('a cached green with no vale still says the prose check did not run', () => {
+  fresh();
+  put('docs/guide.md', '# edited\n');
+  const says = /the prose check did not run/;
+  assert.match(stop({ path: NO_VALE })?.systemMessage ?? '', says);
+  assert.match(stop({ path: NO_VALE })?.systemMessage ?? '', says, 'the cached green dropped the note');
+  assert.deepEqual(ran(), ['verify']);
+});
+
+test('fail closed: an unsafe session id with a pin at its escaped path, the root as a package, and no change', () => {
+  fresh();
+  const escaped = join(T, '.claude/slipway/x/base');
+  mkdirSync(dirname(escaped), { recursive: true });
+  writeFileSync(escaped, `${BASE}\n`);
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop({ sid: '../x' }), null);
+  assert.deepEqual(ran(), ['verify'], 'an unsafe session id was used');
+  const side = sideBase(() => put('pnpm-workspace.yaml', 'packages:\n  - .\n  - apps/*\n'));
+  fresh(side);
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'markdown in the root package took the docs path');
+  fresh();
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an empty change took the docs path');
+});

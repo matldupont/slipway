@@ -1,4 +1,5 @@
-// Stop hook body. Blocks the end of a turn while `node ci/verify.mjs --fast` is red.
+// Stop hook body. Blocks the end of a turn while `node ci/verify.mjs --fast` is red, or, for a change that is plain
+// markdown, while `pnpm meta` or `pnpm check:prose` is.
 //
 // - Once per stop: when Claude Code reports stop_hook_active (the agent already got one
 //   red result this stop), let it end — it must then say plainly what is failing.
@@ -23,8 +24,8 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, posix, relative } from 'node:path';
 
 // The guard (base-guard.sh) sets CLAUDE_PROJECT_DIR to the session's own tree: its worktree, when it runs in one (#481).
 const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
@@ -63,7 +64,8 @@ if (missing.length) {
   process.exit(0);
 }
 
-const git = (...a) => spawnSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 256 << 20 });
+// --no-replace-objects, as base-guard.sh reads: a refs/replace ref never rewrites what the pin, a commit or a blob holds.
+const git = (...a) => spawnSync('git', ['--no-replace-objects', '-C', root, ...a], { encoding: 'utf8', maxBuffer: 256 << 20 });
 const HEX = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 function fingerprint() {
   const head = git('rev-parse', 'HEAD');
@@ -83,7 +85,10 @@ const fp = fingerprint();
 const docs = fp ? await docsOnly() : null;
 const key = docs?.key ?? fp; // what the green and red caches hold for this tree
 const gate = docs?.key ? '`pnpm meta` and `pnpm check:prose` (this change is markdown only) are' : '`pnpm verify:fast` is';
-if (key && cache && existsSync(cache) && readFileSync(cache, 'utf8') === key) process.exit(0);
+if (key && cache && existsSync(cache) && readFileSync(cache, 'utf8') === key) {
+  if (docs?.note) say({ systemMessage: docs.note }); // a cached green still says the prose check did not run
+  process.exit(0);
+}
 
 const redReason = (status, tail, note = '') =>
   `stop-verify: ${gate} red (exit ${status}).${note}\n${tail}\n\nFix it before finishing. If it is out of scope for this turn, say exactly what is failing and why.`;
@@ -110,6 +115,31 @@ function pinnedBase() {
 // The docs-only path (#729): `{ key }` when every changed path is plain markdown and the docs checks can run; `{ note }`
 // when it is plain markdown and they cannot, so verify:fast runs and the note says the prose check did not; null
 // otherwise. Fails closed: any doubt, error or unreadable input is null, the full path.
+// The files the pin's CLAUDE.md, CLAUDE.local.md and AGENT.md import with `@path`, at any depth and through the files
+// they import, which process/slipway-rules.md makes owner-only. Each `@` word counts, read from its file's folder and
+// from the root: more than Claude Code imports, never less. A file the pin lacks adds nothing; a git error throws.
+function imported(pin) {
+  const tree = git('ls-tree', '-r', '-z', '--name-only', pin);
+  if (tree.status !== 0) throw new Error('git ls-tree');
+  const queue = tree.stdout.split('\0').filter((p) => /^(?:AGENT|CLAUDE|CLAUDE\.local)\.md$/.test(posix.basename(p)));
+  const all = new Set(tree.stdout.split('\0'));
+  const seen = new Set(queue);
+  for (let i = 0; i < queue.length; i++) {
+    if (i >= 500) throw new Error('too many imports'); // more than it reads: the full path
+    const text = git('show', `${pin}:${queue[i]}`);
+    if (text.status !== 0) throw new Error('git show');
+    for (const [, word] of text.stdout.matchAll(/(?:^|\s)@([^\s`'"()<>]+)/g)) {
+      if (/^[~/]/.test(word)) continue;
+      for (const p of [posix.join(posix.dirname(queue[i]), word), posix.normalize(word)]) {
+        if (seen.has(p)) continue;
+        seen.add(p);
+        if (all.has(p)) queue.push(p);
+      }
+    }
+  }
+  return [...seen];
+}
+
 async function docsOnly() {
   try {
     const pin = pinnedBase();
@@ -148,9 +178,12 @@ async function docsOnly() {
     if (hasAgent.status !== 0) return null;
     const agent = hasAgent.stdout.trim() ? git('show', `${pin}:AGENT.md`) : { status: 0, stdout: '' };
     if (agent.status !== 0) return null;
-    const named = namedDocs(agent.stdout).map(canonical);
+    const named = [...namedDocs(agent.stdout), ...imported(pin)].map(canonical);
     const gates = [...globs, ...GUARD_GLOBS].map((g) => globToRegExp(canonical(g)));
-    const inPackage = ws.packages.map((p) => `${canonical(p.dir.split('\\').join('/')).replace(/\/+$/, '')}/`);
+    // A package by the path the workspace names and by its real path, so a package reached through a link still counts.
+    const real = realpathSync(root);
+    const dirs = ws.packages.flatMap((p) => [p.dir, relative(real, realpathSync(join(root, p.dir)))]);
+    const inPackage = dirs.map((d) => `${canonical(d.split('\\').join('/')).replace(/\/+$/, '')}/`);
     for (const p of paths.map(canonical)) {
       if (gates.some((re) => re.test(p)) || named.includes(p) || inPackage.some((dir) => dir === '/' || p.startsWith(dir))) return null;
     }
@@ -195,7 +228,7 @@ const age = red ? Date.now() - red.at : NaN;
 // No process.exit after a block: exit cuts a pipe write off at 64 KB, and a cut JSON is no block at all.
 if (red?.fp === key && age >= 0 && age < RED_TTL_MS) {
   const when = new Date(red.at).toISOString().slice(11, 19);
-  say({ decision: 'block', reason: redReason(red.status, red.tail, ` Cached from ${when} UTC: the tree has not changed since, so it did not run again. Any change to the tree, or ${RED_TTL_MS / 60000} minutes, runs it again.`) });
+  say({ ...(docs?.note ? { systemMessage: docs.note } : {}), decision: 'block', reason: redReason(red.status, red.tail, ` Cached from ${when} UTC: the tree has not changed since, so it did not run again. Any change to the tree, or ${RED_TTL_MS / 60000} minutes, runs it again.`) });
 } else {
   verifyNow(docs?.note);
 }
