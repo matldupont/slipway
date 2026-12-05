@@ -146,7 +146,7 @@ test('acceptance 2: markdown plus anything else takes the full path', () => {
 
 test('acceptance 3: markdown that is an owner-only or gate path, or reads as one, takes the full path', () => {
   const paths = [
-    'CLAUDE.md', 'AGENT.md', 'process/slipway-rules.md', 'ci/README.md', '.claude/skills/x/SKILL.md',
+    'CLAUDE.md', 'AGENT.md', 'CLAUDE.local.md', 'docs/CLAUDE.md', 'process/slipway-rules.md', 'ci/README.md', '.claude/skills/x/SKILL.md',
     'process/harness/README.md', 'process/cold-review.md', 'docs/reviews/r.md', 'docs/invariants.md',
     'sub/Claude.md', 'sub/agent.md', 'deep/ci/notes.md',
   ];
@@ -266,24 +266,6 @@ test('markdown in a workspace package reached through a link takes the full path
   assert.deepEqual(ran(), ['verify']);
 });
 
-test('acceptance 3: a file the pin\'s CLAUDE.md imports, or one it imports in turn, takes the full path', () => {
-  const side = sideBase(() => {
-    put('CLAUDE.md', '# Agent instructions\n\n@docs/team-rules.md\n');
-    put('docs/team-rules.md', '# rules\n\nSee @more.md\n');
-    put('docs/more.md', '# more\n');
-  });
-  for (const p of ['docs/team-rules.md', 'docs/more.md']) {
-    fresh(side);
-    put(p, '# edited\n');
-    assert.equal(stop(), null, p);
-    assert.deepEqual(ran(), ['verify'], `${p}: not the full path`);
-  }
-  fresh(side);
-  put('docs/guide.md', '# edited\n');
-  assert.equal(stop(), null);
-  assert.deepEqual(ran(), DOCS, 'a file nothing imports lost the docs path');
-});
-
 test('a cached green with no vale still says the prose check did not run', () => {
   fresh();
   put('docs/guide.md', '# edited\n');
@@ -311,49 +293,6 @@ test('fail closed: an unsafe session id with a pin at its escaped path, the root
   assert.deepEqual(ran(), ['verify'], 'an empty change took the docs path');
 });
 
-test('acceptance 3: every form Claude Code reads as an import counts, and an imported link takes the full path', () => {
-  const forms = [
-    ['an anchor', '@docs/rules.md#intro', 'docs/rules.md'],
-    ['an escaped space', '@docs/team\\ rules.md', 'docs/team rules.md'],
-    ['parentheses', '@docs/rules(v2).md', 'docs/rules(v2).md'],
-    ['an absolute path inside the root', `@${join(root, 'docs/abs.md')}`, 'docs/abs.md'],
-    ['a dot-slash path', '@./docs/dot.md', 'docs/dot.md'],
-  ];
-  for (const [why, word, file] of forms) {
-    const side = sideBase(() => {
-      put(file, '# imported\n');
-      put('CLAUDE.md', `# Agent instructions\n\n${word}\n`);
-    });
-    fresh(side);
-    put(file, '# edited\n');
-    assert.equal(stop(), null, why);
-    assert.deepEqual(ran(), ['verify'], `${why}: not the full path`);
-  }
-  const linked = sideBase(() => {
-    put('process/real.md', '# real\n');
-    symlinkSync('../process/real.md', join(root, 'docs/link.md'));
-    put('CLAUDE.md', '# Agent instructions\n\n@docs/link.md\n');
-  });
-  fresh(linked);
-  put('process/real.md', '# edited\n');
-  assert.equal(stop(), null);
-  assert.deepEqual(ran(), ['verify'], 'an imported link: not the full path');
-});
-
-test('acceptance 3: a file an ignored CLAUDE.local.md imports takes the full path; a plain markdown edit beside it does not', () => {
-  const side = sideBase(() => put('.gitignore', 'CLAUDE.local.md\n'));
-  fresh(side);
-  put('CLAUDE.local.md', '# mine\n\n@docs/mine.md\n');
-  put('docs/mine.md', '# mine, edited\n');
-  assert.equal(stop(), null);
-  assert.deepEqual(ran(), ['verify'], 'an ignored CLAUDE.local.md import took the docs path');
-  fresh(side);
-  put('CLAUDE.local.md', '# mine\n\n@docs/mine.md\n');
-  put('docs/guide.md', '# edited\n');
-  assert.equal(stop(), null);
-  assert.deepEqual(ran(), DOCS);
-});
-
 test('a cached red with no vale still says the prose check did not run', () => {
   fresh();
   put('docs/guide.md', '# edited\n');
@@ -366,4 +305,15 @@ test('a cached red with no vale still says the prose check did not run', () => {
   assert.match(again?.reason ?? '', /Cached from/);
   assert.match(again.systemMessage ?? '', says, 'the cached red dropped the note');
   rmSync(join(T, 'exit-verify'));
+});
+
+test('a file an instruction file imports is plain markdown here, as it is to the PR check (#731 reads imports for all three)', () => {
+  const side = sideBase(() => {
+    put('CLAUDE.md', '# Agent instructions\n\n@docs/team-rules.md\n');
+    put('docs/team-rules.md', '# rules\n');
+  });
+  fresh(side);
+  put('docs/team-rules.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), DOCS);
 });

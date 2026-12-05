@@ -1727,8 +1727,8 @@ hook runs `pnpm meta` and `pnpm check:prose` in place of `pnpm verify:fast`.
 
 - **This loosens a gate, inside that bound.** The Stop hook is the inner loop. CI's `verify` still runs the full set on
   every pull request.
-- **Plain markdown:** a regular `.md` file outside every workspace package, and no gate or owner-only path, no path
-  that reads as one, and no file a `CLAUDE.md` or `AGENT.md` imports.
+- **Plain markdown:** a regular `.md` file outside every workspace package, and no gate or owner-only path and no path
+  that reads as one.
 - **Fails closed.** No pin, no merge-base, unreadable harness rules or AGENT.md rows, no `vale`, or no `meta` or
   `check:prose` script runs `verify:fast`.
 - **Caches apart.** A green on this path never counts as a `verify:fast` green.
@@ -1738,6 +1738,10 @@ held set and the committed diff.
 
 Known limitation: a test that reads a markdown file outside every package is not run at a stop; CI is the first to see
 it.
+
+Known limitation: a file an instruction file imports is plain markdown here, as it is to the pull request check and the
+edit prompts. `CLAUDE.md`, `AGENT.md`, `CLAUDE.local.md` and `process/slipway-rules.md` take the full path by name. #731
+builds one reader of imports for all three.
 
 ## Week 1 — decide before M1 closes
 
