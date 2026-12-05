@@ -1719,6 +1719,25 @@ backstop for anything committed.
 Known limitation: work in a stash or on another branch is not in the tree, so neither this exit nor the gate reads it.
 The pin is only as sound as `origin/HEAD` was when the session started.
 
+## D-059 — A change that is plain markdown runs the docs checks at a stop, not the test suites *(decided 2026-12-05)*
+
+The owner, 2026-12-05, in #729. A project on slipway reran its whole test suite at every stop for markdown-only work,
+near the hook's 600 s limit. Now, when every path changed since the session's pinned base is plain markdown, the Stop
+hook runs `pnpm meta` and `pnpm check:prose` in place of `pnpm verify:fast`.
+
+- **This loosens a gate, inside that bound.** The Stop hook is the inner loop. CI's `verify` still runs the full set on
+  every pull request.
+- **Plain markdown:** a regular `.md` file outside every workspace package, and no gate or owner-only path or one that
+  reads as one.
+- **Fails closed.** No pin, no merge-base, unreadable harness rules or AGENT.md rows, no `vale`, or no `meta` or
+  `check:prose` script runs `verify:fast`.
+- **Caches apart.** A green on this path never counts as a `verify:fast` green.
+
+Why: tests cannot judge a markdown-only change; the checks that read markdown can.
+
+Known limitation: a test that reads a markdown file outside every package is not run at a stop; CI is the first to see
+it.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
