@@ -1743,6 +1743,36 @@ Known limitation: a file an instruction file imports is plain markdown here, as 
 edit prompts. `CLAUDE.md`, `AGENT.md`, `CLAUDE.local.md` and `process/slipway-rules.md` take the full path by name. #731
 builds one reader of imports for all three.
 
+## D-060 — A gate file that matches the local `origin/HEAD` is not the session's change *(decided 2026-12-05)*
+
+The owner, 2026-12-05, in #728. A long-running worker that merged the default branch, with a gate-file change already
+reviewed and merged there, had its hooks held for the rest of the session. Now a gate file counts as changed only when
+it differs from both the pinned base and the commit the local `origin/HEAD` names.
+
+- **This loosens #145, inside that bound.** It holds only when the pin is an ancestor of that commit, and when
+  `git ls-remote --get-url origin` gives the address SessionStart pinned beside the base. Neither makes a network call.
+- **Fails closed.** No `origin/HEAD`, a commit the pin does not lead to, another address, a session that pinned no
+  address, or anything git cannot answer: every gate file that differs from the pin counts, as before.
+- **The same listing, run twice.** The guard lists the gate files that differ from the pin, then lists them again
+  against that commit, and keeps only names in both. Untracked files always count. Names never go back to git. The
+  second pass runs only when the first found something.
+- **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers the files still counted, so a
+  yes given before such a merge still holds after it.
+- **D-034's comparison is out of date.** It says a pinned session's moved `origin/HEAD` "counts only for a later
+  session". Now it also counts at the next stop, for the gate files it matches.
+
+Why: the owner saw the gate-did-not-run message on every turn of every such worker, and the gate never ran (#728).
+
+Known limitation: the trust is in a local ref. An agent that moves `origin/HEAD` to a commit of its own, past the
+harness's ask rules, has its gate files believed at the next stop. The agent's shell could already write the pin
+itself (`process/harness/README.md`, the agent's shell and the record).
+
+Known limitation: only sessions started after this reaches the default branch, and a project's sync, pin an address.
+An older session gets no relief.
+
+Declined: checking the ref against the remote with `git ls-remote` (a network call at a stop, a block when offline),
+and re-pinning the base (a second writer of the pin, which today only a session's first start writes).
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
