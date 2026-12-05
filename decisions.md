@@ -1751,15 +1751,16 @@ it differs from both the pinned base and the commit the local `origin/HEAD` name
 
 - **This loosens #145, inside that bound.** It holds only when the pin is an ancestor of that commit, and when
   `git ls-remote --get-url origin` gives the address SessionStart pinned beside the base. Neither makes a network call.
-- **Fails closed.** No `origin/HEAD`, a commit the pin does not lead to, another address, a session that pinned no
-  address, or anything git cannot answer: every gate file that differs from the pin counts, as before.
+- **Fails closed.** Each of these leaves every gate file that differs from the pin counted, as before: no
+  `origin/HEAD`, a commit the pin does not lead to, another address, or no address pinned. So does anything git cannot
+  answer.
 - **The same listing, run twice.** The guard lists the gate files that differ from the pin, then lists them again
   against that commit, and keeps only names in both. Untracked files always count. Names never go back to git. The
   second pass runs only when the first found something.
 - **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers the files still counted, so a
   yes given before such a merge still holds after it.
-- **D-034's comparison is out of date.** It says a pinned session's moved `origin/HEAD` "counts only for a later
-  session". Now it also counts at the next stop, for the gate files it matches.
+- **The no-pin decision's comparison is out of date (D-034).** It says a pinned session's moved `origin/HEAD` "counts
+  only for a later session". Now it also counts at the next stop, for the gate files it matches.
 
 Why: the owner saw the gate-did-not-run message on every turn of every such worker, and the gate never ran (#728).
 
@@ -1767,11 +1768,11 @@ Known limitation: the trust is in a local ref. An agent that moves `origin/HEAD`
 harness's ask rules, has its gate files believed at the next stop. The agent's shell could already write the pin
 itself (`process/harness/README.md`, the agent's shell and the record).
 
-Known limitation: only sessions started after this reaches the default branch, and a project's sync, pin an address.
+Known limitation: a session pins an address only once this change is on its project's default branch, through a sync.
 An older session gets no relief.
 
-Declined: checking the ref against the remote with `git ls-remote` (a network call at a stop, a block when offline),
-and re-pinning the base (a second writer of the pin, which today only a session's first start writes).
+Declined: checking the ref against the remote with `git ls-remote`, a network call at a stop and a block when offline.
+Declined too: re-pinning the base, a second writer of the pin, which today only a session's first start writes.
 
 ## Week 1 — decide before M1 closes
 

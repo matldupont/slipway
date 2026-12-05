@@ -104,7 +104,7 @@ Every hook runs through `hooks/base-guard.sh`, loaded from a commit rather than 
 is the session's **pin** (#145): `origin/HEAD`'s commit as the session's first SessionStart found it, written once to
 `~/.claude/slipway/sessions/<session id>/base`, outside the repository. Every later hook reads the guard from the
 pin and compares against the pin, never the live ref, so moving `origin/HEAD` mid-session never changes the guard or
-the pin. Since D-060 it can change which gate files count: a merge of the default branch, below. A
+the pin. It can change which gate files count: a merge of the default branch, below (D-060). A
 SessionStart pins only when the session has no pin and its `source` is `startup`, `clear` or `fork`, the three
 that come with a new session id; a compaction or a resume never pins. The same SessionStart pins the session's
 **tree** (#481) beside it, in `tree`: the top of the folder the session started in when that is a git worktree of the
@@ -151,14 +151,15 @@ run on every command and every turn end, before the owner had been asked about t
 tests still run, in the Stop hook's `verify:fast`, while no gate file differs.
 
 **A merge of the default branch** (#728, D-060). A gate file counts only when it differs from both the pin and the
-commit the local `origin/HEAD` names: one that matches that commit was reviewed and merged there, so a worker that
-merges the default branch keeps its hooks. The guard believes that commit only when the pin is its ancestor and
-`git ls-remote --get-url origin` gives the address SessionStart pinned beside the base, in `url`; neither makes a
-network call. It then runs its listing a second time against that commit and keeps only the names in both lists, so
-an untracked gate file always counts. No `origin/HEAD`, a commit the pin does not lead to, another address, a session
-that pinned no address (one started before this change), or a condition git cannot answer: every gate file that
-differs from the pin counts, as before. A yes covers the files still counted, so a yes given before the merge holds
-after it. `scripts/harness-base.test.mjs` holds each case.
+commit the local `origin/HEAD` names. One that matches that commit was reviewed and merged there. So a worker that
+merges the default branch keeps its hooks. The guard believes that commit only when the pin is its ancestor. The
+remote's address must also be the one SessionStart pinned beside the base, in `url`, as `git ls-remote --get-url
+origin` gives it. Neither check makes a network call. The guard then runs its listing a second time against that
+commit and keeps only the names in both lists, so an untracked gate file always counts. Some states leave every gate
+file that differs from the pin counted, as before: no `origin/HEAD`, a commit the pin does not lead to, another
+address, or a condition git cannot answer. So does a session that pinned no address, one started before this change.
+A yes covers the files still counted, so a yes given before the merge holds after it.
+`scripts/harness-base.test.mjs` holds each case.
 
 **The yes** (#145). Only the owner's own message turns the hooks back on for changed gate files: a message that is
 the phrase `trust gates` and nothing else (any case, spaces around it ignored). The UserPromptSubmit hook runs the
@@ -233,8 +234,8 @@ Known limitations:
 | a base moved before the pin | a session pins whatever `origin/HEAD` is when it starts: an agent that moved it in an earlier session, or in this conversation before a `/clear` or a fork gave it a new session id (the ask rules above), is trusted by the next one |
 | a change that is markdown only (#729, D-059) | the Stop hook runs `pnpm meta` and `pnpm check:prose`, not the test suites. Limits: a test can read a markdown file outside every workspace package, such as a root `docs/` page an app imports by path. That test does not run at a stop, so CI's `verify` is the first to see it. Markdown inside a package, by its path or its real path, always takes the full path. The prose check reads the held set and the committed diff, so an uncommitted edit outside the held set is prose-checked once it is committed. The paths are read from the merge-base of the pin and `HEAD` with `git diff` and `git ls-files`. So the local settings that empty a `git status` (an ignore rule, an index flag, `core.worktree`) hide a change from it too. A tree green on this path is cached under its own key, so it never counts as a `verify:fast` green. A local change inside `.git` can keep a change out of what this path reads, as it can already mark a tree green. A checkout alone brings none, and CI's `verify` gates what is committed. A file an instruction file imports is plain markdown here, as it is to the pull request check and the edit prompts (#731). |
 | a session at its base with nothing changed (#699, D-058) | the Stop hook refreshes `STATE.md` and ends the turn, with no install check, cache or gate. `HEAD` must be the pinned commit, no gate file may differ, and `git status` must report nothing. The comparison is with the pin, so moving a ref during the session changes nothing. Limits, accepted by the owner: the exit believes `git status`, so a gitignored file, a local git setting, an ignore rule or an index flag can keep a change out of it. Work in a stash or on another branch is not in the tree, so neither this exit nor the gate reads it. CI still gates everything that is committed |
-| a pin gone stale | the pin is the session's, so after a merge and a fetch the session still compares against the old base. A gate file the merge brought that matches the fetched `origin/HEAD` does not count (D-060); one that differs from both stops the hooks, and the message says to send the phrase or start a new session. A session started before D-060 reached its project pinned no address, so its hooks stop on any merged gate file |
-| a moved `origin/HEAD` (D-060) | the guard believes the local ref, with no network call. An agent that moves `origin/HEAD` to a commit of its own that the pin leads to, past the ask rules above, has the gate files that match it believed at its next stop, where before D-060 only a later session trusted it. Changing the remote's address ends the relief; a fetch from another address into the ref is a ref move like any other. The guard itself still loads from the pin |
+| a pin gone stale | the pin is the session's, so after a merge and a fetch the session still compares against the old base. A gate file the merge brought that matches the fetched `origin/HEAD` does not count (D-060). One that differs from both stops the hooks. The message then says to send the phrase or start a new session. A session that started before its project took this change pinned no address. Its hooks stop on any merged gate file |
+| a moved `origin/HEAD` (D-060) | the guard believes the local ref, with no network call. An agent can move `origin/HEAD` to a commit of its own that the pin leads to, past the ask rules above. The gate files that match it are then believed at its next stop. Until this change, only a later session trusted a moved ref. Changing the remote's address ends the relief. A fetch from another address into the ref is a ref move like any other. The guard itself still loads from the pin |
 | what a yes cannot cover | a quoted name, a symlink, a submodule link, a folder or a nested repository where a gate file goes: the hooks stay off for that checkout until merged |
 | the session folders | `~/.claude/slipway/sessions/` gains one small folder per session and nothing removes them |
 | the session id | the guard reads it from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for hook commands (checked on 2.1.283); a version that does not set it runs no hook, and the Stop and SessionStart hooks say so. The id survives a manual `/compact` (a live session kept it, 2.1.287, #213), so a long session keeps its pin; an automatic compaction was not tried |
@@ -246,7 +247,7 @@ Known limitations:
 | a submodule at another path | a submodule's commit and its own changes count at any path, but the guard never looks inside one: a file its own `.gitignore` ignores, or a file written into a submodule folder that is not checked out as a repository, is not seen |
 | a checkout while a hook runs | the guard checks, then the hook runs; a checkout in between (a background agent) changes what the hook reads |
 | case folding | `icase` catches `.NPMRC`, and a quoted name counts as a gate file; other foldings of plain ASCII names are the canonical-form limitation above |
-| a stale `origin/HEAD` | a gate file merged since the last fetch counts as changed until the session fetches; after a fetch it counts only when it differs from both the pin and the fetched `origin/HEAD` (D-060) |
+| a stale `origin/HEAD` | a gate file merged since the last fetch counts as changed until the session fetches. After a fetch it counts only when it differs from both the pin and the fetched `origin/HEAD` (D-060) |
 | taking this change in a sync | until the sync's pull request merges, `origin/HEAD` holds no `base-guard.sh`, or one that pins nothing, so a session with the new `.claude/settings.json` runs no hook: SessionStart says so, and the Stop hook blocks once, telling the agent to run `pnpm verify:fast` itself (#154). A session open across the merge has no pin either: start a new one. The refusal (#222) needs no pin: it is active from the next session after the settings are installed |
 
 ### Where the PR check differs
