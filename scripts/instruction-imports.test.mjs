@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+// The reader of instruction-file imports (ci/checks/lib/instruction-imports.mjs, F-19, D-061): what it counts, what it
+// skips and what it fails closed on, on trees held in memory, and its git tree on a real repository. Internal: `pnpm meta`
+// runs it in slipway, never in a project.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { gitTree, ImportError, importsOf, MAX_FILES } from '../ci/checks/lib/instruction-imports.mjs';
+
+// A tree: `{ path: text }` for files, `{ path: { link: true } }` for a symlink, `{ path: { other: true } }` for a submodule.
+function tree(files) {
+  const dirs = new Set();
+  for (const p of Object.keys(files)) {
+    const segs = p.split('/');
+    for (let i = 1; i < segs.length; i++) dirs.add(segs.slice(0, i).join('/'));
+  }
+  return {
+    paths: Object.keys(files),
+    kindOf: (p) => {
+      const f = files[p];
+      if (p === '') return 'dir';
+      if (typeof f === 'string') return 'file';
+      if (f?.link) return 'link';
+      if (f?.other) return 'other';
+      if (f?.unreadable) return 'file';
+      return dirs.has(p) ? 'dir' : 'missing';
+    },
+    textOf: (p) => {
+      if (typeof files[p] !== 'string') throw new Error('unreadable');
+      return files[p];
+    },
+  };
+}
+const imports = (files) => importsOf(tree(files));
+const throwsOn = (files, re) => assert.throws(() => imports(files), (e) => e instanceof ImportError && re.test(e.message));
+
+test('a root import and its own imports count, from the file\'s folder and from the root', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': 'see @docs/a.md', 'docs/a.md': 'and @b.md' }), ['b.md', 'docs/a.md', 'docs/b.md']);
+});
+
+test('a nested root counts its imports from its own folder and from the root', () => {
+  assert.deepEqual(imports({ 'sub/CLAUDE.md': '@b.md' }), ['b.md', 'sub/b.md']);
+  assert.deepEqual(imports({ 'x/y/AGENT.md': '@../z.md' }), ['x/z.md']);
+  assert.deepEqual(imports({ 'deep/CLAUDE.local.md': '@n.md' }), ['deep/n.md', 'n.md']);
+  assert.deepEqual(imports({ 'Sub/Claude.MD': '@c.md' }), ['Sub/c.md', 'c.md']);
+});
+
+test('a chain is followed to any depth, and a cycle ends', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@a.md', 'a.md': '@b.md', 'b.md': '@c.md', 'c.md': '@a.md' }), ['a.md', 'b.md', 'c.md']);
+});
+
+test('a word in a code span or a fenced block counts too', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': 'run `x @a.md`\n```\n@b.md\n```' }), ['a.md', 'a.md`', 'b.md']);
+});
+
+test('an anchor, an escaped space, prose marks and a trailing dot each count both ways', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@a.md#part' }), ['a.md', 'a.md#part']);
+  assert.deepEqual(imports({ 'CLAUDE.md': '@my\\ file.md and more' }), ['my file.md', 'my\\ file.md']);
+  assert.deepEqual(imports({ 'CLAUDE.md': 'read @a.md), then @b.md.' }), ['a.md', 'a.md)', 'a.md),', 'b.md', 'b.md.']);
+});
+
+test('a word needs white space or a line start before its @', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': 'mail me@a.md\n@b.md' }), ['b.md']);
+});
+
+test('a missing file counts as a path, and is not read', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@nobody/has.md' }), ['nobody/has.md']);
+});
+
+test('a name the tree holds in another case is read as the tree spells it', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@Docs/A.md', 'docs/a.md': '@b.md' }), ['Docs/A.md', 'b.md', 'docs/a.md', 'docs/b.md']);
+  throwsOn({ 'CLAUDE.md': '@Docs/x.md', docs: { link: true } }, /symlink/);
+});
+
+test('a home or an absolute path is skipped', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@~/notes.md @/etc/x.md @~ @/' }), []);
+});
+
+test('no instruction file, no imports', () => {
+  assert.deepEqual(imports({ 'README.md': '@a.md' }), []);
+});
+
+test('a .. that leaves the repository fails closed', () => {
+  throwsOn({ 'CLAUDE.md': '@../x.md' }, /^CLAUDE\.md: the import @"\.\.\/x\.md" leaves the repository/);
+  throwsOn({ 'sub/CLAUDE.md': '@../../x.md' }, /leaves the repository/);
+  throwsOn({ 'CLAUDE.md': '@a/../../x.md' }, /leaves the repository/);
+});
+
+test('a link, a link in a parent folder and a submodule fail closed', () => {
+  throwsOn({ 'CLAUDE.md': '@a.md', 'a.md': { link: true } }, /is a symlink/);
+  throwsOn({ 'CLAUDE.md': '@d/a.md', d: { link: true } }, /goes through a symlink/);
+  throwsOn({ 'CLAUDE.md': '@m/a.md', m: { other: true } }, /goes through something that is not a folder/);
+  throwsOn({ 'CLAUDE.md': '@m', m: { other: true } }, /is not a regular file/);
+  throwsOn({ 'CLAUDE.md': '@docs', 'docs/x.md': '' }, /is a folder/);
+});
+
+test('a name outside ASCII fails closed', () => {
+  throwsOn({ 'CLAUDE.md': '@notes\u00e9.md' }, /outside ASCII/);
+  throwsOn({ 'CLAUDE.md': '@a\u0007.md' }, /outside ASCII/);
+});
+
+test('an imported file that cannot be read fails closed', () => {
+  throwsOn({ 'CLAUDE.md': '@a.md', 'a.md': { unreadable: true } }, /could not be read/);
+});
+
+test(`more than ${MAX_FILES} files fails closed`, () => {
+  const files = { 'CLAUDE.md': '@f0.md' };
+  for (let i = 0; i < MAX_FILES; i++) files[`f${i}.md`] = `@f${i + 1}.md`;
+  throwsOn(files, /more than 500 files/);
+  delete files[`f${MAX_FILES - 1}.md`];
+  assert.equal(imports(files).length, MAX_FILES);
+});
+
+test('a word is never shown with its control or direction marks', () => {
+  assert.throws(() => imports({ 'CLAUDE.md': '@../\u202ex' }), (e) => !/\u202e/.test(e.message));
+});
+
+test('gitTree reads files, links, submodule-like entries and folders at a commit', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'imports-'));
+  try {
+    const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' });
+    git('init', '-q');
+    const put = (p, t) => {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), t);
+    };
+    put('CLAUDE.md', '@docs/a.md @l.md');
+    put('docs/a.md', 'plain');
+    symlinkSync('docs/a.md', join(dir, 'l.md'));
+    git('add', '-A');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x');
+    const t = gitTree((args) => git(...args), git('rev-parse', 'HEAD').trim());
+    assert.equal(t.kindOf('docs'), 'dir');
+    assert.equal(t.kindOf('docs/a.md'), 'file');
+    assert.equal(t.kindOf('l.md'), 'link');
+    assert.equal(t.kindOf('none.md'), 'missing');
+    assert.equal(t.textOf('docs/a.md'), 'plain');
+    assert.throws(() => importsOf(t), /l\.md.*is a symlink|is a symlink/);
+    put('CLAUDE.md', '@docs/a.md');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'y');
+    assert.deepEqual(importsOf(gitTree((args) => git(...args), 'HEAD')), ['docs/a.md']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

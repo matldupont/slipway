@@ -307,13 +307,52 @@ test('a cached red with no vale still says the prose check did not run', () => {
   rmSync(join(T, 'exit-verify'));
 });
 
-test('a file an instruction file imports is plain markdown here, as it is to the PR check (#731 reads imports for all three)', () => {
+// #731 (F-19, D-061): a file an instruction file imports is owner-only, so it takes the full path. So does a pin whose
+// imports cannot be read plainly, and a file the working tree's ignored CLAUDE.local.md imports.
+test('a file an instruction file imports takes the full path', () => {
   const side = sideBase(() => {
     put('CLAUDE.md', '# Agent instructions\n\n@docs/team-rules.md\n');
-    put('docs/team-rules.md', '# rules\n');
+    put('docs/team-rules.md', '# rules\n@more.md\n');
+    put('docs/more.md', '# more\n');
   });
   fresh(side);
   put('docs/team-rules.md', '# edited\n');
   assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an imported file took the docs path');
+  // Its own import, one hop on, counts too.
+  fresh(side);
+  put('docs/more.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'a file an imported file imports took the docs path');
+  // A file nothing imports is still plain markdown.
+  fresh(side);
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
   assert.deepEqual(ran(), DOCS);
+});
+
+test('an import the reader cannot read plainly takes the full path', () => {
+  const linked = sideBase(() => {
+    put('CLAUDE.md', '# Agent instructions\n\n@shared/rules.md\n');
+    put('real/rules.md', '# rules\n');
+    symlinkSync('real', join(root, 'shared'));
+  });
+  fresh(linked);
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an import through a link took the docs path');
+  const escapes = sideBase(() => put('CLAUDE.md', '# Agent instructions\n\n@../outside.md\n'));
+  fresh(escapes);
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'an import that leaves the repository took the docs path');
+});
+
+test('a file the ignored CLAUDE.local.md imports takes the full path', () => {
+  const side = sideBase(() => put('.gitignore', 'CLAUDE.local.md\n'));
+  fresh(side);
+  put('CLAUDE.local.md', '@docs/mine.md\n');
+  put('docs/mine.md', '# mine\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'a file the local instructions import took the docs path');
 });

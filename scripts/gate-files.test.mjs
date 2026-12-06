@@ -538,4 +538,36 @@ test('unreviewedSpecs holds a ready PR whose spec has no current review of that 
   }
 });
 
+// #731 (F-19, D-061): a file an instruction file imports is owner-only, so P1 holds it as it holds CLAUDE.md. A word the
+// reader cannot read plainly fails the check, unless the pull request is the repair: it changes an instruction file and
+// its own head reads cleanly.
+test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves the repository fails the check', () => {
+  git('switch', '-q', '-c', 'imports', head);
+  step('an import', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md\n');
+    put('docs/rules.md', 'one\n');
+  });
+  const [from, tip] = step('the imported file edited', () => put('docs/rules.md', 'two\n'));
+  const c = changes(from, tip, repo);
+  assert.ok(c.globs.includes('docs/rules.md'), 'the imported path is a glob');
+  assert.deepEqual(gateListed(c, settings), ['docs/rules.md']);
+  missing(runP1(from, tip, ''), 'docs/rules.md');
+  assert.equal(runP1(from, tip, '- `docs/rules.md` — the same: CLAUDE.md imports it.').status, 0);
+  // A file nothing imports stays a plain document.
+  const [f2, t2] = step('a plain document', () => put('docs/other.md', 'x\n'));
+  assert.deepEqual(gateListed(changes(f2, t2, repo), settings), []);
+
+  // The base imports through `..`: every pull request is red, naming the file and the word.
+  const [, bad] = step('a bad import', () => put('CLAUDE.md', 'Rules: @../outside.md\n'));
+  const [f3, t3] = step('an unrelated change', () => put('docs/other.md', 'y\n'));
+  assert.throws(() => changes(f3, t3, repo), /CLAUDE\.md: the import @"\.\.\/outside\.md" leaves the repository/);
+  // The repair: it changes CLAUDE.md, and its head reads cleanly.
+  const [f4, t4] = step('the repair', () => put('CLAUDE.md', 'Rules: @docs/rules.md\n'));
+  assert.ok(changes(f4, t4, repo).globs.includes('docs/rules.md'));
+  // A pull request that changes CLAUDE.md but keeps the bad word is still red: its own head fails.
+  git('switch', '-q', '-c', 'imports-kept', bad);
+  const [f5, t5] = step('CLAUDE.md edited, the word kept', () => put('CLAUDE.md', 'Rules, still: @../outside.md\n'));
+  assert.throws(() => changes(f5, t5, repo), /leaves the repository/);
+});
+
 test.after(() => rmSync(repo, { recursive: true, force: true }));
