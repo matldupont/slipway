@@ -118,7 +118,7 @@ Each caller reads a throw as "cannot tell":
 
   A changed path whose canonical form is an imported path makes `docsOnly()` return null, and the full path runs.
 
-Verified against: e14ccbbd 2026-12-06. Re-read: `changes()`, `gateMatcher`, `namedDocs` and `rowsAt` in gate-files.mjs,
+Verified against: d6a3d729 2026-12-06. Re-read: `changes()`, `gateMatcher`, `namedDocs` and `rowsAt` in gate-files.mjs,
 and `docsOnly()` in stop-verify.mjs. base-guard.sh still skips every `.md` glob in its `list()`.
 
 ## Seams
@@ -153,6 +153,8 @@ It does not defend files outside the repository, or the hooks themselves (the ba
 - Instruction files under `ci/fixtures/` are no roots: test data, never a folder an agent is sent to work in.
 - The Stop hook roots the working tree's ignored `CLAUDE.local.md` files only, not an ignored `CLAUDE.md` or `AGENT.md`.
 - A loose reading that leaves the repository with `..` fails closed, as a strict one does.
+- A repair that cuts the chain above a failing file (drops the import of a file that imports it) changes no file the
+  error names, so it is not forgiven; it also changes an instruction file or an imported file, so it is held anyway.
 
 ## Acceptance
 
@@ -256,4 +258,7 @@ none
   fail-closed bullet is reworded to match (the owner's yes) · #731
 - 2026-12-06 · MODIFIED · 0.3 after the 0.2 review (AR-6, the owner's pick of one narrow review): the repair rule says
   which files each throw names, and that a forgiven reading keeps what it counted. D-061 gains the matching bullet (the
-  owner's yes) · #731
+  owner's yes). Also since the 0.2 review: the Threat model states "never fewer" as a goal with named exceptions, and
+  Known limitations gains five lines (#735). After the 0.3 review: the walk goes on past an error and throws every error
+  at the end, so a forgiven reading keeps all it counted and an unreadable file names every importer; D-061 says "a link
+  or not a regular file" (the owner's yes) · #731

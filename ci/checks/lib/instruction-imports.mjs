@@ -18,14 +18,17 @@ export const MAX_FILES = 500;
 // this file.
 const fold = (s) => s.normalize('NFKC').toLowerCase();
 
-// `files` are the files a repair changes, the first named in the message: the file that holds the word; for a file that
-// cannot be read, it and the files that import it; past the cap, every file read. P1 forgives a throw away from the head
-// only for a pull request that changes one of them. `partial` is what the walk had counted when it threw.
+// One error the walk found. `files` are the files a repair changes, the first named in the message: the file that holds
+// the word; a root that is not a file; for a file that cannot be read, it and every file that imports it; past the cap,
+// every file read. The walk goes on after an error and throws at the end, so `partial` is all it counted and `errors` is
+// every error it found; only the cap stops it early. `files` is the first error's. P1 forgives a throw away from the head
+// only for a pull request that changes a file of each error.
 export class ImportError extends Error {
   constructor(files, message) {
     super(`${files[0].replace(UNSHOWN, '?')}: ${message}`);
     this.files = files;
     this.partial = [];
+    this.errors = [this];
   }
 }
 
@@ -115,8 +118,10 @@ export function importsOf({ paths, kindOf, textOf }) {
   // when the path as written names nothing (a case-insensitive disk, another Unicode form), every such spelling counting.
   // A folder, a link or anything else fails closed only for a `strict` reading (the whole word, or its anchor cut, read
   // from its file's folder); any other reading of one is counted and not read (D3 of the F-19 review).
+  const errors = [];
+  const unreadable = [];
   const take = (path, from, word, strict) => {
-    const fail = (why) => new ImportError([from], `the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`);
+    const fail = (why) => errors.push(new ImportError([from], `the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`));
     counted.add(path);
     const exact = walk(path);
     const tries = [exact, ...spellings(path).filter((p) => p !== path).map(walk)];
@@ -130,9 +135,9 @@ export function importsOf({ paths, kindOf, textOf }) {
         }
         importers.set(r.at, [...(importers.get(r.at) ?? []), from]);
       } else if (strict) {
-        if (r.k === 'link') throw fail(r.last ? 'is a symlink' : `goes through a symlink (${shown(r.at)})`);
-        if (r.k === 'other') throw fail(r.last ? 'is not a regular file' : `goes through something that is not a folder (${shown(r.at)})`);
-        throw fail('is a folder');
+        if (r.k === 'link') fail(r.last ? 'is a symlink' : `goes through a symlink (${shown(r.at)})`);
+        else if (r.k === 'other') fail(r.last ? 'is not a regular file' : `goes through something that is not a folder (${shown(r.at)})`);
+        else fail('is a folder');
       }
     }
   };
@@ -141,13 +146,20 @@ export function importsOf({ paths, kindOf, textOf }) {
     for (let i = 0; i < queue.length; i++) {
       const file = queue[i];
       // The cap counts distinct imported files, each read once; the roots are not counted.
-      if (i - roots >= MAX_FILES) throw new ImportError([file, ...queue.slice(0, i)], `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
-      if (i < roots && kindOf(file) !== 'file') throw new ImportError([file], 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a regular file; to share another file, write an @ line in it that imports that file (D-061)');
+      if (i - roots >= MAX_FILES) {
+        errors.push(new ImportError([file, ...queue.slice(0, i)], `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`));
+        break;
+      }
+      if (i < roots && kindOf(file) !== 'file') {
+        errors.push(new ImportError([file], 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a regular file; to share another file, write an @ line in it that imports that file (D-061)'));
+        continue;
+      }
       let text;
       try {
         text = textOf(file);
       } catch {
-        throw new ImportError([file, ...(importers.get(file) ?? [])], 'this file is imported, but it could not be read');
+        unreadable.push(file); // its error is built at the end, when every file that imports it is known
+        continue;
       }
       const dir = posix.dirname(file);
       for (const word of words(text)) {
@@ -155,7 +167,8 @@ export function importsOf({ paths, kindOf, textOf }) {
           if (c.startsWith('~/') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
           const own = posix.normalize(posix.join(dir, c));
           if (own === '..' || own.startsWith('../')) {
-            throw new ImportError([file], `the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`);
+            errors.push(new ImportError([file], `the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`));
+            continue;
           }
           const fromRoot = posix.normalize(c);
           const clean = (p) => (p === '.' ? '' : p.replace(/\/+$/, ''));
@@ -168,6 +181,13 @@ export function importsOf({ paths, kindOf, textOf }) {
   } catch (err) {
     if (err instanceof ImportError) err.partial = [...counted].sort();
     throw err;
+  }
+  for (const file of unreadable) errors.push(new ImportError([file, ...new Set(importers.get(file) ?? [])], 'this file is imported, but it could not be read'));
+  if (errors.length) {
+    const first = errors[0];
+    first.errors = errors;
+    first.partial = [...counted].sort();
+    throw first;
   }
   return [...counted].sort();
 }

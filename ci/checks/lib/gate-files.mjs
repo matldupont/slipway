@@ -284,9 +284,9 @@ export function changes(base, head, cwd = process.cwd()) {
   globs = [...new Set([...globs, ...named, ...namedDocs(tree, ' as checked out'), ...atTip])];
   // The files the instruction files import (F-19, D-061), owner-only as the files that import them: read at the head, the
   // base and the commit checked out. In CI that commit is the merge, which holds the base branch's tip and its imports, so
-  // the tip needs no reading of its own. A word the reader cannot read plainly fails the check. One read elsewhere than the
-  // head is forgiven only when this pull request changes the file that holds it and its own head reads cleanly: it is the
-  // repair, held to its head's imports, as a row is above.
+  // the tip needs no reading of its own. A word the reader cannot read plainly fails the check. A reading elsewhere than the
+  // head that fails is forgiven only when this pull request changes a file each of its errors names (ImportError) and its
+  // own head reads cleanly: it is the repair, held to its head's imports and what that reading counted, as a row is above.
   const treeOf = (rev) => gitTree((a) => git(...a), rev);
   const ownImports = importsOf(treeOf(head));
   const importsAt = (rev, where) => {
@@ -294,8 +294,8 @@ export function changes(base, head, cwd = process.cwd()) {
       return importsOf(treeOf(rev));
     } catch (e) {
       if (!(e instanceof ImportError)) throw e;
-      if (!e.files.some((f) => files.includes(f))) throw new Error(`instruction imports${where}: ${e.message}`);
-      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes that file, so its own imports and what that reading had counted were used\n`);
+      if (!e.errors.every((x) => x.files.some((f) => files.includes(f)))) throw new Error(`instruction imports${where}: ${e.message}`);
+      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes a file each error names, so its own imports and what that reading counted were used\n`);
       return e.partial;
     }
   };

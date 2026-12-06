@@ -539,8 +539,8 @@ test('unreviewedSpecs holds a ready PR whose spec has no current review of that 
 });
 
 // #731 (F-19, D-061): a file an instruction file imports is owner-only, so P1 holds it as it holds CLAUDE.md. A word the
-// reader cannot read plainly fails the check. One read elsewhere than the head is forgiven only for the pull request that
-// changes the file holding it, when its own head reads cleanly.
+// reader cannot read plainly fails the check. A reading elsewhere than the head that fails is forgiven only for the pull
+// request that changes a file each of its errors names, when its own head reads cleanly.
 test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves the repository fails the check', () => {
   git('switch', '-q', '-c', 'imports', head);
   step('an import', () => {
@@ -597,6 +597,27 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
   });
   assert.equal(f9, badBase);
   assert.ok(gateListed(changes(f9, t9, repo), settings).includes('docs/keep.md'), 'the forgiven base dropped what it had read');
+
+  // Two errors at the base: a pull request that repairs one of them is still red.
+  git('switch', '-q', '-c', 'imports-two', f6);
+  const [, twoBad] = step('a base with two bad imports', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md @docs/more.md\n');
+    put('docs/rules.md', 'see @../../outside.md\n');
+    put('docs/more.md', 'see @../../elsewhere.md\n');
+  });
+  const [f13, t13] = step('one repaired', () => {
+    put('docs/rules.md', 'fixed\n');
+    put('docs/more.md', 'still @../../elsewhere.md, now edited\n');
+  });
+  assert.equal(f13, twoBad);
+  assert.throws(() => changes(f13, t13, repo), /leaves the repository/, 'the head still holds an error');
+  git('switch', '-q', '-c', 'imports-two-half', twoBad);
+  const [f14, t14] = step('one repaired, the other left as it is', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md\n');
+    put('docs/rules.md', 'fixed\n');
+  });
+  // The head reads cleanly (it no longer imports docs/more.md), but docs/more.md's error at the base names a file it does not change.
+  assert.throws(() => changes(f14, t14, repo), /instruction imports on the base branch: docs\/rules\.md: /);
 
   // The commit checked out is read too: in CI it is the merge, which holds the base branch's tip and its imports.
   git('switch', '-q', '-c', 'imports-merge', f6);

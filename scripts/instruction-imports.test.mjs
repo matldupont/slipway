@@ -119,6 +119,29 @@ test('a throw names the files a repair changes, and carries what the walk had co
   }
 });
 
+// Each error names the file a repair changes; the walk goes on after one, so what it counts and every importer are known.
+const caught = (files) => {
+  try {
+    imports(files);
+  } catch (e) {
+    return e;
+  }
+  assert.fail('no throw');
+};
+
+test('a folder or a link a strict reading names is the error of the file that holds the word', () => {
+  assert.deepEqual(caught({ 'CLAUDE.md': '@k.md', 'k.md': '@docs', 'docs/q.md': '' }).files, ['k.md']);
+  assert.deepEqual(caught({ 'CLAUDE.md': '@k.md', 'k.md': '@l.md', 'l.md': { link: true } }).files, ['k.md']);
+});
+
+test('the walk goes on after an error: it counts past it, names every importer, and throws every error at the end', () => {
+  const e = caught({ 'CLAUDE.md': '@a.md @rules.md @keep.md', 'rules.md': '@../x.md', 'keep.md': '@deep.md', 'deep.md': '', 'a.md': '@x.md', z: '', 'sub/CLAUDE.md': '@../../x.md' });
+  assert.ok(e.partial.includes('deep.md'), 'a file imported past the error was not counted');
+  assert.deepEqual(e.errors.map((x) => x.files), [['sub/CLAUDE.md'], ['rules.md']]);
+  const u = caught({ 'CLAUDE.md': '@x.md', 'z/CLAUDE.md': '@../x.md', 'x.md': { unreadable: true } });
+  assert.deepEqual(u.files, ['x.md', 'CLAUDE.md', 'z/CLAUDE.md'], 'every file that imports the unreadable one');
+});
+
 test('a name the tree holds in another case is read as the tree spells it', () => {
   assert.deepEqual(imports({ 'CLAUDE.md': '@Docs/A.md', 'docs/a.md': '@b.md' }), ['Docs/A.md', 'b.md', 'docs/a.md', 'docs/b.md']);
   throwsOn({ 'CLAUDE.md': '@Docs/x.md', docs: { link: true } }, /symlink/);
