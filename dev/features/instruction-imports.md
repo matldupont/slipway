@@ -5,7 +5,7 @@ status: draft
 
 # F-19 — Instruction imports: a file an instruction file imports is owner-only to the pull request check and the Stop hook
 
-Version: 0.2 (2026-12-06)
+Version: 0.3 (2026-12-06)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line.
@@ -96,8 +96,10 @@ A loose reading that lands on a folder, a link or an `other` counts its path and
 Each caller reads a throw as "cannot tell":
 
 - **P1 goes red.** A throw at the head always counts. A throw read elsewhere is forgiven only when the pull request
-  changes the file that holds the word and its own head reads cleanly: that pull request is the repair, held to its
-  head's imports.
+  changes a file the throw names, and its own head reads cleanly: that pull request is the repair, held to its head's
+  imports. For a word, the throw names the file that holds it; for a root that is not a file, that root. For a file
+  that cannot be read, it names that file and the files that import it. Past the cap, it names every file the walk
+  read. A forgiven reading keeps the paths it had counted when it threw, and they count.
 - **The Stop hook takes the full `verify:fast` path.**
 
 ### The callers
@@ -252,3 +254,6 @@ none
   A spelling the tree holds is read. `ci/fixtures/` holds no roots. The cap counts imported files. P1 reads no separate
   tip, and its repair rule is stated. The Stop hook's tree is stated. The `.claude/` limitation is added. D-061's
   fail-closed bullet is reworded to match (the owner's yes) · #731
+- 2026-12-06 · MODIFIED · 0.3 after the 0.2 review (AR-6, the owner's pick of one narrow review): the repair rule says
+  which files each throw names, and that a forgiven reading keeps what it counted. D-061 gains the matching bullet (the
+  owner's yes) · #731

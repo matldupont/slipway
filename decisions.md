@@ -1796,6 +1796,10 @@ grammar.
   imported files. The pull request check goes red, and the Stop hook takes the full path. A name outside ASCII counts as
   a path, compared in canonical form.
 - **A missing file still counts.** A pull request that creates it is held.
+- **A repair passes.** An error the pull request check reads away from the pull request's own head is forgiven when the
+  pull request changes a file the error names and its own head reads cleanly. The file is the one holding the word, an
+  instruction file that is a link, or an unreadable file and the files that import it; past 500 files, every file read.
+  A forgiven reading keeps what it had counted.
 
 Why: an imported file is read as instructions, exactly as the file that imports it is (#729, #731).
 
