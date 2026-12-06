@@ -1791,15 +1791,18 @@ grammar.
 
 - **Two callers.** The pull request check counts each imported file as a gate file. The Stop hook takes the full
   `verify:fast` path when one changes. This closes D-059's import known limitation. D-059's text stays as it was.
-- **Fails closed** on what it cannot read plainly: an import that leaves the repository with `..`, an instruction file
-  that is a link or not a regular file, a folder or a link that the whole word or its anchor names, an unreadable file,
-  and more than 500 imported files. The pull request check goes red, and the Stop hook takes the full path. A name
-  outside ASCII counts as a path, compared in canonical form.
+- **Fails closed** on what it cannot read plainly: an import that leaves the repository with `..` or steps back out of
+  a link with it, an instruction file that is a link or not a regular file, a folder that the whole word or its anchor
+  names, a link or anything else that is neither a file nor a folder on any reading from the importing file's folder,
+  a name with `*` that the tree holds, an unreadable file, a word longer than 4096 characters, more than 500 imported
+  files, and more import text than the reader follows. The pull request check goes red, and the Stop hook takes the full
+  path. A name outside ASCII counts as a path, compared in canonical form.
 - **A missing file still counts.** A pull request that creates it is held.
 - **A repair passes.** An error the pull request check reads away from the pull request's own head is forgiven when the
   pull request changes a file the error names and its own head reads cleanly. The file is the one holding the word, an
   instruction file that is a link or not a regular file, or an unreadable file and the files that import it; past 500
-  files, every file read. A forgiven reading keeps what it had counted.
+  files or the reader's work limit, every file read. A forgiven reading keeps what it had counted, which leaves out the
+  imports past the cap or the unreadable file (F-19 Known limitations).
 
 Why: an imported file is read as instructions, exactly as the file that imports it is (#729, #731).
 

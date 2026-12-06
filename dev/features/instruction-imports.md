@@ -5,7 +5,7 @@ status: draft
 
 # F-19 — Instruction imports: a file an instruction file imports is owner-only to the pull request check and the Stop hook
 
-Version: 0.3 (2026-12-06)
+Version: 0.4 (2026-12-06)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line.
@@ -61,17 +61,20 @@ A root that is not a `file` fails closed. Each file is read once. A cycle ends.
 Each `@` word is read the way Claude Code reads it, with extra readings that count more paths, never fewer.
 
 1. A word starts at any `@` that follows no ASCII letter or digit, so an email address is no word. Markup before the `@`
-   (`**@x**`, `>@x`, `[@x](y)`) and any white space still start one. The word runs up to white space, with `\ ` as a
-   space inside it. A word in a code span or a fenced block counts too.
+   (`**@x**`, `>@x`, `[@x](y)`) and any white space still start one. An `@` after a letter or digit starts one too when
+   the text before it, back to white space, already holds an `@` (`ops@corp.io@docs/x.md`). The word runs up to white
+   space, with `\ ` as a space inside it, and is at most 4096 characters. A word in a code span or a fenced block counts
+   too. A file is read as written and, when it holds HTML comments (`<!-- -->`), again with them taken out, which joins
+   what they split, as Claude Code reads an HTML block.
 2. One word gives these readings:
    - **strict:** the whole word (its `\ ` a space, and as written), and the word cut at its first `#` (an anchor);
-   - **loose:** the word cut at its first character from `` ` ' " ( ) < > [ ] { } , ; : ! ? * \ ``, and any reading with
-     trailing dots and commas taken off.
+   - **loose:** the word cut at each character from `` ` ' " ( ) < > [ ] { } , ; : ! ? * _ \ `` it holds, so a name that
+     holds one of them and ends at markup is read whole, and any reading with trailing dots and commas taken off.
 
-   An empty reading is dropped. So is one that holds `*`: P1 compiles each path as a glob, where `*` would hold every
-   file, and the cut reading still counts.
+   An empty reading is dropped. A reading that holds `*` counts nothing: P1 compiles each path as a glob, where `*`
+   would hold every file. The cut readings still count.
 3. A reading that starts with `~/` or `/` is skipped (a home or absolute path). `@~draft.md` is not skipped.
-4. Each other reading resolves two ways:
+4. Each other reading resolves two ways, `..` by `..`:
    - against the folder of the file it is in, which is how Claude Code resolves it;
    - against the repository root, as an over-count. This reading is always loose, and is dropped when it leaves the
      root.
@@ -84,22 +87,29 @@ Each `@` word is read the way Claude Code reads it, with extra readings that cou
 The reader throws an error that names the file holding the word and the word itself, scrubbed of control and direction
 marks. It throws when:
 
-- a reading resolved against its file's folder leaves the repository (`..` above the root);
-- a strict reading, against its file's folder, names a `dir`, a `link` or an `other`, or passes through a `link` or an
-  `other` on the way;
+- a reading resolved against its file's folder leaves the repository (`..` above the root), or steps back out of a
+  `link` or an `other` with `..` (`link/../x.md`, which a disk resolves through the link);
+- any reading against its file's folder, strict or loose, names a `link` or an `other`, or passes through one on the way:
+  Claude Code reads through a link;
+- a strict reading against its file's folder names a `dir`;
+- a reading against its file's folder that holds `*` names a path the tree holds;
 - a root is not a `file`;
 - `textOf` throws for a file the walk reaches;
-- the walk reads more than 500 imported files. The roots are not counted.
+- a word is longer than 4096 characters;
+- the walk reads more than 500 imported files. The roots are not counted;
+- the walk looks up more than 4,000,000 characters of path, summed: ordinary imports use a small part of it, and text
+  made to slow the reader reaches it in well under a second.
 
-A loose reading that lands on a folder, a link or an `other` counts its path and reads nothing.
+A loose reading that lands on a folder counts its path and reads nothing, as Claude Code reads no folder. The reading
+against the root never fails: Claude Code never resolves against the root.
 
 Each caller reads a throw as "cannot tell":
 
 - **P1 goes red.** A throw at the head always counts. A throw read elsewhere is forgiven only when the pull request
   changes a file the throw names, and its own head reads cleanly: that pull request is the repair, held to its head's
   imports. For a word, the throw names the file that holds it; for a root that is not a file, that root. For a file
-  that cannot be read, it names that file and the files that import it. Past the cap, it names every file the walk
-  read. A forgiven reading keeps the paths it had counted when it threw, and they count.
+  that cannot be read, it names that file and the files that import it. Past the cap or the work limit, it names every
+  file the walk read or queued. A forgiven reading keeps the paths it had counted when it threw, and they count.
 - **The Stop hook takes the full `verify:fast` path.**
 
 ### The callers
@@ -130,7 +140,8 @@ none: it changes which files two existing checks hold; no person, channel or pro
 It defends the owner-only rule against an agent, or a pull request, that changes a file agents read as instructions
 without the owner's yes. It does this by reaching that file through an import. The text it parses is the repository's
 own. The goal is that a word, hostile or not, makes the reader count more files or fail closed, never count fewer than
-Claude Code imports; the Known limitations below name where it can count fewer. No word reaches a command:
+Claude Code imports; the Known limitations below name where it can count fewer, among them a forgiven reading that
+stopped at the cap or at a file it cannot read. No word reaches a command:
 the paths are looked up in the tree the caller gives, and P1 compiles them as globs with no `*`.
 
 It does not defend files outside the repository, or the hooks themselves (the base guard, below).
@@ -144,8 +155,9 @@ It does not defend files outside the repository, or the hooks themselves (the ba
   when Claude Code is shown to load `@` imports from one of them without anyone invoking it.
 - It counts more than Claude Code imports: a code span, a root-relative reading, a loose reading. An over-count holds a
   file the owner did not mean, and the owner's yes clears it.
-- The grammar is read from Claude Code's documented behaviour and #730's reviews, not from a probe of a Claude Code
-  version. A form Claude Code reads that no rule above covers is a new finding.
+- The grammar is read from Claude Code's documented behaviour, #730's reviews and the round-1 reviews of #736, which
+  read the import extractor of one installed Claude Code version. No test pins a version. A form Claude Code reads that
+  no rule above covers is a new finding.
 - A word glued to a mark outside the cut list (`|@a.md|`, `@a.md~~x~~`) gives no reading without that mark.
 - A project whose `CLAUDE.md` is a link (a documented setup links it to `AGENTS.md`) fails the pull request check on
   every pull request until `CLAUDE.md` is a regular file that imports the target with an `@` line. The error says so.
@@ -153,6 +165,9 @@ It does not defend files outside the repository, or the hooks themselves (the ba
 - Instruction files under `ci/fixtures/` are no roots: test data, never a folder an agent is sent to work in.
 - The Stop hook roots the working tree's ignored `CLAUDE.local.md` files only, not an ignored `CLAUDE.md` or `AGENT.md`.
 - A loose reading that leaves the repository with `..` fails closed, as a strict one does.
+- A forgiven reading that stopped at the cap, at the work limit or at a file it cannot read keeps what it counted
+  before it: the imports of the files past the cap, and of the unreadable file, are not counted. Each such repair
+  changes a file the reader holds, so it is held anyway.
 - A repair that cuts the chain above a failing file (drops the import of a file that imports it) changes no file the
   error names, so it is not forgiven; it also changes an instruction file or an imported file, so it is held anyway.
 
@@ -166,6 +181,10 @@ Then  it returns docs/a.md, docs/b.md and b.md
 Given `**@a.md**`, `>@b.md`, `[@c.md](d)` and `me@x.md`
 When  importsOf reads them
 Then  a.md, b.md and c.md count and x.md does not
+
+Given `**@docs/rules(v2).md**`, `<!--x-->@docs/<!--y-->a.md` and `ops@corp.io@docs/b.md`
+When  importsOf reads them
+Then  docs/rules(v2).md, docs/a.md and docs/b.md count
 
 Given `@a.md#part`, `@my\ file.md`, `@a.md\n` and `@docs/*.md`
 When  importsOf reads them
@@ -184,7 +203,9 @@ When  importsOf reads them
 Then  it does not throw
 
 Given `@docs` or `@docs#part` where docs is a folder, `@../x.md` at the root, an import through a linked folder,
-      a linked or submodule import, a root AGENT.md that is a link, or an imported file that cannot be read
+      a linked or submodule import, a link named only in bold (`**@l.md**`), `@link/../x.md`, `@rules*.md` where the
+      tree holds rules*.md, a word of 4097 characters, a root AGENT.md that is a link, or an imported file that cannot
+      be read
 When  importsOf reads each
 Then  it throws, naming the file and the word
 
@@ -195,6 +216,10 @@ Then  the tree's spelling counts and is read
 Given 500 imported files, then 501
 When  importsOf reads each
 Then  the first returns, the second throws
+
+Given 3000 ordinary imports, and 2000 words of 3000 characters each
+When  importsOf reads each
+Then  the first returns all 3000, the second throws, both within ten seconds
 
 Given an AGENT.md under ci/fixtures/
 When  importsOf reads the tree
@@ -216,7 +241,7 @@ Given a session whose only change is docs/a.md, which the pin's CLAUDE.md import
 When  the Stop hook runs
 Then  it runs verify:fast, not the docs checks
 
-Given the pin's CLAUDE.md imports through a link, or imports `@../x.md`
+Given the pin's CLAUDE.md imports through a link, plainly or in bold, or imports `@../x.md`
 When  the Stop hook runs on a markdown-only change
 Then  it runs verify:fast
 
@@ -262,3 +287,10 @@ none
   Known limitations gains five lines (#735). After the 0.3 review: the walk goes on past an error and throws every error
   at the end, so a forgiven reading keeps all it counted and an unreadable file names every importer; D-061 says "a link
   or not a regular file" (the owner's yes) · #731
+- 2026-12-06 · MODIFIED · 0.4 after the round-1 reviews of #736 (the owner's pick of one more narrow review, and of
+  failing on a link at any reading). A link or an `other` fails closed at any reading from its file's folder, and so
+  does a `..` that steps back out of one (amends D3 of the 0.1 review for links; folders stay as they were). A word is
+  cut at every mark, `_` added; HTML comments are read through; an `@` glued to an address that holds an `@` starts a
+  word; a word over 4096 characters, a `*` name the tree holds and a work limit fail closed. The Threat model and Known
+  limitations name the partial count a forgiven cap or unreadable file keeps. D-061's fail-closed and repair bullets
+  match (the owner's yes) · #731
