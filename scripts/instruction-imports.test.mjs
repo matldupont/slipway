@@ -68,6 +68,13 @@ test('a word starts at any @ that follows no ASCII letter or digit, markup inclu
   assert.deepEqual(imports({ 'CLAUDE.md': '**@a.md** >@b.md [@c.md](d) \u00a0@e.md' }), ['a.md', 'b.md', 'c.md', 'c.md](d)', 'e.md']);
 });
 
+test('an @ inside an earlier word starts its own word', () => {
+  for (const text of ['**@a.md**@b.md', '[@a.md](@b.md)', '@a.md,@b.md']) {
+    const got = imports({ 'CLAUDE.md': text });
+    assert.ok(got.includes('a.md') && got.includes('b.md'), `${text}: ${got}`);
+  }
+});
+
 test('a word is cut at a backslash that is not an escaped space, and a reading with * is dropped', () => {
   assert.deepEqual(imports({ 'CLAUDE.md': '@a.md\\n' }), ['a.md', 'a.md\\n']);
   assert.deepEqual(imports({ 'CLAUDE.md': '@** @docs/*.md' }), ['docs']);
@@ -88,6 +95,28 @@ test('an instruction file that is a link or not a regular file fails closed', ()
 
 test('a name the tree spells two ways counts each spelling, and each is read', () => {
   assert.deepEqual(imports({ 'CLAUDE.md': '@DOCS/a.md', 'docs/a.md': '@x.md', 'Docs/a.md': '@y.md' }), ['DOCS/a.md', 'Docs/a.md', 'Docs/y.md', 'docs/a.md', 'docs/x.md', 'x.md', 'y.md']);
+});
+
+test('every spelling the tree holds is read, even where the path as written also names a folder', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@docs/a.md', 'docs/b.md': '', 'Docs/a.md': '@x.md' }), ['Docs/a.md', 'Docs/x.md', 'docs/a.md', 'x.md']);
+});
+
+test('a throw names the files a repair changes, and carries what the walk had counted', () => {
+  try {
+    imports({ 'CLAUDE.md': '@keep.md @a.md', 'a.md': { unreadable: true } });
+    assert.fail('no throw');
+  } catch (e) {
+    assert.deepEqual(e.files, ['a.md', 'CLAUDE.md'], 'an unreadable file and the file that imports it');
+    assert.deepEqual(e.partial, ['a.md', 'keep.md']);
+  }
+  const files = { 'CLAUDE.md': '@f1.md' };
+  for (let i = 1; i <= MAX_FILES + 1; i++) files[`f${i}.md`] = `@f${i + 1}.md`;
+  try {
+    imports(files);
+    assert.fail('no throw');
+  } catch (e) {
+    assert.ok(e.files.includes('CLAUDE.md') && e.files.includes('f250.md'), 'past the cap, every file read');
+  }
 });
 
 test('a name the tree holds in another case is read as the tree spells it', () => {

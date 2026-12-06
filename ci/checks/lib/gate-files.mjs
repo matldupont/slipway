@@ -294,9 +294,9 @@ export function changes(base, head, cwd = process.cwd()) {
       return importsOf(treeOf(rev));
     } catch (e) {
       if (!(e instanceof ImportError)) throw e;
-      if (!files.includes(e.file)) throw new Error(`instruction imports${where}: ${e.message}`);
-      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes that file, so its own imports were used\n`);
-      return [];
+      if (!e.files.some((f) => files.includes(f))) throw new Error(`instruction imports${where}: ${e.message}`);
+      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes that file, so its own imports and what that reading had counted were used\n`);
+      return e.partial;
     }
   };
   globs = [...new Set([...globs, ...ownImports, ...importsAt(base, ' on the base branch'), ...importsAt('HEAD', ' as checked out')])];

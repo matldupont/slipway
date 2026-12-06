@@ -18,18 +18,28 @@ export const MAX_FILES = 500;
 // this file.
 const fold = (s) => s.normalize('NFKC').toLowerCase();
 
-// `file` is the file that holds the word (or, past the cap, the file the walk stopped at): P1 forgives a base that throws
-// only for a pull request that changes it.
+// `files` are the files a repair changes, the first named in the message: the file that holds the word; for a file that
+// cannot be read, it and the files that import it; past the cap, every file read. P1 forgives a throw away from the head
+// only for a pull request that changes one of them. `partial` is what the walk had counted when it threw.
 export class ImportError extends Error {
-  constructor(file, message) {
-    super(`${file.replace(UNSHOWN, '?')}: ${message}`);
-    this.file = file;
+  constructor(files, message) {
+    super(`${files[0].replace(UNSHOWN, '?')}: ${message}`);
+    this.files = files;
+    this.partial = [];
   }
 }
 
 // An `@` that follows no ASCII letter or digit (so an email address is no word), then the word: up to white space, `\ `
 // a space inside it. Markup before the `@` (`**@x**`, `>@x`, `[@x](y)`) still starts one (D2 of the F-19 review).
-const WORD = /(?<![A-Za-z0-9])@((?:\\ |\S)+)/g;
+const WORD = /^(?:\\ |\S)+/;
+// Every word, overlapping ones too: an `@` inside an earlier word (`**@a.md**@b.md`, `[@a](@b)`) starts its own.
+function* words(text) {
+  for (let i = text.indexOf('@'); i !== -1; i = text.indexOf('@', i + 1)) {
+    if (i > 0 && /[A-Za-z0-9]/.test(text[i - 1])) continue;
+    const m = text.slice(i + 1, i + 1 + 4096).match(WORD);
+    if (m) yield m[0];
+  }
+}
 // The first character that ends a path in prose: a word cut here is a candidate too.
 const CUT = /[`'"()<>[\]{},;:!?*\\]/;
 // A word in a message is data: no control, line-separator or direction marks reach the log.
@@ -81,22 +91,22 @@ export function importsOf({ paths, kindOf, textOf }) {
     return { k: 'dir', at: '' }; // the root itself
   };
 
-  // Every way the tree spells `path`, folder by folder: a folder the path names in another case or form is followed as the
-  // tree holds it, each spelling apart. A segment nothing spells is kept as written.
+  // Every way the tree spells `path`, folder by folder: the path as written, and each spelling the tree holds in another
+  // case or form, each followed apart.
   const spellings = (path) => {
     let at = [''];
     for (const seg of path.split('/')) {
       at = at.flatMap((base) => {
         const p = base ? `${base}/${seg}` : seg;
-        if (kindOf(p) !== 'missing') return [p];
         const alts = [...(spelled.get(fold(p)) ?? [])].filter((s) => (base ? s.startsWith(`${base}/`) : !s.includes('/')));
-        return alts.length ? alts : [p];
+        return [...new Set([p, ...alts])];
       });
     }
     return at;
   };
 
   const counted = new Set();
+  const importers = new Map(); // a file read, and the files that import it
   const queue = paths.filter(isRoot);
   const roots = queue.length;
   const queued = new Set(queue);
@@ -106,10 +116,10 @@ export function importsOf({ paths, kindOf, textOf }) {
   // A folder, a link or anything else fails closed only for a `strict` reading (the whole word, or its anchor cut, read
   // from its file's folder); any other reading of one is counted and not read (D3 of the F-19 review).
   const take = (path, from, word, strict) => {
-    const fail = (why) => new ImportError(from, `the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`);
+    const fail = (why) => new ImportError([from], `the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`);
     counted.add(path);
     const exact = walk(path);
-    const tries = exact.k === 'missing' ? spellings(path).filter((p) => p !== path).map(walk) : [exact];
+    const tries = [exact, ...spellings(path).filter((p) => p !== path).map(walk)];
     for (const r of tries) {
       if (r.k === 'missing') continue;
       counted.add(r.at);
@@ -118,6 +128,7 @@ export function importsOf({ paths, kindOf, textOf }) {
           queued.add(r.at);
           queue.push(r.at);
         }
+        importers.set(r.at, [...(importers.get(r.at) ?? []), from]);
       } else if (strict) {
         if (r.k === 'link') throw fail(r.last ? 'is a symlink' : `goes through a symlink (${shown(r.at)})`);
         if (r.k === 'other') throw fail(r.last ? 'is not a regular file' : `goes through something that is not a folder (${shown(r.at)})`);
@@ -126,32 +137,37 @@ export function importsOf({ paths, kindOf, textOf }) {
     }
   };
 
-  for (let i = 0; i < queue.length; i++) {
-    const file = queue[i];
-    // The cap counts distinct imported files, each read once; the roots are not counted.
-    if (i - roots >= MAX_FILES) throw new ImportError(file, `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
-    if (i < roots && kindOf(file) !== 'file') throw new ImportError(file, 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a plain file');
-    let text;
-    try {
-      text = textOf(file);
-    } catch {
-      throw new ImportError(file, 'this file is imported, but it could not be read');
-    }
-    const dir = posix.dirname(file);
-    for (const [, word] of text.matchAll(WORD)) {
-      for (const { c, strict } of candidates(word)) {
-        if (c.startsWith('~/') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
-        const own = posix.normalize(posix.join(dir, c));
-        if (own === '..' || own.startsWith('../')) {
-          throw new ImportError(file, `the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`);
+  try {
+    for (let i = 0; i < queue.length; i++) {
+      const file = queue[i];
+      // The cap counts distinct imported files, each read once; the roots are not counted.
+      if (i - roots >= MAX_FILES) throw new ImportError([file, ...queue.slice(0, i)], `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
+      if (i < roots && kindOf(file) !== 'file') throw new ImportError([file], 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a plain file');
+      let text;
+      try {
+        text = textOf(file);
+      } catch {
+        throw new ImportError([file, ...(importers.get(file) ?? [])], 'this file is imported, but it could not be read');
+      }
+      const dir = posix.dirname(file);
+      for (const word of words(text)) {
+        for (const { c, strict } of candidates(word)) {
+          if (c.startsWith('~/') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
+          const own = posix.normalize(posix.join(dir, c));
+          if (own === '..' || own.startsWith('../')) {
+            throw new ImportError([file], `the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`);
+          }
+          const fromRoot = posix.normalize(c);
+          const clean = (p) => (p === '.' ? '' : p.replace(/\/+$/, ''));
+          take(clean(own), file, word, strict);
+          // The root reading is an over-count: never strict, and dropped when it leaves the root.
+          if (fromRoot !== own && fromRoot !== '..' && !fromRoot.startsWith('../')) take(clean(fromRoot), file, word, false);
         }
-        const fromRoot = posix.normalize(c);
-        const clean = (p) => (p === '.' ? '' : p.replace(/\/+$/, ''));
-        take(clean(own), file, word, strict);
-        // The root reading is an over-count: never strict, and dropped when it leaves the root.
-        if (fromRoot !== own && fromRoot !== '..' && !fromRoot.startsWith('../')) take(clean(fromRoot), file, word, false);
       }
     }
+  } catch (err) {
+    if (err instanceof ImportError) err.partial = [...counted].sort();
+    throw err;
   }
   return [...counted].sort();
 }

@@ -357,6 +357,14 @@ test('a file the ignored CLAUDE.local.md imports takes the full path', () => {
   assert.deepEqual(ran(), ['verify'], 'a file the local instructions import took the docs path');
 });
 
+test('a changed path and an import are compared in canonical form', () => {
+  const side = sideBase(() => put('CLAUDE.md', '# Agent instructions\n\n@DOCS/NEW.md\n'));
+  fresh(side);
+  put('docs/new.md', '# new\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'docs/new.md, imported as DOCS/NEW.md, took the docs path');
+});
+
 test('a file the pin lacks is read from disk, and its own imports count', () => {
   const side = sideBase(() => {
     put('.gitignore', 'CLAUDE.local.md\nnotes/\n');

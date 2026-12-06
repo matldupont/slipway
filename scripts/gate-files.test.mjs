@@ -582,6 +582,28 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
   git('switch', '-q', '--detach', bad);
   assert.throws(() => changes(f5, t5, repo), /instruction imports as checked out: docs\/rules\.md: .*leaves the repository/);
   git('switch', '-q', 'imports-clean');
+
+  // A forgiven base keeps what it had counted: the repair drops CLAUDE.md's import of docs/keep.md and edits it.
+  git('switch', '-q', '-c', 'imports-partial', f6);
+  const [, badBase] = step('a base with a bad import beside a good one', () => {
+    put('CLAUDE.md', 'Rules: @docs/keep.md @docs/rules.md\n');
+    put('docs/keep.md', 'keep\n');
+    put('docs/rules.md', 'see @../../outside.md\n');
+  });
+  const [f9, t9] = step('the repair', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md\n');
+    put('docs/rules.md', 'fixed\n');
+    put('docs/keep.md', 'edited\n');
+  });
+  assert.equal(f9, badBase);
+  assert.ok(gateListed(changes(f9, t9, repo), settings).includes('docs/keep.md'), 'the forgiven base dropped what it had read');
+
+  // The commit checked out is read too: in CI it is the merge, which holds the base branch's tip and its imports.
+  git('switch', '-q', '-c', 'imports-merge', f6);
+  const [f10, t10] = step('an edit to a file only the checkout imports', () => put('docs/z.md', 'z\n'));
+  git('switch', '-q', '-c', 'imports-tip', f6);
+  step('the tip imports it', () => put('CLAUDE.md', 'Rules: @docs/rules.md @docs/z.md\n'));
+  assert.ok(gateListed(changes(f10, t10, repo), settings).includes('docs/z.md'), 'the checked-out commit was not read');
 });
 
 test.after(() => rmSync(repo, { recursive: true, force: true }));
