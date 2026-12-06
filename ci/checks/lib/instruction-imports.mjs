@@ -32,28 +32,32 @@ export class ImportError extends Error {
 const WORD = /(?<![A-Za-z0-9])@((?:\\ |\S)+)/g;
 // The first character that ends a path in prose: a word cut here is a candidate too.
 const CUT = /[`'"()<>[\]{},;:!?*\\]/;
-const PRINTABLE = /^[\x20-\x7e]+$/;
 // A word in a message is data: no control, line-separator or direction marks reach the log.
 const UNSHOWN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const shown = (s) => JSON.stringify(s.slice(0, 80).replace(UNSHOWN, '?'));
 
-// The candidates one word gives: the word (its `\ ` a space, and as written), the word cut at its first `#`, cut at
-// its first prose mark, and with trailing dots and commas taken off. Empty ones are dropped.
+// The candidates one word gives, each `{ c, strict }`: the word (its `\ ` a space, and as written) and the word cut at its
+// first `#` (an anchor) are strict; the word cut at its first prose mark, and any with trailing dots and commas taken off,
+// are not. Empty ones are dropped, and so is a reading with `*`: P1 compiles each path as a glob, where `*` would hold
+// every file. Its cut reading counts.
 export function candidates(word) {
   const unesc = word.replace(/\\ /g, ' ');
-  const out = [unesc, word, unesc.split('#')[0], unesc.split(CUT)[0]];
-  for (const c of [...out]) out.push(c.replace(/[.,]+$/, ''));
-  // A `*` reading is dropped: P1 compiles each path as a glob, where `*` would hold every file. Its cut reading counts.
-  return [...new Set(out.filter((c) => c && !c.includes('*')))];
+  const out = new Map();
+  const add = (c, strict) => {
+    if (c && !c.includes('*')) out.set(c, out.get(c) || strict);
+  };
+  for (const c of [unesc, word, unesc.split('#')[0]]) add(c, true);
+  add(unesc.split(CUT)[0], false);
+  for (const c of [...out.keys()]) add(c.replace(/[.,]+$/, ''), false);
+  return [...out].map(([c, strict]) => ({ c, strict }));
 }
 
-// A root: an instruction file by name, outside ci/fixtures/, which holds test data (gate-files.mjs skips its specs too).
 export const isRoot = (path) => ROOT_NAMES.includes(fold(posix.basename(path))) && !fold(path).startsWith('ci/fixtures/');
 
 // The imported paths, sorted. Throws ImportError on what it cannot read plainly.
 export function importsOf({ paths, kindOf, textOf }) {
   // A case-insensitive disk opens `Docs/A.md` as `docs/a.md`: a name the tree holds in another case is looked up as the
-  // tree spells it. Every path and every folder above one is indexed. Two spellings of one name cannot be told apart.
+  // tree spells it, as is a name in another Unicode form. Every path and every folder above one is indexed.
   const spelled = new Map();
   for (const p of paths) {
     const segs = p.split('/');
@@ -63,12 +67,33 @@ export function importsOf({ paths, kindOf, textOf }) {
       spelled.get(fold(pre)).add(pre);
     }
   }
-  const look = (p) => {
-    const k = kindOf(p);
-    if (k !== 'missing') return [k, p];
-    const others = [...(spelled.get(fold(p)) ?? [])];
-    if (others.length > 1) return ['ambiguous', p];
-    return others.length === 1 ? [kindOf(others[0]), others[0]] : ['missing', p];
+  // One path walked exactly, folder by folder: the kind of what it names, and where a link or a non-folder stops it.
+  const walk = (path) => {
+    const segs = path.split('/');
+    for (let i = 0; i < segs.length; i++) {
+      const at = segs.slice(0, i + 1).join('/');
+      const k = kindOf(at);
+      const last = i === segs.length - 1;
+      if (k === 'link' || k === 'other') return { k, at, last };
+      if (k === 'missing' || (k === 'file' && !last)) return { k: 'missing' }; // a file nobody has, or a path under a file
+      if (last) return { k, at };
+    }
+    return { k: 'dir', at: '' }; // the root itself
+  };
+
+  // Every way the tree spells `path`, folder by folder: a folder the path names in another case or form is followed as the
+  // tree holds it, each spelling apart. A segment nothing spells is kept as written.
+  const spellings = (path) => {
+    let at = [''];
+    for (const seg of path.split('/')) {
+      at = at.flatMap((base) => {
+        const p = base ? `${base}/${seg}` : seg;
+        if (kindOf(p) !== 'missing') return [p];
+        const alts = [...(spelled.get(fold(p)) ?? [])].filter((s) => (base ? s.startsWith(`${base}/`) : !s.includes('/')));
+        return alts.length ? alts : [p];
+      });
+    }
+    return at;
   };
 
   const counted = new Set();
@@ -76,29 +101,28 @@ export function importsOf({ paths, kindOf, textOf }) {
   const roots = queue.length;
   const queued = new Set(queue);
 
-  // One resolved path: checked folder by folder, then counted, and queued when it is a file.
-  const take = (path, from, word) => {
+  // One resolved path. It counts whatever it names. A file is queued to be read; the path as the tree spells it is tried
+  // when the path as written names nothing (a case-insensitive disk, another Unicode form), every such spelling counting.
+  // A folder, a link or anything else fails closed only for a `strict` reading (the whole word, or its anchor cut, read
+  // from its file's folder); any other reading of one is counted and not read (D3 of the F-19 review).
+  const take = (path, from, word, strict) => {
     const fail = (why) => new ImportError(from, `the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`);
-    const segs = path.split('/');
-    let at = '';
-    for (let i = 0; i < segs.length; i++) {
-      const [k, p] = look(at ? `${at}/${segs[i]}` : segs[i]);
-      at = p;
-      const last = i === segs.length - 1;
-      if (k === 'ambiguous') throw fail(`names ${shown(p)}, which the repository holds in more than one case`);
-      if (k === 'link') throw fail(last ? 'is a symlink' : `goes through a symlink (${shown(p)})`);
-      if (k === 'other') throw fail(last ? 'is not a regular file' : `goes through something that is not a folder (${shown(p)})`);
-      if (last && k === 'dir') throw fail('is a folder');
-      if (k === 'missing' || (k === 'file' && !last)) {
-        counted.add(path); // a file nobody has, or a path under a file: counted, nothing to read
-        return;
+    counted.add(path);
+    const exact = walk(path);
+    const tries = exact.k === 'missing' ? spellings(path).filter((p) => p !== path).map(walk) : [exact];
+    for (const r of tries) {
+      if (r.k === 'missing') continue;
+      counted.add(r.at);
+      if (r.k === 'file') {
+        if (!queued.has(r.at)) {
+          queued.add(r.at);
+          queue.push(r.at);
+        }
+      } else if (strict) {
+        if (r.k === 'link') throw fail(r.last ? 'is a symlink' : `goes through a symlink (${shown(r.at)})`);
+        if (r.k === 'other') throw fail(r.last ? 'is not a regular file' : `goes through something that is not a folder (${shown(r.at)})`);
+        throw fail('is a folder');
       }
-    }
-    counted.add(at);
-    if (at !== path) counted.add(path);
-    if (!queued.has(at)) {
-      queued.add(at);
-      queue.push(at);
     }
   };
 
@@ -115,20 +139,17 @@ export function importsOf({ paths, kindOf, textOf }) {
     }
     const dir = posix.dirname(file);
     for (const [, word] of text.matchAll(WORD)) {
-      for (const c of candidates(word)) {
+      for (const { c, strict } of candidates(word)) {
         if (c.startsWith('~/') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
-        if (!PRINTABLE.test(c)) {
-          throw new ImportError(file, `the import @${shown(word)} has a character outside ASCII, so it cannot be compared with the paths git lists. Write it in ASCII, or take it out`);
-        }
         const own = posix.normalize(posix.join(dir, c));
         if (own === '..' || own.startsWith('../')) {
           throw new ImportError(file, `the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`);
         }
         const fromRoot = posix.normalize(c);
-        for (const p of new Set([own, fromRoot])) {
-          if (p === '..' || p.startsWith('../')) continue; // the root reading is an over-count: dropped when it leaves
-          take(p === '.' ? '' : p.replace(/\/+$/, ''), file, word);
-        }
+        const clean = (p) => (p === '.' ? '' : p.replace(/\/+$/, ''));
+        take(clean(own), file, word, strict);
+        // The root reading is an over-count: never strict, and dropped when it leaves the root.
+        if (fromRoot !== own && fromRoot !== '..' && !fromRoot.startsWith('../')) take(clean(fromRoot), file, word, false);
       }
     }
   }

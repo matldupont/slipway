@@ -86,8 +86,8 @@ test('an instruction file that is a link or not a regular file fails closed', ()
   throwsOn({ 'sub/CLAUDE.md': { other: true } }, /not a regular file/);
 });
 
-test('a name two paths of the tree spell in different cases fails closed', () => {
-  throwsOn({ 'CLAUDE.md': '@DOCS/a.md', 'docs/a.md': '', 'Docs/b.md': '' }, /more than one case/);
+test('a name the tree spells two ways counts each spelling, and each is read', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@DOCS/a.md', 'docs/a.md': '@x.md', 'Docs/a.md': '@y.md' }), ['DOCS/a.md', 'Docs/a.md', 'Docs/y.md', 'docs/a.md', 'docs/x.md', 'x.md', 'y.md']);
 });
 
 test('a name the tree holds in another case is read as the tree spells it', () => {
@@ -119,9 +119,18 @@ test('a link, a link in a parent folder and a submodule fail closed', () => {
   throwsOn({ 'CLAUDE.md': '@docs', 'docs/x.md': '' }, /is a folder/);
 });
 
-test('a name outside ASCII fails closed', () => {
-  throwsOn({ 'CLAUDE.md': '@notes\u00e9.md' }, /outside ASCII/);
-  throwsOn({ 'CLAUDE.md': '@a\u0007.md' }, /outside ASCII/);
+test('a name outside ASCII counts as a path, compared in canonical form, and is read as the tree spells it', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@notes\u00e9.md' }), ['notes\u00e9.md']);
+  // NFC in the word, NFD in the tree: one canonical form, so the tree's file is read.
+  assert.deepEqual(imports({ 'CLAUDE.md': '@caf\u00e9.md', 'cafe\u0301.md': '@z.md' }), ['caf\u00e9.md', 'cafe\u0301.md', 'z.md'].sort());
+});
+
+test('prose that names a folder or a link only by a loose reading counts it and does not throw', () => {
+  const tree = { 'CLAUDE.md': 'see @docs, then @ci/x.md \u2014 @Jos\u00e9 `@lib`', 'docs/a.md': '', 'ci/x.md': '', 'lib/b.md': '', 'sub/CLAUDE.md': '@ci and @l.md' };
+  assert.deepEqual(imports({ ...tree }), ['Jos\u00e9', 'ci', 'ci/x.md', 'docs', 'docs,', 'lib', 'lib`', 'sub/ci', 'sub/l.md', 'l.md'].sort());
+  // The same folder named by the whole word fails closed.
+  throwsOn({ 'CLAUDE.md': '@docs', 'docs/a.md': '' }, /is a folder/);
+  throwsOn({ 'CLAUDE.md': '@docs#part', 'docs/a.md': '' }, /is a folder/);
 });
 
 test('an imported file that cannot be read fails closed', () => {
