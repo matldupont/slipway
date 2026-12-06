@@ -138,3 +138,13 @@ test('#728: a second listing git cannot read keeps the first listing, and the St
     held('a second listing that failed', /Gate files: ci\/verify\.mjs \./);
   });
 });
+
+test('#728: a mix of the pin\'s gate files and origin/HEAD\'s is never believed', () => {
+  clean();
+  const both = { onMain: () => { put('ci/verify.mjs', '// reviewed on main\n'); put('package.json', '{ "scripts": { "verify": "node ci/verify.mjs --main" } }\n'); }, paths: ['ci/verify.mjs', 'package.json'] };
+  merged(() => {
+    allRun('a merge of both gate files held the hooks');
+    git('-C', work, 'checkout', '-q', BASE, '--', 'package.json'); // the pin's package.json beside main's ci/verify.mjs
+    held('the pin\'s package.json beside origin/HEAD\'s ci/verify.mjs', /Gate files: package\.json \./);
+  }, both);
+});

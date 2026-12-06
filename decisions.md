@@ -1750,13 +1750,16 @@ reviewed and merged there, had its hooks held for the rest of the session. Now a
 it differs from both the pinned base and the commit the local `origin/HEAD` names.
 
 - **This loosens #145, inside that bound.** It holds only when the pin is an ancestor of that commit, and when
-  `git ls-remote --get-url origin` gives the address SessionStart pinned beside the base. Neither makes a network call.
+  `git ls-remote --get-url origin` gives the address SessionStart pinned beside the base, as a hash. Neither makes a
+  network call.
 - **Fails closed.** Each of these leaves every gate file that differs from the pin counted, as before: no
   `origin/HEAD`, a commit the pin does not lead to, another address, or no address pinned. So does anything git cannot
   answer.
-- **The same listing, run twice.** The guard lists the gate files that differ from the pin, then lists them again
-  against that commit, and keeps only names in both. Untracked files always count. Names never go back to git. The
-  second pass runs only when the first found something.
+- **The same listing, run twice, and never a mix.** The guard lists the gate files that differ from the pin, then lists
+  them again against that commit. When the second list drops a name of the first, it stands whole: every gate file must
+  then match that commit. Otherwise the first list stands. So a mix of the pin's gate files and that commit's is never
+  believed. Untracked files always count. Names never go back to git. The second pass runs only when the first found
+  something.
 - **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers the files still counted, so a
   yes given before such a merge still holds after it.
 - **The no-pin decision's comparison is out of date (D-034).** It says a pinned session's moved `origin/HEAD` "counts

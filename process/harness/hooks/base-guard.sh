@@ -216,20 +216,17 @@ changed=$(printf '%s\n%s\n' "$changed" "$links" | sed '/^$/d' | grep -v '^"' | L
 odd=$(printf '%s\n%s\n' "$all" "$others" | grep '^"' | sort -u)
 }
 lf=fail; list "$base"
-# D-060 (#728): a gate file that matches the commit the local origin/HEAD names was reviewed and merged there, not
-# changed by this session. When the pin leads to that commit and the remote's address is the one SessionStart pinned
-# (no network call), the listing runs again against it, and only names in both lists count; untracked files are in
-# both. A condition not met, or one git cannot answer, the second listing included, leaves the first listing.
+# D-060 (#728): gate files that match the commit the local origin/HEAD names were reviewed and merged there. When the
+# pin leads to that commit and the remote's address is the one SessionStart pinned (no network call), the listing runs
+# again against it. If it drops a name of the first, the second listing stands whole, so a mix of the pin's and that
+# commit's gate files is never believed; untracked files are in both. Anything else leaves the first listing.
 u=
 [ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
 if [ -n "$changed$odd" ] && [ -n "$u" ] && [ "$(addr)" = "$u" ] && merged=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
   [ "$merged" != "$base" ] && g merge-base --is-ancestor "$base" "$merged" 2>/dev/null; then
-  both() { printf '%s\n/\n%s\n' "$1" "$2" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { one[$0] = 1; next } $0 != "" && $0 in one'; }
+  gone() { printf '%s\n/\n%s\n' "$2" "$1" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { in2[$0] = 1; next } $0 != "" && !($0 in in2)'; }
   c1=$changed l1=$links o1=$odd lf=:
-  if list "$merged" && c2=$(both "$c1" "$changed") && l2=$(both "$l1" "$links") && o2=$(both "$o1" "$odd"); then
-    changed=$c2 links=$l2 odd=$o2
-  else changed=$c1 links=$l1 odd=$o1
-  fi
+  list "$merged" && g2=$(gone "$c1$nl$l1$nl$o1" "$changed$nl$links$nl$odd") && [ -n "$g2" ] || { changed=$c1 links=$l1 odd=$o1; }
 fi
 if [ -z "$changed" ] && [ -z "$odd" ]; then
   [ "$hook" = trust-gates ] && fail 'no gate file counts as changed against the base pinned for this session'
