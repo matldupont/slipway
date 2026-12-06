@@ -142,7 +142,7 @@ export function importsOf({ paths, kindOf, textOf }) {
       const file = queue[i];
       // The cap counts distinct imported files, each read once; the roots are not counted.
       if (i - roots >= MAX_FILES) throw new ImportError([file, ...queue.slice(0, i)], `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
-      if (i < roots && kindOf(file) !== 'file') throw new ImportError([file], 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a plain file');
+      if (i < roots && kindOf(file) !== 'file') throw new ImportError([file], 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a regular file; to share another file, write an @ line in it that imports that file (D-061)');
       let text;
       try {
         text = textOf(file);

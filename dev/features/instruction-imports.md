@@ -127,7 +127,8 @@ none: it changes which files two existing checks hold; no person, channel or pro
 
 It defends the owner-only rule against an agent, or a pull request, that changes a file agents read as instructions
 without the owner's yes. It does this by reaching that file through an import. The text it parses is the repository's
-own. A hostile word can make the reader count more files or fail closed, never count fewer. No word reaches a command:
+own. The goal is that a word, hostile or not, makes the reader count more files or fail closed, never count fewer than
+Claude Code imports; the Known limitations below name where it can count fewer. No word reaches a command:
 the paths are looked up in the tree the caller gives, and P1 compiles them as globs with no `*`.
 
 It does not defend files outside the repository, or the hooks themselves (the base guard, below).
@@ -143,6 +144,13 @@ It does not defend files outside the repository, or the hooks themselves (the ba
   file the owner did not mean, and the owner's yes clears it.
 - The grammar is read from Claude Code's documented behaviour and #730's reviews, not from a probe of a Claude Code
   version. A form Claude Code reads that no rule above covers is a new finding.
+- A word glued to a mark outside the cut list (`|@a.md|`, `@a.md~~x~~`) gives no reading without that mark.
+- A project whose `CLAUDE.md` is a link (a documented setup links it to `AGENTS.md`) fails the pull request check on
+  every pull request until `CLAUDE.md` is a regular file that imports the target with an `@` line. The error says so.
+  Whether `AGENTS.md` and `.claude/rules/` are owner-only roots is #735.
+- Instruction files under `ci/fixtures/` are no roots: test data, never a folder an agent is sent to work in.
+- The Stop hook roots the working tree's ignored `CLAUDE.local.md` files only, not an ignored `CLAUDE.md` or `AGENT.md`.
+- A loose reading that leaves the repository with `..` fails closed, as a strict one does.
 
 ## Acceptance
 
@@ -242,5 +250,5 @@ none
 - 2026-12-06 · MODIFIED · 0.2 after the 0.1 review. A word starts at any `@` after no ASCII letter or digit; only `~/`
   is home. Strict and loose readings: only a strict one fails closed on a folder or a link. A name outside ASCII counts.
   A spelling the tree holds is read. `ci/fixtures/` holds no roots. The cap counts imported files. P1 reads no separate
-  tip, and its repair rule is stated. The Stop hook's tree is stated. The `.claude/` limitation is added (D-061 reworded,
-  the owner's yes) · #731
+  tip, and its repair rule is stated. The Stop hook's tree is stated. The `.claude/` limitation is added. D-061's
+  fail-closed bullet is reworded to match (the owner's yes) · #731

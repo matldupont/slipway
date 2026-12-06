@@ -604,6 +604,25 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
   git('switch', '-q', '-c', 'imports-tip', f6);
   step('the tip imports it', () => put('CLAUDE.md', 'Rules: @docs/rules.md @docs/z.md\n'));
   assert.ok(gateListed(changes(f10, t10, repo), settings).includes('docs/z.md'), 'the checked-out commit was not read');
+
+  // A CLAUDE.md that is a link fails every pull request; the one that makes it a regular file importing the target is the
+  // repair (D-061, F-19 Known limitations).
+  git('switch', '-q', '-c', 'imports-linked-root', f6);
+  const [, linked] = step('CLAUDE.md a link to AGENTS.md', () => {
+    rmSync(join(repo, 'CLAUDE.md'));
+    put('AGENTS.md', 'shared\n');
+    symlinkSync('AGENTS.md', join(repo, 'CLAUDE.md'));
+  });
+  const [f11, t11] = step('an unrelated change', () => put('docs/other.md', 'w\n'));
+  assert.equal(f11, linked);
+  assert.throws(() => changes(f11, t11, repo), /CLAUDE\.md: this instruction file is a symlink .*write an @ line/);
+  git('switch', '-q', '-c', 'imports-linked-repair', linked);
+  const [f12, t12] = step('CLAUDE.md a regular file that imports AGENTS.md', () => {
+    rmSync(join(repo, 'CLAUDE.md'));
+    put('CLAUDE.md', '@AGENTS.md\n');
+  });
+  const c12 = changes(f12, t12, repo);
+  assert.ok(c12.globs.includes('AGENTS.md'), 'the repair is held to its own imports');
 });
 
 test.after(() => rmSync(repo, { recursive: true, force: true }));
