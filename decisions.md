@@ -1782,6 +1782,28 @@ file is still the pin's. Merging the default branch ends the hold (#734).
 Declined: checking the ref against the remote with `git ls-remote`, a network call at a stop and a block when offline.
 Declined too: re-pinning the base, a second writer of the pin, which today only a session's first start writes.
 
+## D-061 — A file an instruction file imports is owner-only to the pull request check and the Stop hook *(decided 2026-12-06)*
+
+The owner, 2026-12-06, in #731. `process/slipway-rules.md` makes owner-only the files that `AGENT.md`, `CLAUDE.md` and
+`CLAUDE.local.md` import. No check read imports, so an imported file was plain markdown to every check. Now one reader,
+`ci/checks/lib/instruction-imports.mjs`, lists those files. F-19 (`dev/features/instruction-imports.md`) holds its
+grammar.
+
+- **Two callers.** The pull request check counts each imported file as a gate file. The Stop hook takes the full
+  `verify:fast` path when one changes. This closes D-059's import known limitation. D-059's text stays as it was.
+- **Fails closed** on what it cannot read plainly. That covers an import that leaves the repository with `..`, and a
+  link or a non-regular file on the path. It also covers a name outside ASCII, an unreadable file, and more than 500
+  files. The pull request check goes red, and the Stop hook takes the full path.
+- **A missing file still counts.** A pull request that creates it is held.
+
+Why: an imported file is read as instructions, exactly as the file that imports it is (#729, #731).
+
+Known limitation: an import by a home (`~/`) or absolute path is not followed, even when it leads back into the
+repository. No pull request can change a home file, and an absolute path differs on every machine.
+
+Known limitation: the base guard and the harness's edit prompts still count no imported file. The guard counts no prose
+at all, `CLAUDE.md` included. The edit prompts are fixed paths.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
