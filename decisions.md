@@ -1791,9 +1791,10 @@ grammar.
 
 - **Two callers.** The pull request check counts each imported file as a gate file. The Stop hook takes the full
   `verify:fast` path when one changes. This closes D-059's import known limitation. D-059's text stays as it was.
-- **Fails closed** on what it cannot read plainly. That covers an import that leaves the repository with `..`, and a
-  link or a non-regular file on the path. It also covers a name outside ASCII, an unreadable file, and more than 500
-  files. The pull request check goes red, and the Stop hook takes the full path.
+- **Fails closed** on what it cannot read plainly: an import that leaves the repository with `..`, an instruction file
+  that is a link, a folder or a link that the whole word or its anchor names, an unreadable file, and more than 500
+  imported files. The pull request check goes red, and the Stop hook takes the full path. A name outside ASCII counts as
+  a path, compared in canonical form.
 - **A missing file still counts.** A pull request that creates it is held.
 
 Why: an imported file is read as instructions, exactly as the file that imports it is (#729, #731).

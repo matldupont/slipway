@@ -5,7 +5,7 @@ status: draft
 
 # F-19 — Instruction imports: a file an instruction file imports is owner-only to the pull request check and the Stop hook
 
-Version: 0.1 (2026-12-06)
+Version: 0.2 (2026-12-06)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line.
@@ -19,7 +19,9 @@ so an agent cannot change what agents read without the owner's yes.
 files they import. Two checks decide what is owner-only, and neither reads imports:
 
 - the pull request check (P1, `ci/checks/lib/gate-files.mjs`) treats an imported `.md` file as a plain document;
-- the Stop hook's docs-only path (`process/harness/hooks/stop-verify.mjs`, D-059) runs the docs checks for it.
+- the Stop hook's docs-only path (`process/harness/hooks/stop-verify.mjs`, D-059) runs the docs checks for it, not
+  `verify:fast`. What the full path adds there: an imported file changed in the session is not marked green by the docs
+  checks alone, so the turn's gate is the one a change to `CLAUDE.md` gets.
 
 PR #730 tried a reader inside the Stop hook alone. Its reviews found forms it missed in two rounds running, and the owner
 had it removed. Decision: D-061. Issue: #731, part of #379.
@@ -27,15 +29,17 @@ had it removed. Decision: D-061. Issue: #731, part of #379.
 ## Fit
 
 Reuses:
-- `canonical` from `ci/checks/lib/gate-files.mjs`, to compare names as a case-insensitive disk opens them.
-- The three places P1 reads the `AGENT.md` rows (`changes()` in gate-files.mjs): the base commit, the checkout and the
-  base branch's tip. It also reuses `rowsAt`'s repair rule.
+- `canonical` in `ci/checks/lib/gate-files.mjs` is the fold the callers compare paths in. The reader repeats it as
+  `fold`, since gate-files.mjs imports the reader.
+- The places P1 reads the `AGENT.md` rows (`changes()` in gate-files.mjs). It also reuses `rowsAt`'s repair rule and the
+  `ci/fixtures/` exception P1 makes for feature docs.
 - The pin and the git reads of `stop-verify.mjs`'s `docsOnly()`.
 
 Numbers: none shown
 
-New: the reader `ci/checks/lib/instruction-imports.mjs`. Nothing in the repository reads `@` imports (searched: `@`
-with `import`, `memory`, `CLAUDE.md` across `ci/` and `process/harness/`).
+New: the reader `ci/checks/lib/instruction-imports.mjs`. The one other `@` reader is in `scripts/skills.test.mjs`, at
+the `imports` line of `ownerOnly()`. It reads whole-line `@` words of the root `CLAUDE.md` for one test and stays as it
+is. Searched: `@` with `import`, `memory`, `CLAUDE.md` across `ci/`, `process/harness/` and `scripts/`.
 
 ## Contract
 
@@ -44,64 +48,76 @@ with `import`, `memory`, `CLAUDE.md` across `ci/` and `process/harness/`).
 `importsOf({ paths, kindOf, textOf })` in `ci/checks/lib/instruction-imports.mjs` returns the sorted, repo-relative paths
 the instruction files import. It is a pure walker. Each caller hands it the tree it reads:
 
-- `paths`: every path the caller knows. The roots are those whose base name, in `canonical` form, is `agent.md`,
-  `claude.md` or `claude.local.md`.
+- `paths` is every path the caller knows. The roots are those whose base name, in canonical form (NFKC, lower case), is
+  `agent.md`, `claude.md` or `claude.local.md`. A path under `ci/fixtures/` is test data, never a root.
 - `kindOf(path)` is one of `file`, `dir`, `link`, `other` or `missing`, for a regular file, a folder, a symlink, anything
   else (a submodule, a socket) and none.
 - `textOf(path)` is a file's text. It throws when the file cannot be read.
 
+A root that is not a `file` fails closed. Each file is read once. A cycle ends.
+
 ### The grammar
 
-Each `@` word is read as Claude Code reads it, and counted generously. The rule is "more paths than Claude Code imports,
-never fewer".
+Each `@` word is read the way Claude Code reads it, with extra readings that count more paths, never fewer.
 
-1. A word is an `@` at the start of a line or after white space. The word is the run of characters that follows, up to
-   white space, where `\ ` is a space inside the word. A word in a code span or a fenced block counts too.
-2. One word gives up to three candidates:
-   - the whole word;
-   - the word cut at its first `#` (an anchor);
-   - the word cut at its first character from `` ` ' " ( ) < > [ ] { } , ; : ! ? * ``.
+1. A word starts at any `@` that follows no ASCII letter or digit, so an email address is no word. Markup before the `@`
+   (`**@x**`, `>@x`, `[@x](y)`) and any white space still start one. The word runs up to white space, with `\ ` as a
+   space inside it. A word in a code span or a fenced block counts too.
+2. One word gives these readings:
+   - **strict:** the whole word (its `\ ` a space, and as written), and the word cut at its first `#` (an anchor);
+   - **loose:** the word cut at its first character from `` ` ' " ( ) < > [ ] { } , ; : ! ? * \ ``, and any reading with
+     trailing dots and commas taken off.
 
-   An empty candidate is dropped.
-3. A candidate that starts with `~` or `/` is skipped (a home or absolute path).
-4. Every other candidate is resolved two ways:
+   An empty reading is dropped. So is one that holds `*`: P1 compiles each path as a glob, where `*` would hold every
+   file, and the cut reading still counts.
+3. A reading that starts with `~/` or `/` is skipped (a home or absolute path). `@~draft.md` is not skipped.
+4. Each other reading resolves two ways:
    - against the folder of the file it is in, which is how Claude Code resolves it;
-   - against the repository root, as an over-count. This reading is dropped when it leaves the root.
-5. A resolved path counts. A `file` is read for its own `@` words, to any depth. A `missing` path counts and is not read.
+   - against the repository root, as an over-count. This reading is always loose, and is dropped when it leaves the
+     root.
+5. A resolved path counts, whatever it names. When the path as written names nothing, each path the tree spells the
+   same way, folder by folder, in canonical form, counts too. That covers another case and another Unicode form. A
+   `file` that a path names is read for its own `@` words, to any depth. A name outside ASCII is a path like any other.
 
 ### Fails closed
 
-The reader throws, with a message that names the file and the word, when:
+The reader throws an error that names the file holding the word and the word itself, scrubbed of control and direction
+marks. It throws when:
 
-- a candidate resolved against its file's folder leaves the repository (`..` above the root);
-- any folder on a resolved path is a `link` or `other`, or the path itself is a `link`, `other` or `dir`;
-- a candidate holds a character outside printable ASCII;
+- a reading resolved against its file's folder leaves the repository (`..` above the root);
+- a strict reading, against its file's folder, names a `dir`, a `link` or an `other`, or passes through a `link` or an
+  `other` on the way;
+- a root is not a `file`;
 - `textOf` throws for a file the walk reaches;
-- the walk reaches more than 500 files.
+- the walk reads more than 500 imported files. The roots are not counted.
+
+A loose reading that lands on a folder, a link or an `other` counts its path and reads nothing.
 
 Each caller reads a throw as "cannot tell":
 
-- **P1 goes red.** As for an unreadable `AGENT.md` row, the pull request that fixes the import is held to its own head,
-  plus the instruction files it changes.
+- **P1 goes red.** A throw at the head always counts. A throw read elsewhere is forgiven only when the pull request
+  changes the file that holds the word and its own head reads cleanly: that pull request is the repair, held to its
+  head's imports.
 - **The Stop hook takes the full `verify:fast` path.**
 
 ### The callers
 
-- **P1** (`changes()` in gate-files.mjs) runs the reader at four places, each read through `git ls-tree` and `git show`:
-  - the base commit given;
-  - the head;
-  - the commit checked out;
-  - the base branch's tip, when the commit checked out is GitHub's merge.
+- **P1** (`changes()` in gate-files.mjs) runs the reader at the head, the base commit given and the commit checked out.
+  Each tree is read through `git ls-tree -r` and `git show`. In CI the commit checked out is GitHub's merge, so it holds
+  the base branch's tip and its imports. Every path goes into `globs`. `gateMatcher` then holds an imported `.md` file as
+  it holds `CLAUDE.md`, and `gateListed` lists it under `gate`. A pull request that creates a file the base imports is
+  held.
+- **The Stop hook** (`docsOnly()` in stop-verify.mjs) runs the reader on one tree, the pinned base's, read through git.
+  The working tree adds these:
+  - each ignored `CLAUDE.local.md` is a root. An untracked one that is not ignored is a changed gate path already.
+  - a path the pin lacks is looked up on disk with `lstat`, folder by folder, through the reader. It reads as a link, a
+    folder, a file, `other` or missing, and its text is read from disk when it is a regular file of at most 1 MiB.
+    Anything else throws.
 
-  It adds every path to `globs`, so `gateMatcher` holds an imported `.md` file as it holds `CLAUDE.md`, and
-  `gateListed` lists it under `gate`.
-- **The Stop hook** (`docsOnly()` in stop-verify.mjs) runs the reader at the pinned base. It adds the working tree's
-  ignored `CLAUDE.local.md` files: their text is read from disk, and a path missing at the pin is looked up on disk with
-  `lstat` on every folder of the path. When a changed path, in `canonical` form, is an imported path, `docsOnly()`
-  returns null and the full path runs.
+  A changed path whose canonical form is an imported path makes `docsOnly()` return null, and the full path runs.
 
-Verified against: a9aba30 2026-12-06. Re-read: `changes()`, `gateMatcher` and `namedDocs` in gate-files.mjs, and
-`docsOnly()` in stop-verify.mjs. Neither reads imports. base-guard.sh skips every `.md` glob (its `list()`).
+Verified against: e14ccbbd 2026-12-06. Re-read: `changes()`, `gateMatcher`, `namedDocs` and `rowsAt` in gate-files.mjs,
+and `docsOnly()` in stop-verify.mjs. base-guard.sh still skips every `.md` glob in its `list()`.
 
 ## Seams
 
@@ -112,7 +128,7 @@ none: it changes which files two existing checks hold; no person, channel or pro
 It defends the owner-only rule against an agent, or a pull request, that changes a file agents read as instructions
 without the owner's yes. It does this by reaching that file through an import. The text it parses is the repository's
 own. A hostile word can make the reader count more files or fail closed, never count fewer. No word reaches a command:
-paths are compared, never passed to git as pathspecs.
+the paths are looked up in the tree the caller gives, and P1 compiles them as globs with no `*`.
 
 It does not defend files outside the repository, or the hooks themselves (the base guard, below).
 
@@ -121,8 +137,12 @@ It does not defend files outside the repository, or the hooks themselves (the ba
 - An import by a home (`~/`) or absolute path is not followed, even when it leads back into the repository.
 - The base guard and the harness's edit prompts count no imported file. The guard counts no prose, `CLAUDE.md`
   included, and the edit prompts are fixed paths.
-- It counts more than Claude Code imports (a code span, a root-relative reading, a word cut at punctuation). An
-  over-count holds a file the owner did not mean, and the owner's yes clears it.
+- Files under `.claude/` (commands, rules, skills) are owner-only, but what they import is not counted. This reopens
+  when Claude Code is shown to load `@` imports from one of them without anyone invoking it.
+- It counts more than Claude Code imports: a code span, a root-relative reading, a loose reading. An over-count holds a
+  file the owner did not mean, and the owner's yes clears it.
+- The grammar is read from Claude Code's documented behaviour and #730's reviews, not from a probe of a Claude Code
+  version. A form Claude Code reads that no rule above covers is a new finding.
 
 ## Acceptance
 
@@ -131,29 +151,66 @@ Given a root CLAUDE.md with `@docs/a.md` and docs/a.md with `@b.md`
 When  importsOf reads that tree
 Then  it returns docs/a.md, docs/b.md and b.md
 
-Given an instruction file with `@../x.md` at the root, a link on an imported path, a name outside ASCII, or 501 files
+Given `**@a.md**`, `>@b.md`, `[@c.md](d)` and `me@x.md`
+When  importsOf reads them
+Then  a.md, b.md and c.md count and x.md does not
+
+Given `@a.md#part`, `@my\ file.md`, `@a.md\n` and `@docs/*.md`
+When  importsOf reads them
+Then  a.md, `my file.md` and docs count, and no path holds `*`
+
+Given `@~/notes.md` and `@/etc/x.md`
+When  importsOf reads them
+Then  neither adds a path, and `@~draft.md` adds ~draft.md
+
+Given an import of a file nobody has
 When  importsOf reads it
+Then  that path counts
+
+Given `see @docs,`, `@ci` in sub/CLAUDE.md, `@José` and `@lib` in a code span, where docs, ci and lib are folders
+When  importsOf reads them
+Then  it does not throw
+
+Given `@docs` or `@docs#part` where docs is a folder, `@../x.md` at the root, an import through a linked folder,
+      a linked or submodule import, a root AGENT.md that is a link, or an imported file that cannot be read
+When  importsOf reads each
 Then  it throws, naming the file and the word
 
-Given `@~/notes.md` or `@/etc/x.md`
-When  importsOf reads it
-Then  that word adds no path and does not throw
+Given `@Docs/A.md` where the tree holds docs/a.md, and `@café.md` (NFC) where the tree holds café.md (NFD)
+When  importsOf reads each
+Then  the tree's spelling counts and is read
+
+Given 500 imported files, then 501
+When  importsOf reads each
+Then  the first returns, the second throws
+
+Given an AGENT.md under ci/fixtures/
+When  importsOf reads the tree
+Then  it is no root
 
 Given a pull request that changes docs/a.md, which the base's CLAUDE.md imports
 When  gate-files.mjs runs on it
-Then  docs/a.md is listed under `gate`
+Then  docs/a.md is listed under `gate`, and P1 asks for its Gate changes line
 
-Given a base whose CLAUDE.md imports `@../x.md`
-When  gate-files.mjs runs on a pull request that leaves it as it is
-Then  it exits non-zero, naming CLAUDE.md
+Given a pull request that drops CLAUDE.md's import of docs/a.md and edits docs/a.md, or creates a file the base imports
+When  gate-files.mjs runs on it
+Then  that file is listed under `gate`
 
-Given a session whose only change is docs/a.md, which the pin's CLAUDE.md imports
+Given a base whose imported docs/rules.md imports `@../../outside.md`
+When  gate-files.mjs runs on a pull request that leaves it, or one checked out on that commit
+Then  it throws, naming docs/rules.md; the pull request that edits docs/rules.md to drop the word passes
+
+Given a session whose only change is docs/a.md, which the pin's CLAUDE.md imports, or a file docs/a.md imports
 When  the Stop hook runs
 Then  it runs verify:fast, not the docs checks
 
-Given a session whose pin's CLAUDE.md imports through a link
+Given the pin's CLAUDE.md imports through a link, or imports `@../x.md`
 When  the Stop hook runs on a markdown-only change
 Then  it runs verify:fast
+
+Given an ignored CLAUDE.local.md that imports an ignored, disk-only file, which imports docs/deep.md
+When  the Stop hook runs on a change to docs/deep.md
+Then  it runs verify:fast; with that disk-only file a link, verify:fast too
 ```
 
 ## Verify
@@ -168,11 +225,12 @@ pnpm verify
 
 ## Build map
 
-1. #731: the reader, P1 and the Stop hook, with their tests (one PR).
+1. #731: the reader, P1 and the Stop hook, with their tests, in one PR. `pnpm meta` (package.json `scripts`, owner-only)
+   runs the new `scripts/instruction-imports.test.mjs`, and the PR names it under `## Gate changes`.
 
 ## Out of scope
 
-- The base guard and a PreToolUse ask for edits to imported files. Offered only, not filed.
+- The base guard, and a PreToolUse ask for edits to imported files. That ask is offered only, not filed.
 - #734: a fetch alone holds the hooks.
 
 ## Open questions
@@ -180,3 +238,9 @@ pnpm verify
 none
 
 ## Changes
+
+- 2026-12-06 · MODIFIED · 0.2 after the 0.1 review. A word starts at any `@` after no ASCII letter or digit; only `~/`
+  is home. Strict and loose readings: only a strict one fails closed on a folder or a link. A name outside ASCII counts.
+  A spelling the tree holds is read. `ci/fixtures/` holds no roots. The cap counts imported files. P1 reads no separate
+  tip, and its repair rule is stated. The Stop hook's tree is stated. The `.claude/` limitation is added (D-061 reworded,
+  the owner's yes) · #731
