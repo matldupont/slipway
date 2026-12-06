@@ -18,7 +18,14 @@ export const MAX_FILES = 500;
 // this file.
 const fold = (s) => s.normalize('NFKC').toLowerCase();
 
-export class ImportError extends Error {}
+// `file` is the file that holds the word (or, past the cap, the file the walk stopped at): P1 forgives a base that throws
+// only for a pull request that changes it.
+export class ImportError extends Error {
+  constructor(file, message) {
+    super(`${file}: ${message}`);
+    this.file = file;
+  }
+}
 
 // An `@` at the start of a line or after white space, then the word: up to white space, `\ ` a space inside it.
 const WORD = /(?:^|\s)@((?:\\ |\S)+)/g;
@@ -66,7 +73,7 @@ export function importsOf({ paths, kindOf, textOf }) {
 
   // One resolved path: checked folder by folder, then counted, and queued when it is a file.
   const take = (path, from, word) => {
-    const fail = (why) => new ImportError(`${from}: the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`);
+    const fail = (why) => new ImportError(from, `the import @${shown(word)} ${why}. Write it as a plain path inside the repository, or take it out`);
     const segs = path.split('/');
     let at = '';
     for (let i = 0; i < segs.length; i++) {
@@ -91,23 +98,23 @@ export function importsOf({ paths, kindOf, textOf }) {
 
   for (let i = 0; i < queue.length; i++) {
     const file = queue[i];
-    if (++read > MAX_FILES) throw new ImportError(`${file}: the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
+    if (++read > MAX_FILES) throw new ImportError(file, `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
     let text;
     try {
       text = textOf(file);
     } catch {
-      throw new ImportError(`${file}: this file is imported, but it could not be read`);
+      throw new ImportError(file, 'this file is imported, but it could not be read');
     }
     const dir = posix.dirname(file);
     for (const [, word] of text.matchAll(WORD)) {
       for (const c of candidates(word)) {
         if (c.startsWith('~') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
         if (!PRINTABLE.test(c)) {
-          throw new ImportError(`${file}: the import @${shown(word)} has a character outside ASCII, so it cannot be compared with the paths git lists. Write it in ASCII, or take it out`);
+          throw new ImportError(file, `the import @${shown(word)} has a character outside ASCII, so it cannot be compared with the paths git lists. Write it in ASCII, or take it out`);
         }
         const own = posix.normalize(posix.join(dir, c));
         if (own === '..' || own.startsWith('../')) {
-          throw new ImportError(`${file}: the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`);
+          throw new ImportError(file, `the import @${shown(word)} leaves the repository. Write it as a plain path inside the repository, or take it out`);
         }
         const fromRoot = posix.normalize(c);
         for (const p of new Set([own, fromRoot])) {

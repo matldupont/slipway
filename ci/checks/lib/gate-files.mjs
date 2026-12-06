@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { rowValue } from './clock.mjs';
 import { FEATURE_DIRS, LEAD, visible } from './feature-docs.mjs';
 import { frontmatter } from './frontmatter.mjs';
-import { gitTree, ImportError, importsOf, isRoot } from './instruction-imports.mjs';
+import { gitTree, ImportError, importsOf } from './instruction-imports.mjs';
 import { docLines, versionLines } from './review-header.mjs';
 import { SPEC_PATH } from './spec-review.mjs';
 
@@ -283,8 +283,8 @@ export function changes(base, head, cwd = process.cwd()) {
   }
   globs = [...new Set([...globs, ...named, ...namedDocs(tree, ' as checked out'), ...atTip])];
   // The files the instruction files import (F-19, D-061), owner-only as the files that import them: read at the head, the
-  // base, the commit checked out and the base branch's tip. A word the reader cannot read plainly fails the check. One at
-  // the base or the tip is forgiven only for a pull request that changes an instruction file and whose own head reads
+  // base, the commit checked out and the base branch's tip. A word the reader cannot read plainly fails the check. One read
+  // elsewhere than the head is forgiven only when this pull request changes the file that holds it and its own head reads
   // cleanly: it is the repair, held to its head's imports, as a row is above.
   const treeOf = (rev) => gitTree((a) => git(...a), rev);
   const ownImports = importsOf(treeOf(head));
@@ -293,8 +293,8 @@ export function changes(base, head, cwd = process.cwd()) {
       return importsOf(treeOf(rev));
     } catch (e) {
       if (!(e instanceof ImportError)) throw e;
-      if (!files.some(isRoot)) throw new Error(`instruction imports${where}: ${e.message}`);
-      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes an instruction file, so its own imports were used\n`);
+      if (!files.includes(e.file)) throw new Error(`instruction imports${where}: ${e.message}`);
+      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes that file, so its own imports were used\n`);
       return [];
     }
   };

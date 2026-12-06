@@ -539,8 +539,8 @@ test('unreviewedSpecs holds a ready PR whose spec has no current review of that 
 });
 
 // #731 (F-19, D-061): a file an instruction file imports is owner-only, so P1 holds it as it holds CLAUDE.md. A word the
-// reader cannot read plainly fails the check, unless the pull request is the repair: it changes an instruction file and
-// its own head reads cleanly.
+// reader cannot read plainly fails the check. One read elsewhere than the head is forgiven only for the pull request that
+// changes the file holding it, when its own head reads cleanly.
 test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves the repository fails the check', () => {
   git('switch', '-q', '-c', 'imports', head);
   step('an import', () => {
@@ -556,18 +556,28 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
   // A file nothing imports stays a plain document.
   const [f2, t2] = step('a plain document', () => put('docs/other.md', 'x\n'));
   assert.deepEqual(gateListed(changes(f2, t2, repo), settings), []);
+  // Read at the base too: a pull request that drops the import and edits the file is still held to it.
+  const [f6, t6] = step('the import dropped, the file edited', () => {
+    put('CLAUDE.md', 'Rules: none\n');
+    put('docs/rules.md', 'three\n');
+  });
+  assert.ok(changes(f6, t6, repo).globs.includes('docs/rules.md'), 'the base\'s import was not read');
+  git('switch', '-q', '-c', 'imports-base', f6);
 
-  // The base imports through `..`: every pull request is red, naming the file and the word.
-  const [, bad] = step('a bad import', () => put('CLAUDE.md', 'Rules: @../outside.md\n'));
+  // The imported file leaves the repository with `..`: a pull request that keeps it is red, naming the file and the word.
+  const [, bad] = step('a bad import', () => put('docs/rules.md', 'see @../../outside.md\n'));
   const [f3, t3] = step('an unrelated change', () => put('docs/other.md', 'y\n'));
-  assert.throws(() => changes(f3, t3, repo), /CLAUDE\.md: the import @"\.\.\/outside\.md" leaves the repository/);
-  // The repair: it changes CLAUDE.md, and its head reads cleanly.
-  const [f4, t4] = step('the repair', () => put('CLAUDE.md', 'Rules: @docs/rules.md\n'));
+  assert.throws(() => changes(f3, t3, repo), /docs\/rules\.md: the import @"\.\.\/\.\.\/outside\.md" leaves the repository/);
+  // The repair changes that file, and its head reads cleanly: held to its own imports.
+  git('switch', '-q', '-c', 'imports-repair', bad);
+  const [f4, t4] = step('the repair', () => put('docs/rules.md', 'four\n'));
   assert.ok(changes(f4, t4, repo).globs.includes('docs/rules.md'));
-  // A pull request that changes CLAUDE.md but keeps the bad word is still red: its own head fails.
-  git('switch', '-q', '-c', 'imports-kept', bad);
-  const [f5, t5] = step('CLAUDE.md edited, the word kept', () => put('CLAUDE.md', 'Rules, still: @../outside.md\n'));
-  assert.throws(() => changes(f5, t5, repo), /leaves the repository/);
+  // A clean pull request checked out on a commit whose imports cannot be read is red: it changes no file that holds the word.
+  git('switch', '-q', '-c', 'imports-clean', f6);
+  const [f5, t5] = step('a clean change', () => put('docs/other.md', 'z\n'));
+  git('switch', '-q', '--detach', bad);
+  assert.throws(() => changes(f5, t5, repo), /instruction imports as checked out: docs\/rules\.md: .*leaves the repository/);
+  git('switch', '-q', 'imports-clean');
 });
 
 test.after(() => rmSync(repo, { recursive: true, force: true }));
