@@ -38,6 +38,8 @@ hook=$1
 p=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
 d=$p
 g() { git -C "$d" --no-replace-objects -c core.quotepath=on "$@"; }
+# The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
+addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
 # A folder's top and its repository's common dir, as absolute paths git has resolved; empty when git cannot say. A git
 # older than 2.31 prints `--path-format=absolute` back instead of refusing it: only one absolute line is a common dir.
 top() { git -C "$1" --no-replace-objects rev-parse --show-toplevel 2>/dev/null; }
@@ -102,9 +104,8 @@ if [ "$hook" = session-state.sh ] && [ ! -e "$state/base" ] && [ ! -L "$state/ba
       case "$t" in /*) ;; *) fail 'the folder this session started in could not be pinned' ;; esac
       case "$t" in *"$nl"*) fail 'the folder this session started in could not be pinned' ;; esac
       (umask 077 && mkdir -p "$state" && set -C && printf '%s\n' "$t" >"$state/tree") 2>/dev/null || fail 'the folder this session started in could not be pinned'
-      # The remote's address (D-060), what the local origin/HEAD is believed for. None written, no relief: never a block.
-      u=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) || u=
-      case "$u" in ''|*"$nl"*) ;; *) (umask 077 && set -C && printf '%s\n' "$u" >"$state/url") 2>/dev/null ;; esac
+      # The remote's address, hashed (D-060): what the local origin/HEAD is believed for. None written, no relief.
+      u=$(addr) && [ -n "$u" ] && (umask 077 && set -C && printf '%s\n' "$u" >"$state/url") 2>/dev/null
       (umask 077 && set -C && printf '%s\n' "$base" >"$state/base") 2>/dev/null || fail 'the base could not be pinned for this session' ;;
   esac
 fi
@@ -179,60 +180,59 @@ done
 
 # Tracked files through the real index (ignored ones included), then untracked; submodules compared by commit.
 gdiff() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$against" -- "$@"; }
-tracked=$(gdiff "$@") || fail 'git diff failed'
-untracked=$(g ls-files -o --exclude-standard -- "$@") || fail 'git ls-files failed'
+tracked=$(gdiff "$@") || { $lf 'git diff failed'; return 1; }
+untracked=$(g ls-files -o --exclude-standard -- "$@") || { $lf 'git ls-files failed'; return 1; }
 # .claude (#173): every file under it is gate code, documents included, and so is the folder itself (a link in its
 # place). Only the skills tree is not: a skill runs when invoked, never from a hook, so it is owner-only and no more;
 # its plugin folders are counted below. Its own pathspecs, so a name the list above matches still counts.
 set -- ':(glob,icase)**/.claude/**' ':(glob,icase)**/.claude' ':(exclude,glob,icase)**/.claude/skills/**'
-dotclaude=$(gdiff "$@") || fail 'git diff failed'
-dotclaude_new=$(g ls-files -o --exclude-standard -- "$@") || fail 'git ls-files failed'
+dotclaude=$(gdiff "$@") || { $lf 'git diff failed'; return 1; }
+dotclaude_new=$(g ls-files -o --exclude-standard -- "$@") || { $lf 'git ls-files failed'; return 1; }
 # A plugin folder in a skills tree (#373, D-039): Claude Code loads it with no one invoking the skill, so it is gate
 # code. `.claude/skills/<name>` counts whole when a `.claude-plugin` entry (folder, file or link, any depth) is in the
 # compared commit, the index or the untracked files. No manifest is read. Names are compared as text, lower-cased,
 # never handed to git; a quoted name loses its opening quote first. An empty `.claude-plugin` folder is not seen.
 set -- ':(glob,icase)**/.claude/skills/**'
-skills=$(gdiff "$@") || fail 'git diff failed'
-skills_new=$(g ls-files -o --exclude-standard -- "$@") || fail 'git ls-files failed'
-others=$(g ls-files -o --exclude-standard) || fail 'git ls-files failed'
+skills=$(gdiff "$@") || { $lf 'git diff failed'; return 1; }
+skills_new=$(g ls-files -o --exclude-standard -- "$@") || { $lf 'git ls-files failed'; return 1; }
+others=$(g ls-files -o --exclude-standard) || { $lf 'git ls-files failed'; return 1; }
 plugin=
 if [ -n "$skills$skills_new" ]; then
-  at_base=$(g ls-tree -r --name-only "$against") || fail 'git ls-tree failed'
-  indexed=$(g ls-files -c) || fail 'git ls-files failed'
+  at_base=$(g ls-tree -r --name-only "$against") || { $lf 'git ls-tree failed'; return 1; }
+  indexed=$(g ls-files -c) || { $lf 'git ls-files failed'; return 1; }
   plugin=$(printf '%s\n%s\n%s\n/\n%s\n%s\n' "$at_base" "$indexed" "$others" "$skills" "$skills_new" | LC_ALL=C awk '
     $0 == "/" { changes = 1; next }
     { l = tolower($0); sub(/^"/, "", l); if (!match(l, /(^|\/)\.claude\/skills\/[^\/]+\//)) next; folder = substr(l, 1, RSTART + RLENGTH - 1) }
     !changes { if (l ~ /\/\.claude-plugin(\/|"?$)/) plugins[folder] = 1; next }
-    folder in plugins') || fail 'the plugin folders could not be read'
+    folder in plugins') || { $lf 'the plugin folders could not be read'; return 1; }
 fi
 changed=$(printf '%s\n%s\n%s\n%s\n%s\n' "$tracked" "$untracked" "$dotclaude" "$dotclaude_new" "$plugin" | sed '/^$/d' | grep -v '^"' | sort -u)
 # Every change, with its modes (`:old new sha sha status<TAB>name`): the name is what follows the fifth field.
-raw=$(g diff --raw --no-renames --no-ext-diff --ignore-submodules=none "$against" --) || fail 'git diff failed'
+raw=$(g diff --raw --no-renames --no-ext-diff --ignore-submodules=none "$against" --) || { $lf 'git diff failed'; return 1; }
 path() { sed 's/^:[^[:space:]]* [^[:space:]]* [^[:space:]]* [^[:space:]]* [^[:space:]]*[[:space:]]//'; }
 all=$(printf '%s\n' "$raw" | path)
 links=$(printf '%s\n' "$raw" | grep -E '^:(120000|160000) |^:[0-7]+ (120000|160000) ' | path)
 changed=$(printf '%s\n%s\n' "$changed" "$links" | sed '/^$/d' | grep -v '^"' | LC_ALL=C sort -u)
 odd=$(printf '%s\n%s\n' "$all" "$others" | grep '^"' | sort -u)
 }
-list "$base"
+lf=fail; list "$base"
 # D-060 (#728): a gate file that matches the commit the local origin/HEAD names was reviewed and merged there, not
 # changed by this session. When the pin leads to that commit and the remote's address is the one SessionStart pinned
 # (no network call), the listing runs again against it, and only names in both lists count; untracked files are in
-# both. A condition not met, or one git cannot answer, leaves the first listing; a failed second listing runs no hook.
+# both. A condition not met, or one git cannot answer, the second listing included, leaves the first listing.
 u=
 [ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
-if [ -n "$changed$odd" ] && [ -n "$u" ] && g config --get remote.origin.url >/dev/null &&
-  [ "$(g ls-remote --get-url origin 2>/dev/null)" = "$u" ] && merged=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
+if [ -n "$changed$odd" ] && [ -n "$u" ] && [ "$(addr)" = "$u" ] && merged=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
   [ "$merged" != "$base" ] && g merge-base --is-ancestor "$base" "$merged" 2>/dev/null; then
   both() { printf '%s\n/\n%s\n' "$1" "$2" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { one[$0] = 1; next } $0 != "" && $0 in one'; }
-  c1=$changed l1=$links o1=$odd
-  list "$merged"
-  changed=$(both "$c1" "$changed") || fail 'the gate files could not be compared'
-  links=$(both "$l1" "$links") || fail 'the gate files could not be compared'
-  odd=$(both "$o1" "$odd") || fail 'the gate files could not be compared'
+  c1=$changed l1=$links o1=$odd lf=:
+  if list "$merged" && c2=$(both "$c1" "$changed") && l2=$(both "$l1" "$links") && o2=$(both "$o1" "$odd"); then
+    changed=$c2 links=$l2 odd=$o2
+  else changed=$c1 links=$l1 odd=$o1
+  fi
 fi
 if [ -z "$changed" ] && [ -z "$odd" ]; then
-  [ "$hook" = trust-gates ] && fail 'no gate file differs from the base pinned for this session'
+  [ "$hook" = trust-gates ] && fail 'no gate file counts as changed against the base pinned for this session'
   # A session that changed nothing (#699, D-058): HEAD is the pinned commit and git status reports nothing, so the Stop
   # hook refreshes STATE.md and ends before the install check, the caches and the gate. A warning from git is a change.
   if [ "$hook" = stop-verify.sh ] && [ "$(g rev-parse -q --verify 'HEAD^{commit}')" = "$base" ] &&
@@ -294,6 +294,6 @@ why="this checkout changes gate files against the base pinned at session start, 
 if [ -n "$never" ]; then
   why="$why. Ask the owner about them; no yes can cover $never, so once they say yes, run pnpm verify:fast yourself and report its result"
 else
-  why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. A session started after they are merged pins the new base"
+  why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. A session started after they are merged pins the new base. A gate file that matches origin/HEAD after a fetch and a merge of it does not count"
 fi
 held "$why"

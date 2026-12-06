@@ -119,7 +119,8 @@ top of the project, runs no hook, and the Stop hook blocks once to say so. Git o
 common dir: there every session pins the project folder. Limit: a
 session that moves into a worktree after it starts keeps the tree it started in; a new session or `/clear` pins the
 new one. Git is called with `--no-replace-objects`, so a replace ref cannot swap the
-pinned guard. The guard runs the working tree's hook only when the checkout's gate files are the pin's. Gate files
+pinned guard. The guard runs the working tree's hook only when no gate file counts as changed: each is the pin's, or
+matches the default branch after a merge of it (below). Gate files
 are the paths the base's own `Edit(...)` ask rules list (above) but its owner-only prose and sync tooling (#163),
 every `package.json`, everything under a `.claude` folder but its skills (#173, below), a skill folder that is a
 plugin (#373, below), `.gitmodules`
@@ -141,7 +142,7 @@ rest of the list names (`package.json`, `.npmrc`, `.claude/settings*.json`) stil
 The exception is a skill folder that is a plugin (#373, D-039). Claude Code loads what a folder with a
 `.claude-plugin` entry holds (hooks among it) without anyone invoking the skill, so by the rule above it is gate
 code. The folder `.claude/skills/<name>/` counts whole when a `.claude-plugin` entry (a folder with a file in it, a file or a link, at
-any depth below it, in any letter case) is in the pin, the index or the untracked files: any file added to, changed
+any depth below it, in any letter case) is in the compared commit, the index or the untracked files: any file added to, changed
 in or removed from that folder is a changed gate file, and a yes covers it like any other. The guard reads no
 manifest; the name alone decides.
 
@@ -219,7 +220,7 @@ The harness asks before the agent reaches the pin or the record:
 | `Bash(*.claude/slipway*)` | a command that names that folder |
 | `Bash(*base-guard*)` | a command that runs the guard by hand, with input of the agent's making |
 | `Bash(*trust gates*)` | a command that carries the phrase, such as a headless session started with it as its prompt |
-| `Bash(git remote set-head:*)`, `Bash(git update-ref:*)`, `Bash(git replace:*)`, `Bash(*refs/remotes/origin*)` | moving `origin/HEAD` before a later session pins it, or before a session with no pin stops (D-034) |
+| `Bash(git remote set-head:*)`, `Bash(git update-ref:*)`, `Bash(git replace:*)`, `Bash(*refs/remotes/origin*)`, `Bash(*remotes/origin*)` | moving `origin/HEAD` before a later session pins it, before a session with no pin stops (D-034), or before a pinned session's next stop believes it (D-060) |
 
 Known limitations:
 
