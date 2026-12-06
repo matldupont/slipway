@@ -1746,8 +1746,9 @@ builds one reader of imports for all three.
 ## D-060 — A gate file that matches the local `origin/HEAD` is not the session's change *(decided 2026-12-05)*
 
 The owner, 2026-12-05, in #728. A long-running worker that merged the default branch, with a gate-file change already
-reviewed and merged there, had its hooks held for the rest of the session. Now a gate file counts as changed only when
-it differs from both the pinned base and the commit the local `origin/HEAD` names.
+reviewed and merged there, had its hooks held for the rest of the session. Now, once any gate file the session changed
+matches the commit the local `origin/HEAD` names, the gate files are compared with that commit in place of the pin, and
+every one must match it.
 
 - **This loosens #145, inside that bound.** It holds only when the pin is an ancestor of that commit, and when
   `git ls-remote --get-url origin` gives the address SessionStart pinned beside the base, as a hash. Neither makes a
@@ -1773,6 +1774,10 @@ itself (`process/harness/README.md`, the agent's shell and the record).
 
 Known limitation: a session pins an address only once this change is on its project's default branch, through a sync.
 An older session gets no relief.
+
+Known limitation: a fetch alone can hold the hooks. A gate file the session changed may land on the default branch
+unchanged beside another gate-file change. The session's gate files are then compared with that commit, and the other
+file is still the pin's. Merging the default branch ends the hold (#734).
 
 Declined: checking the ref against the remote with `git ls-remote`, a network call at a stop and a block when offline.
 Declined too: re-pinning the base, a second writer of the pin, which today only a session's first start writes.

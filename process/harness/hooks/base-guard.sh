@@ -6,11 +6,11 @@
 # ~/.claude/slipway/sessions/<session id>/base. It is written once, never on a compaction or a resume, and a session
 # with none runs no hook. No command writes it, or the `tree` and `url` files beside it (below), but this file's
 # SessionStart path.
-# It runs the working tree's <hook> only when each gate file the checkout changed against the pinned commit matches the
-# commit the local origin/HEAD names (D-060, below), or the owner's own message has said yes to exactly these gate
-# files. Otherwise that hook does not run: the Stop hook blocks once to say so, SessionStart says so, the advisory
-# hooks stay quiet. D-060 (#728) believes origin/HEAD only when the pin leads to it and `git ls-remote --get-url
-# origin` gives the `url` SessionStart pinned; none pinned, none believed.
+# It runs the working tree's <hook> only when no gate file counts as changed, or the owner's own message has said yes
+# to exactly these gate files. Otherwise that hook does not run: the Stop hook blocks once to say so, SessionStart says
+# so, the advisory hooks stay quiet. A gate file counts when it differs from the pinned commit; once one the checkout
+# changed matches the commit the local origin/HEAD names, when it differs from that commit instead (D-060, #728, below),
+# believed only when the pin leads to it and `git ls-remote --get-url origin` hashes to the pinned `url`.
 # Gate files: the base's own ask-level edit globs (settings.json, #133) but its owner-only prose and tooling, every
 # package.json, everything under a .claude folder but its skills (#173), a skill folder that is a plugin (#373),
 # .gitmodules and .gitattributes, matched ignoring case, and each gate folder itself (`node_modules`, `.claude`), so
@@ -220,13 +220,13 @@ lf=fail; list "$base"
 # pin leads to that commit and the remote's address is the one SessionStart pinned (no network call), the listing runs
 # again against it. If it drops a name of the first, the second listing stands whole, so a mix of the pin's and that
 # commit's gate files is never believed; untracked files are in both. Anything else leaves the first listing.
-u=
+u= vs=
 [ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
 if [ -n "$changed$odd" ] && [ -n "$u" ] && [ "$(addr)" = "$u" ] && merged=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
   [ "$merged" != "$base" ] && g merge-base --is-ancestor "$base" "$merged" 2>/dev/null; then
   gone() { printf '%s\n/\n%s\n' "$2" "$1" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { in2[$0] = 1; next } $0 != "" && !($0 in in2)'; }
   c1=$changed l1=$links o1=$odd lf=:
-  list "$merged" && g2=$(gone "$c1$nl$l1$nl$o1" "$changed$nl$links$nl$odd") && [ -n "$g2" ] || { changed=$c1 links=$l1 odd=$o1; }
+  list "$merged" && g2=$(gone "$c1$nl$l1$nl$o1" "$changed$nl$links$nl$odd") && [ -n "$g2" ] && vs=1 || { changed=$c1 links=$l1 odd=$o1; }
 fi
 if [ -z "$changed" ] && [ -z "$odd" ]; then
   [ "$hook" = trust-gates ] && fail 'no gate file counts as changed against the base pinned for this session'
@@ -272,13 +272,15 @@ else
   fi
 fi
 
+whose='this checkout changes'
+[ -n "$vs" ] && whose='that differ from the commit origin/HEAD names'
 if [ "$hook" = trust-gates ]; then
   [ -z "$never" ] || fail "a yes cannot cover $never ($(names "$(printf '%s\n%s\n' "$changed" "$odd" | sed '/^$/d')")): those keep the hooks off until they are merged"
   [ -n "$fp" ] || fail 'the gate files could not be read'
   # A new file each time, never written through a link put where the record goes.
   (umask 077 && rm -f "$state/yes" && set -C && printf '%s\n' "$fp" >"$state/yes") 2>/dev/null || fail 'the yes could not be written'
   n=$(printf '%s\n' "$changed" | sed -n '$=')
-  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. The hooks run again in this session until one of them changes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files this checkout changes (%s). The hooks run again in this session; any further change to a gate file needs a new yes."}}\n' "$n" "$(names "$changed")" "$(names "$changed")"
+  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. The hooks run again in this session until one of them changes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files %s (%s). The hooks run again in this session; any further change to a gate file needs a new yes."}}\n' "$n" "$(names "$changed")" "$whose" "$(names "$changed")"
   exit 0
 fi
 yes=
@@ -286,6 +288,7 @@ yes=
 [ -n "$fp" ] && [ "$yes" = "$fp" ] && run
 
 why="this checkout changes gate files against the base pinned at session start, so their code has not run"
+[ -n "$vs" ] && why="a gate file this checkout changed matches the commit origin/HEAD names, so its gate files are compared with that commit, and these differ from it, so their code has not run. Merging origin/HEAD ends the hold"
 [ -n "$changed" ] && why="$why. Gate files: $(names "$changed")"
 [ -n "$odd" ] && why="$why. Non-ASCII names; on a Mac one may stand in for a gate path like node_modules/: $(names "$odd")"
 if [ -n "$never" ]; then

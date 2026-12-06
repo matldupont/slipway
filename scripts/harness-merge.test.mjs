@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// A merge of the default branch (#728, D-060): a gate file counts only when it differs from both the pinned base and
-// the commit the local origin/HEAD names, when the pin leads to that commit and the remote's address hashes to the one
-// SessionStart pinned. Anything else leaves the pin's listing. Fixture: harness-fixture.mjs.
+// A merge of the default branch (#728, D-060): once a gate file the checkout changed matches the commit the local
+// origin/HEAD names, its gate files are compared with that commit in place of the pin, and every one must match it. That commit is
+// believed only when the pin leads to it and the remote's address hashes to the one SessionStart pinned. Anything else
+// leaves the pin's listing. Fixture: harness-fixture.mjs.
 // Internal: `pnpm meta` runs it in slipway, never in a project.
 
 import assert from 'node:assert/strict';
@@ -112,7 +113,12 @@ test('#728: a link or a name git quotes that the merge brought, matching origin/
   run(TRUST, say('trust gates'));
   merged(() => allRun('a link that matches origin/HEAD undid a yes'), link);
   clean();
-  merged(() => allRun('a quoted name that matches origin/HEAD held the hooks'), { onMain: () => put('docs/café.md', '# on main\n'), paths: ['docs'] });
+  const quoted = { onMain: () => put('docs/café.md', '# on main\n'), paths: ['docs'] };
+  merged(() => allRun('a quoted name that matches origin/HEAD held the hooks'), quoted);
+  clean();
+  put('ci/mine.mjs', '// the session\'s own gate file\n');
+  run(TRUST, say('trust gates'));
+  merged(() => allRun('a quoted name that matches origin/HEAD undid a yes'), quoted);
 });
 
 test('#728: the address is pinned as a hash, never as its text', () => {
@@ -145,6 +151,8 @@ test('#728: a mix of the pin\'s gate files and origin/HEAD\'s is never believed'
   merged(() => {
     allRun('a merge of both gate files held the hooks');
     git('-C', work, 'checkout', '-q', BASE, '--', 'package.json'); // the pin's package.json beside main's ci/verify.mjs
-    held('the pin\'s package.json beside origin/HEAD\'s ci/verify.mjs', /Gate files: package\.json \./);
+    held('the pin\'s package.json beside origin/HEAD\'s ci/verify.mjs', /compared with that commit, and these differ from it.*Merging origin\/HEAD ends the hold.*Gate files: package\.json \./);
+    const yes = JSON.parse(run(TRUST, say('trust gates')).out).hookSpecificOutput.additionalContext;
+    assert.match(yes, /the gate files that differ from the commit origin\/HEAD names \(package\.json \)/);
   }, both);
 });
