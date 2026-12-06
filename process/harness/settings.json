@@ -80,6 +80,7 @@
       "Bash(git update-ref:*)",
       "Bash(git replace:*)",
       "Bash(*refs/remotes/origin*)",
+      "Bash(*remotes/origin*)",
       "Edit(~/.claude/slipway/**)",
       "Bash(*.claude/slipway*)",
       "Bash(*base-guard*)",

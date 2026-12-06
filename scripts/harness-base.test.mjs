@@ -63,7 +63,7 @@ test('a base with no guard at session start: nothing is pinned; the Stop hook bl
 
 test('the harness asks before an agent moves the base the guard trusts', () => {
   const ask = SETTINGS.permissions.ask;
-  for (const r of ['Bash(git remote set-head:*)', 'Bash(git update-ref:*)', 'Bash(git replace:*)', 'Bash(*refs/remotes/origin*)']) assert.ok(ask.includes(r), `no ask rule ${r}`);
+  for (const r of ['Bash(git remote set-head:*)', 'Bash(git update-ref:*)', 'Bash(git replace:*)', 'Bash(*refs/remotes/origin*)', 'Bash(*remotes/origin*)']) assert.ok(ask.includes(r), `no ask rule ${r}`);
 });
 
 // #145 — the pin. The guard and the base every hook compares against are the commit the session's first SessionStart
@@ -92,7 +92,7 @@ const moveBase = (then) => {
   }
 };
 
-test('a session pins origin/HEAD once, outside the repository; origin/HEAD moved mid-session moves neither the guard nor the base', () => {
+test('a session pins origin/HEAD once, outside the repository; origin/HEAD moved mid-session moves neither the guard nor the pin, and is believed only for the gate files it matches (D-060)', () => {
   clean();
   assert.equal(statSync(pinOf()).mode & 0o777, 0o600);
   assert.equal(git('-C', work, 'status', '--porcelain', '--ignored'), '', 'the pin is inside the repository');
@@ -102,11 +102,18 @@ test('a session pins origin/HEAD once, outside the repository; origin/HEAD moved
   }
   reset();
   moveBase(() => {
+    // The checkout is B and origin/HEAD names B, which the pin leads to: B's gate files are believed (D-060), so the
+    // working tree's hooks run. The guard is still the pin's: B's never runs.
     for (const h of HOOKS) run(h);
-    assert.deepEqual(marks(), [], 'the moved base\'s guard or the branch\'s hook ran');
+    assert.ok(!marks().includes('B-GUARD'), 'the moved base\'s guard ran');
+    assert.ok(marks().includes('B-STOP'), 'a gate file that matches the moved origin/HEAD still held the hooks');
+    reset();
+    put('process/harness/hooks/stop-verify.sh', stub('stop-verify.sh', 'C-STOP')); // differs from the pin and from B
+    for (const h of HOOKS) run(h);
+    assert.deepEqual(marks(), [], 'a gate file that differs from both the pin and B ran');
     const out = JSON.parse(run('stop-verify.sh').out);
-    assert.equal(out.decision, 'block', 'the checkout is B, and it was compared with B, not with the pin');
-    assert.match(out.reason, /process\/harness\/hooks\/base-guard\.sh process\/harness\/hooks\/stop-verify\.sh /);
+    assert.equal(out.decision, 'block', 'a gate file that differs from both the pin and B did not block');
+    assert.match(out.reason, /Gate files: process\/harness\/hooks\/stop-verify\.sh \./, 'the block named more than the file that differs from both');
     for (const source of ['startup', 'resume', 'compact', 'clear']) start(SID, source);
     assert.equal(readFileSync(pinOf(), 'utf8'), `${BASE}\n`, 'a later SessionStart re-pinned');
     assert.deepEqual(marks(), []);

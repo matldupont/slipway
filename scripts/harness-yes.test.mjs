@@ -157,7 +157,7 @@ test('a yes cannot be recorded, and the hooks stay off, over a quoted name, a li
     assert.match(JSON.parse(run('stop-verify.sh').out).reason, new RegExp(`no yes can cover ${why}, so once they say yes, run pnpm verify:fast yourself`));
   }
   clean();
-  assert.match(JSON.parse(trust().out).systemMessage, /no gate file differs from the base pinned for this session, so no yes was recorded/);
+  assert.match(JSON.parse(trust().out).systemMessage, /no gate file counts as changed against the base pinned for this session, so no yes was recorded/);
   assert.ok(!existsSync(yesOf()));
 });
 
