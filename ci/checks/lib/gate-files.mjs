@@ -288,7 +288,15 @@ export function changes(base, head, cwd = process.cwd()) {
   // head that fails is forgiven only when this pull request changes a file each of its errors names (ImportError) and its
   // own head reads cleanly: it is the repair, held to its head's imports and what that reading counted, as a row is above.
   const treeOf = (rev) => gitTree((a) => git(...a), rev);
-  const ownImports = importsOf(treeOf(head));
+  const ownImports = (() => {
+    try {
+      return importsOf(treeOf(head));
+    } catch (e) {
+      // Only the message, which shows no control or direction mark: the error's own fields would print the words raw.
+      if (e instanceof ImportError) throw new Error(`instruction imports at the head: ${e.message}`);
+      throw e;
+    }
+  })();
   const importsAt = (rev, where) => {
     try {
       return importsOf(treeOf(rev));

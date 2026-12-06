@@ -341,6 +341,16 @@ test('an import the reader cannot read plainly takes the full path', () => {
   put('docs/guide.md', '# edited\n');
   assert.equal(stop(), null);
   assert.deepEqual(ran(), ['verify'], 'an import through a link took the docs path');
+  // The same link named only in bold, a loose reading: Claude Code reads through it.
+  const bold = sideBase(() => {
+    put('CLAUDE.md', '# Agent instructions\n\nRead **@shared/rules.md** first.\n');
+    put('real/rules.md', '# rules\n');
+    symlinkSync('real', join(root, 'shared'));
+  });
+  fresh(bold);
+  put('real/rules.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'a bold import through a link took the docs path');
   const escapes = sideBase(() => put('CLAUDE.md', '# Agent instructions\n\n@../outside.md\n'));
   fresh(escapes);
   put('docs/guide.md', '# edited\n');
@@ -350,6 +360,12 @@ test('an import the reader cannot read plainly takes the full path', () => {
 
 test('a file the ignored CLAUDE.local.md imports takes the full path', () => {
   const side = sideBase(() => put('.gitignore', 'CLAUDE.local.md\n'));
+  // The disk-only root is read from disk: an edit it does not import still takes the docs path.
+  fresh(side);
+  put('CLAUDE.local.md', '@docs/mine.md\n');
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), DOCS, 'an ignored CLAUDE.local.md that imports nothing changed took the full path');
   fresh(side);
   put('CLAUDE.local.md', '@docs/mine.md\n');
   put('docs/mine.md', '# mine\n');

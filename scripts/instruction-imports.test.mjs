@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { gitTree, ImportError, importsOf, MAX_FILES } from '../ci/checks/lib/instruction-imports.mjs';
+import { gitTree, ImportError, importsOf, MAX_FILES, MAX_WORD } from '../ci/checks/lib/instruction-imports.mjs';
 
 // A tree: `{ path: text }` for files, `{ path: { link: true } }` for a symlink, `{ path: { other: true } }` for a submodule.
 function tree(files) {
@@ -65,7 +65,7 @@ test('an anchor, an escaped space, prose marks and a trailing dot each count bot
 
 test('a word starts at any @ that follows no ASCII letter or digit, markup included', () => {
   assert.deepEqual(imports({ 'CLAUDE.md': 'mail me@a.md or x9@c.md\n@b.md' }), ['b.md']);
-  assert.deepEqual(imports({ 'CLAUDE.md': '**@a.md** >@b.md [@c.md](d) \u00a0@e.md' }), ['a.md', 'b.md', 'c.md', 'c.md](d)', 'e.md']);
+  assert.deepEqual(imports({ 'CLAUDE.md': '**@a.md** >@b.md [@c.md](d) \u00a0@e.md' }), ['a.md', 'b.md', 'c.md', 'c.md]', 'c.md](d', 'c.md](d)', 'e.md']);
 });
 
 test('an @ inside an earlier word starts its own word', () => {
@@ -177,12 +177,77 @@ test('a name outside ASCII counts as a path, compared in canonical form, and is 
   assert.deepEqual(imports({ 'CLAUDE.md': '@caf\u00e9.md', 'cafe\u0301.md': '@z.md' }), ['caf\u00e9.md', 'cafe\u0301.md', 'z.md'].sort());
 });
 
-test('prose that names a folder or a link only by a loose reading counts it and does not throw', () => {
+test('prose that names a folder only by a loose reading counts it and does not throw', () => {
   const tree = { 'CLAUDE.md': 'see @docs, then @ci/x.md \u2014 @Jos\u00e9 `@lib`', 'docs/a.md': '', 'ci/x.md': '', 'lib/b.md': '', 'sub/CLAUDE.md': '@ci and @l.md' };
   assert.deepEqual(imports({ ...tree }), ['Jos\u00e9', 'ci', 'ci/x.md', 'docs', 'docs,', 'lib', 'lib`', 'sub/ci', 'sub/l.md', 'l.md'].sort());
   // The same folder named by the whole word fails closed.
   throwsOn({ 'CLAUDE.md': '@docs', 'docs/a.md': '' }, /is a folder/);
   throwsOn({ 'CLAUDE.md': '@docs#part', 'docs/a.md': '' }, /is a folder/);
+});
+
+test('a link fails closed for a loose reading from the file\'s folder too, and not for the root reading', () => {
+  for (const text of ['**@l.md**', '[@l.md](x)', 'see @l.md\\\nnext', 'see @l.md, then']) {
+    throwsOn({ 'CLAUDE.md': text, 'l.md': { link: true } }, /is a symlink/);
+  }
+  throwsOn({ 'CLAUDE.md': 'read **@shared/rules.md** first', shared: { link: true } }, /goes through a symlink/);
+  throwsOn({ 'CLAUDE.md': '[@m/a.md](x)', m: { other: true } }, /goes through something that is not a folder/);
+  // sub/CLAUDE.md reads @l.md as sub/l.md; the root's l.md is only the reader's over-count.
+  assert.deepEqual(imports({ 'sub/CLAUDE.md': '@l.md', 'l.md': { link: true } }), ['l.md', 'sub/l.md']);
+});
+
+test('a .. that steps back out of a link or a non-folder fails closed', () => {
+  throwsOn({ 'CLAUDE.md': '@link/../secret.md', link: { link: true }, 'secret.md': '' }, /steps back out of a symlink.*"link"/);
+  throwsOn({ 'CLAUDE.md': '**@docs/link/x/../../s.md**', 'docs/link': { link: true } }, /steps back out of a symlink.*"docs\/link"/);
+  throwsOn({ 'CLAUDE.md': '@m/../a.md', m: { other: true } }, /steps back out/);
+  assert.deepEqual(imports({ 'CLAUDE.md': '@docs/x/../a.md', 'docs/x/y.md': '', 'docs/a.md': '' }), ['docs/a.md']);
+});
+
+test('a word is cut at every prose or markdown mark, so a name that holds one is read whole', () => {
+  const has = (text, want, extra = {}) => {
+    const got = imports({ 'CLAUDE.md': text, ...extra });
+    assert.ok(want.every((w) => got.includes(w)), `${text}: ${got}`);
+  };
+  has('**@docs/rules(v2).md**', ['docs/rules', 'docs/rules(v2).md']);
+  has("[@docs/team's.md](x)", ["docs/team's.md"]);
+  has('@docs/a,b.md\\\nnext', ['docs/a,b.md']);
+  has('**@docs/2024:notes.md**', ['docs/2024:notes.md']);
+  has('@docs/a(1).md`x`', ['docs/a(1).md']);
+  has('@docs/a(1).md<br>', ['docs/a(1).md']);
+  has('@docs/a(1).md_x_', ['docs/a(1).md']);
+  // A cut reading that names a file is read too.
+  has('**@docs/r(v2).md#x**', ['docs/r(v2).md', 'deep.md'], { 'docs/r(v2).md': '@../deep.md' });
+});
+
+test('an HTML comment is read through: the text with its comments taken out is read too', () => {
+  const got = imports({ 'CLAUDE.md': '<!-- keep it short -->@docs/<!-- owner -->style.md\n<!---->@docs/rules<!---->.md' });
+  for (const w of ['docs/style.md', 'docs/rules.md']) assert.ok(got.includes(w), `${w}: ${got}`);
+});
+
+test('an @ glued to an email address starts a word, and an address alone does not', () => {
+  assert.ok(imports({ 'CLAUDE.md': 'mail ops@corp.io@docs/escalation.md' }).includes('docs/escalation.md'));
+  assert.deepEqual(imports({ 'CLAUDE.md': 'mail ops@corp.io or me@x.md' }), []);
+});
+
+test(`a word up to ${MAX_WORD} characters is read, and a longer one fails closed`, () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': `@${'a'.repeat(MAX_WORD)}` }), ['a'.repeat(MAX_WORD)]);
+  throwsOn({ 'CLAUDE.md': `@${'a'.repeat(MAX_WORD + 1)}` }, /longer than 4096 characters/);
+  throwsOn({ 'CLAUDE.md': `Read @${'./'.repeat(2045)}docs/a.md` }, /longer than 4096 characters/);
+});
+
+test('a reading with * counts nothing, and fails closed when the tree holds that name', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@rules*.md' }), ['rules']);
+  throwsOn({ 'CLAUDE.md': '@rules*.md', 'rules*.md': '' }, /with \* in it/);
+  throwsOn({ 'CLAUDE.md': '**@d*/a.md**', 'd*/a.md': '' }, /with \* in it/);
+});
+
+test('ordinary imports stay far inside the work limit, and text made to slow the reader fails closed fast', () => {
+  const many = Array.from({ length: 3000 }, (_, i) => `@docs/sub/notes-${i}.md`).join('\n');
+  assert.equal(imports({ 'CLAUDE.md': many }).length, 3000);
+  const start = Date.now();
+  const slow = Array.from({ length: 2000 }, (_, i) => `@${'a/'.repeat(1500)}${i}`).join(' ');
+  throwsOn({ 'CLAUDE.md': slow }, /more import text than the reader follows/);
+  throwsOn({ 'CLAUDE.local.md': '@a/'.repeat(300_000) }, /longer than 4096 characters/);
+  assert.ok(Date.now() - start < 10_000, `${Date.now() - start} ms`);
 });
 
 test('an imported file that cannot be read fails closed', () => {
@@ -214,12 +279,15 @@ test('gitTree reads files, links, submodule-like entries and folders at a commit
     put('docs/a.md', 'plain');
     symlinkSync('docs/a.md', join(dir, 'l.md'));
     git('add', '-A');
+    // A submodule entry (mode 160000), as a checkout without its contents holds it.
+    git('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},vendor`);
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x');
     const t = gitTree((args) => git(...args), git('rev-parse', 'HEAD').trim());
     assert.equal(t.kindOf('docs'), 'dir');
     assert.equal(t.kindOf('docs/a.md'), 'file');
     assert.equal(t.kindOf('l.md'), 'link');
     assert.equal(t.kindOf('none.md'), 'missing');
+    assert.equal(t.kindOf('vendor'), 'other');
     assert.equal(t.textOf('docs/a.md'), 'plain');
     assert.throws(() => importsOf(t), /l\.md.*is a symlink|is a symlink/);
     put('CLAUDE.md', '@docs/a.md');

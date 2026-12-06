@@ -15,6 +15,7 @@ import { flat } from './lib/report-form.mjs';
 import { SPEC_PATH, unreviewedSpecs } from '../ci/checks/lib/spec-review.mjs';
 import { versionLines } from '../ci/checks/lib/review-header.mjs';
 import { canonical, changes, COLD_REVIEW_DEFAULT, gateGlobs, gateListed, gateMatcher, gateTouched, GUARD_GLOBS, SETTINGS, writeRules } from '../ci/checks/lib/gate-files.mjs';
+import { ImportError } from '../ci/checks/lib/instruction-imports.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const settings = readFileSync(SETTINGS, 'utf8');
@@ -625,6 +626,19 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
   git('switch', '-q', '-c', 'imports-tip', f6);
   step('the tip imports it', () => put('CLAUDE.md', 'Rules: @docs/rules.md @docs/z.md\n'));
   assert.ok(gateListed(changes(f10, t10, repo), settings).includes('docs/z.md'), 'the checked-out commit was not read');
+
+  // The head is read on its own: checked out on the base, a pull request that adds an import and the file is held to it.
+  git('switch', '-q', '-c', 'imports-own', f6);
+  const [f15, t15] = step('a new import and its file', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md @docs/own.md\n');
+    put('docs/own.md', 'own\n');
+  });
+  git('switch', '-q', '--detach', f15);
+  assert.ok(gateListed(changes(f15, t15, repo), settings).includes('docs/own.md'), 'the head was not read');
+  // An error at the head says only its message: no direction mark from a word reaches the log.
+  git('switch', '-q', '-c', 'imports-marks', f6);
+  const [f16, t16] = step('a word with a direction mark that leaves the repository', () => put('CLAUDE.md', 'Rules: @docs/\u202egnp.md @../out.md\n'));
+  assert.throws(() => changes(f16, t16, repo), (e) => !(e instanceof ImportError) && /^instruction imports at the head: CLAUDE\.md: /.test(e.message) && !/\u202e/.test(`${e.message}${JSON.stringify(e)}`));
 
   // A CLAUDE.md that is a link fails every pull request; the one that makes it a regular file importing the target is the
   // repair (D-061, F-19 Known limitations).
