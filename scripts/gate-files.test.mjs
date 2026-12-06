@@ -562,7 +562,11 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
     put('docs/rules.md', 'three\n');
   });
   assert.ok(changes(f6, t6, repo).globs.includes('docs/rules.md'), 'the base\'s import was not read');
-  git('switch', '-q', '-c', 'imports-base', f6);
+  // A file the base imports but nobody has yet: the pull request that creates it is held.
+  step('an import of a file nobody has', () => put('CLAUDE.md', 'Rules: @docs/rules.md @docs/later.md\n'));
+  const [f8, t8] = step('the file created', () => put('docs/later.md', 'new\n'));
+  assert.deepEqual(gateListed(changes(f8, t8, repo), settings), ['docs/later.md']);
+  git('switch', '-q', '-c', 'imports-before-later', f6);
 
   // The imported file leaves the repository with `..`: a pull request that keeps it is red, naming the file and the word.
   const [, bad] = step('a bad import', () => put('docs/rules.md', 'see @../../outside.md\n'));

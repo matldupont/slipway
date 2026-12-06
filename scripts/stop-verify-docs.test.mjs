@@ -356,3 +356,25 @@ test('a file the ignored CLAUDE.local.md imports takes the full path', () => {
   assert.equal(stop(), null);
   assert.deepEqual(ran(), ['verify'], 'a file the local instructions import took the docs path');
 });
+
+test('a file the pin lacks is read from disk, and its own imports count', () => {
+  const side = sideBase(() => {
+    put('.gitignore', 'CLAUDE.local.md\nnotes/\n');
+    put('docs/deep.md', '# deep\n');
+  });
+  fresh(side);
+  put('CLAUDE.local.md', '@notes/mine.md\n');
+  put('notes/mine.md', '@../docs/deep.md\n');
+  put('docs/deep.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'a file an ignored, disk-only file imports took the docs path');
+  // A disk-only file that is a link fails closed.
+  fresh(side);
+  put('CLAUDE.local.md', '@notes/mine.md\n');
+  rmSync(join(root, 'notes'), { recursive: true, force: true }); // ignored, so the clean left it
+  mkdirSync(join(root, 'notes'), { recursive: true });
+  symlinkSync('../docs/deep.md', join(root, 'notes/mine.md'));
+  put('docs/guide.md', '# edited\n');
+  assert.equal(stop(), null);
+  assert.deepEqual(ran(), ['verify'], 'a linked disk-only import took the docs path');
+});

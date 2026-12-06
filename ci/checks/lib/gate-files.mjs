@@ -283,9 +283,10 @@ export function changes(base, head, cwd = process.cwd()) {
   }
   globs = [...new Set([...globs, ...named, ...namedDocs(tree, ' as checked out'), ...atTip])];
   // The files the instruction files import (F-19, D-061), owner-only as the files that import them: read at the head, the
-  // base, the commit checked out and the base branch's tip. A word the reader cannot read plainly fails the check. One read
-  // elsewhere than the head is forgiven only when this pull request changes the file that holds it and its own head reads
-  // cleanly: it is the repair, held to its head's imports, as a row is above.
+  // base and the commit checked out. In CI that commit is the merge, which holds the base branch's tip and its imports, so
+  // the tip needs no reading of its own. A word the reader cannot read plainly fails the check. One read elsewhere than the
+  // head is forgiven only when this pull request changes the file that holds it and its own head reads cleanly: it is the
+  // repair, held to its head's imports, as a row is above.
   const treeOf = (rev) => gitTree((a) => git(...a), rev);
   const ownImports = importsOf(treeOf(head));
   const importsAt = (rev, where) => {
@@ -298,8 +299,7 @@ export function changes(base, head, cwd = process.cwd()) {
       return [];
     }
   };
-  const tipRev = parents.length === 2 && parents[1] === git('rev-parse', head).trim() ? parents[0] : null;
-  globs = [...new Set([...globs, ...ownImports, ...importsAt(base, ' on the base branch'), ...importsAt('HEAD', ' as checked out'), ...(tipRev ? importsAt(tipRev, ' on the base branch as it is now') : [])])];
+  globs = [...new Set([...globs, ...ownImports, ...importsAt(base, ' on the base branch'), ...importsAt('HEAD', ' as checked out')])];
   const scripts = files.filter((f) => f.split('/').pop() === 'package.json' && scriptsAt(from, f) !== scriptsAt(head, f));
   // The feature docs whose `Version:` lines this pull request moves, for P1's spec-review rule (#464): a doc that is
   // gone at the head is not listed, and one the base lacks moves from no lines.

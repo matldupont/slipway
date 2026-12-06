@@ -22,15 +22,16 @@ const fold = (s) => s.normalize('NFKC').toLowerCase();
 // only for a pull request that changes it.
 export class ImportError extends Error {
   constructor(file, message) {
-    super(`${file}: ${message}`);
+    super(`${file.replace(UNSHOWN, '?')}: ${message}`);
     this.file = file;
   }
 }
 
-// An `@` at the start of a line or after white space, then the word: up to white space, `\ ` a space inside it.
-const WORD = /(?:^|\s)@((?:\\ |\S)+)/g;
+// An `@` that follows no ASCII letter or digit (so an email address is no word), then the word: up to white space, `\ `
+// a space inside it. Markup before the `@` (`**@x**`, `>@x`, `[@x](y)`) still starts one (D2 of the F-19 review).
+const WORD = /(?<![A-Za-z0-9])@((?:\\ |\S)+)/g;
 // The first character that ends a path in prose: a word cut here is a candidate too.
-const CUT = /[`'"()<>[\]{},;:!?*]/;
+const CUT = /[`'"()<>[\]{},;:!?*\\]/;
 const PRINTABLE = /^[\x20-\x7e]+$/;
 // A word in a message is data: no control, line-separator or direction marks reach the log.
 const UNSHOWN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -42,34 +43,38 @@ export function candidates(word) {
   const unesc = word.replace(/\\ /g, ' ');
   const out = [unesc, word, unesc.split('#')[0], unesc.split(CUT)[0]];
   for (const c of [...out]) out.push(c.replace(/[.,]+$/, ''));
-  return [...new Set(out.filter(Boolean))];
+  // A `*` reading is dropped: P1 compiles each path as a glob, where `*` would hold every file. Its cut reading counts.
+  return [...new Set(out.filter((c) => c && !c.includes('*')))];
 }
 
-export const isRoot = (path) => ROOT_NAMES.includes(fold(posix.basename(path)));
+// A root: an instruction file by name, outside ci/fixtures/, which holds test data (gate-files.mjs skips its specs too).
+export const isRoot = (path) => ROOT_NAMES.includes(fold(posix.basename(path))) && !fold(path).startsWith('ci/fixtures/');
 
 // The imported paths, sorted. Throws ImportError on what it cannot read plainly.
 export function importsOf({ paths, kindOf, textOf }) {
   // A case-insensitive disk opens `Docs/A.md` as `docs/a.md`: a name the tree holds in another case is looked up as the
-  // tree spells it. Every path and every folder above one is indexed.
+  // tree spells it. Every path and every folder above one is indexed. Two spellings of one name cannot be told apart.
   const spelled = new Map();
   for (const p of paths) {
     const segs = p.split('/');
     for (let i = 1; i <= segs.length; i++) {
       const pre = segs.slice(0, i).join('/');
-      if (!spelled.has(fold(pre))) spelled.set(fold(pre), pre);
+      if (!spelled.has(fold(pre))) spelled.set(fold(pre), new Set());
+      spelled.get(fold(pre)).add(pre);
     }
   }
   const look = (p) => {
     const k = kindOf(p);
     if (k !== 'missing') return [k, p];
-    const other = spelled.get(fold(p));
-    return other && other !== p ? [kindOf(other), other] : ['missing', p];
+    const others = [...(spelled.get(fold(p)) ?? [])];
+    if (others.length > 1) return ['ambiguous', p];
+    return others.length === 1 ? [kindOf(others[0]), others[0]] : ['missing', p];
   };
 
   const counted = new Set();
   const queue = paths.filter(isRoot);
+  const roots = queue.length;
   const queued = new Set(queue);
-  let read = 0;
 
   // One resolved path: checked folder by folder, then counted, and queued when it is a file.
   const take = (path, from, word) => {
@@ -80,6 +85,7 @@ export function importsOf({ paths, kindOf, textOf }) {
       const [k, p] = look(at ? `${at}/${segs[i]}` : segs[i]);
       at = p;
       const last = i === segs.length - 1;
+      if (k === 'ambiguous') throw fail(`names ${shown(p)}, which the repository holds in more than one case`);
       if (k === 'link') throw fail(last ? 'is a symlink' : `goes through a symlink (${shown(p)})`);
       if (k === 'other') throw fail(last ? 'is not a regular file' : `goes through something that is not a folder (${shown(p)})`);
       if (last && k === 'dir') throw fail('is a folder');
@@ -98,7 +104,9 @@ export function importsOf({ paths, kindOf, textOf }) {
 
   for (let i = 0; i < queue.length; i++) {
     const file = queue[i];
-    if (++read > MAX_FILES) throw new ImportError(file, `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
+    // The cap counts distinct imported files, each read once; the roots are not counted.
+    if (i - roots >= MAX_FILES) throw new ImportError(file, `the instruction files import more than ${MAX_FILES} files, more than the reader follows. Import fewer`);
+    if (i < roots && kindOf(file) !== 'file') throw new ImportError(file, 'this instruction file is a symlink or not a regular file, so what it imports cannot be read. Make it a plain file');
     let text;
     try {
       text = textOf(file);
@@ -108,7 +116,7 @@ export function importsOf({ paths, kindOf, textOf }) {
     const dir = posix.dirname(file);
     for (const [, word] of text.matchAll(WORD)) {
       for (const c of candidates(word)) {
-        if (c.startsWith('~') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
+        if (c.startsWith('~/') || c.startsWith('/')) continue; // a home or absolute path: not followed (D-061)
         if (!PRINTABLE.test(c)) {
           throw new ImportError(file, `the import @${shown(word)} has a character outside ASCII, so it cannot be compared with the paths git lists. Write it in ASCII, or take it out`);
         }

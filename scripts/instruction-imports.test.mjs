@@ -63,12 +63,31 @@ test('an anchor, an escaped space, prose marks and a trailing dot each count bot
   assert.deepEqual(imports({ 'CLAUDE.md': 'read @a.md), then @b.md.' }), ['a.md', 'a.md)', 'a.md),', 'b.md', 'b.md.']);
 });
 
-test('a word needs white space or a line start before its @', () => {
-  assert.deepEqual(imports({ 'CLAUDE.md': 'mail me@a.md\n@b.md' }), ['b.md']);
+test('a word starts at any @ that follows no ASCII letter or digit, markup included', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': 'mail me@a.md or x9@c.md\n@b.md' }), ['b.md']);
+  assert.deepEqual(imports({ 'CLAUDE.md': '**@a.md** >@b.md [@c.md](d) \u00a0@e.md' }), ['a.md', 'b.md', 'c.md', 'c.md](d)', 'e.md']);
+});
+
+test('a word is cut at a backslash that is not an escaped space, and a reading with * is dropped', () => {
+  assert.deepEqual(imports({ 'CLAUDE.md': '@a.md\\n' }), ['a.md', 'a.md\\n']);
+  assert.deepEqual(imports({ 'CLAUDE.md': '@** @docs/*.md' }), ['docs']);
 });
 
 test('a missing file counts as a path, and is not read', () => {
   assert.deepEqual(imports({ 'CLAUDE.md': '@nobody/has.md' }), ['nobody/has.md']);
+});
+
+test('an instruction file under ci/fixtures/ is test data, not a root', () => {
+  assert.deepEqual(imports({ 'ci/fixtures/x/CLAUDE.md': '@a.md', 'ci/fixtures/y/AGENT.md': { link: true } }), []);
+});
+
+test('an instruction file that is a link or not a regular file fails closed', () => {
+  throwsOn({ 'AGENT.md': { link: true } }, /^AGENT\.md: this instruction file is a symlink or not a regular file/);
+  throwsOn({ 'sub/CLAUDE.md': { other: true } }, /not a regular file/);
+});
+
+test('a name two paths of the tree spell in different cases fails closed', () => {
+  throwsOn({ 'CLAUDE.md': '@DOCS/a.md', 'docs/a.md': '', 'Docs/b.md': '' }, /more than one case/);
 });
 
 test('a name the tree holds in another case is read as the tree spells it', () => {
@@ -77,7 +96,9 @@ test('a name the tree holds in another case is read as the tree spells it', () =
 });
 
 test('a home or an absolute path is skipped', () => {
-  assert.deepEqual(imports({ 'CLAUDE.md': '@~/notes.md @/etc/x.md @~ @/' }), []);
+  assert.deepEqual(imports({ 'CLAUDE.md': '@~/notes.md @/etc/x.md @/' }), []);
+  // Only `~/` is a home path: `@~draft.md` names a file in the repository.
+  assert.deepEqual(imports({ 'CLAUDE.md': '@~draft.md' }), ['~draft.md']);
 });
 
 test('no instruction file, no imports', () => {
@@ -107,12 +128,12 @@ test('an imported file that cannot be read fails closed', () => {
   throwsOn({ 'CLAUDE.md': '@a.md', 'a.md': { unreadable: true } }, /could not be read/);
 });
 
-test(`more than ${MAX_FILES} files fails closed`, () => {
-  const files = { 'CLAUDE.md': '@f0.md' };
-  for (let i = 0; i < MAX_FILES; i++) files[`f${i}.md`] = `@f${i + 1}.md`;
+test(`${MAX_FILES} imported files are read, ${MAX_FILES + 1} fail closed, and the roots are not counted`, () => {
+  const files = { 'CLAUDE.md': '@f1.md', 'a/CLAUDE.md': '', 'b/AGENT.md': '' };
+  for (let i = 1; i <= MAX_FILES; i++) files[`f${i}.md`] = `@f${i + 1}.md`;
+  assert.equal(imports(files).length, MAX_FILES + 1, 'f1 to f500 read, f501 counted as a missing path');
+  files[`f${MAX_FILES + 1}.md`] = '';
   throwsOn(files, /more than 500 files/);
-  delete files[`f${MAX_FILES - 1}.md`];
-  assert.equal(imports(files).length, MAX_FILES);
 });
 
 test('a word is never shown with its control or direction marks', () => {
