@@ -1801,7 +1801,7 @@ grammar.
 - **A repair passes.** An error the pull request check reads away from the pull request's own head is forgiven when the
   pull request changes a file the error names and its own head reads cleanly. The file is the one holding the word, an
   instruction file that is a link or not a regular file, or an unreadable file and the files that import it. Past 500
-  files or the reader's work limit, it is every file read or queued. A forgiven reading keeps what it had counted,
+  files, it is every file read and the first past them. Past the reader's work limit, it is every file read or queued. A forgiven reading keeps what it had counted,
   which leaves out the imports past the cap, the work limit or the unreadable file (F-19 Known limitations).
 
 Why: an imported file is read as instructions, exactly as the file that imports it is (#729, #731).

@@ -5,7 +5,7 @@ status: draft
 
 # F-19 — Instruction imports: a file an instruction file imports is owner-only to the pull request check and the Stop hook
 
-Version: 0.5 (2026-12-06)
+Version: 0.6 (2026-12-07)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line.
@@ -58,19 +58,22 @@ A root that is not a `file` fails closed. Each file is read once. A cycle ends.
 
 ### The grammar
 
-Each `@` word is read by the rules below, checked against Claude Code 2.1.322. For each form they list, extra readings
-count more paths, never fewer.
+Each `@` word is read by the rules below, and the reader counts every reading rule 2 gives. For each example in the
+Acceptance, checked against Claude Code 2.1.322, those readings count more paths than Claude Code imports, never fewer.
 
 1. A word starts at any `@` that follows no ASCII letter or digit, so an email address is no word. Markup before the `@`
    (`**@x**`, `>@x`, `[@x](y)`) and any white space still start one. An `@` after a letter or digit starts one too when
    the text before it, back to white space, already holds an `@` (`ops@corp.io@docs/x.md`). The word runs up to white
    space, with `\ ` as a space inside it. A word longer than 4096 characters fails closed (below). A word in a code span
-   or a fenced block counts too. The text is read as written: an HTML comment inside a word is not taken out.
+   or a fenced block counts too. The text is read as written: an HTML comment inside a word is not taken out. A word
+   Claude Code joins across an HTML comment is outside the grammar (Known limitations).
 2. One word gives these readings:
-   - **strict:** the whole word (its `\ ` a space, and as written), the word cut at its first `#` (an anchor), and each
-     of those with white space trimmed from both ends, as Claude Code trims a path;
+   - **strict:** the whole word (its `\ ` a space, and as written) and the word cut at its first `#` (an anchor);
    - **loose:** the word cut at each character from `` ` ' " ( ) < > [ ] { } , ; : ! ? * _ \ `` it holds, so a name that
      holds one of them and ends at markup is read whole, and any reading with trailing dots and commas taken off.
+
+   Each reading is also read with white space trimmed from both ends, as Claude Code trims a path, and keeps its kind:
+   a `\ ` that runs into markup (`@a.md\ **b**`) ends a cut reading in a space, and its trimmed reading names the file.
 
    An empty reading is dropped. A reading that holds `*`, as written or as the tree spells it, counts nothing: P1
    compiles each path as a glob, where `*` would hold every file. The cut readings still count.
@@ -101,7 +104,7 @@ marks. It throws when:
 - a word is longer than 4096 characters. One error names the file, and its other words are still read;
 - the walk reads more than 500 imported files. The roots are not counted;
 - the walk does more than 4,000,000 units of work: each character of text it scans, of each reading it builds and of
-  each path it looks up. About ten thousand ordinary imports fit. Text made to slow the reader reaches it within
+  each path it looks up. Several thousand ordinary imports fit. Text made to slow the reader reaches it within
   seconds.
 
 A loose reading that lands on a folder counts its path and reads nothing, as Claude Code reads no folder. The reading
@@ -112,8 +115,8 @@ Each caller reads a throw as "cannot tell":
 - **P1 goes red.** A throw at the head always counts. A throw read elsewhere is forgiven only when the pull request
   changes a file the throw names, and its own head reads cleanly: that pull request is the repair, held to its head's
   imports. For a word, the throw names the file that holds it; for a root that is not a file, that root. For a file
-  that cannot be read, it names that file and the files that import it. Past the cap or the work limit, it names every
-  file the walk read or queued. A forgiven reading keeps the paths it had counted when it threw, and they count.
+  that cannot be read, it names that file and the files that import it. Past the cap, it names every file the walk read
+  and the first file past the cap. Past the work limit, it names every file the walk read or queued. A forgiven reading keeps the paths it had counted when it threw, and they count.
 - **The Stop hook takes the full `verify:fast` path.**
 
 ### The callers
@@ -143,10 +146,11 @@ none: it changes which files two existing checks hold; no person, channel or pro
 
 It defends the owner-only rule against an agent, or a pull request, that changes a file agents read as instructions
 without the owner's yes. It does this by reaching that file through an import. The text it parses is the repository's
-own. The goal is that each form the grammar lists, hostile or not, makes the reader count more files or fail closed,
-never fewer than Claude Code 2.1.322 imports for it. A form only Claude Code's reader accepts, outside that grammar, is
-a known limitation, counted on #658 as one class. The Known limitations below name where it can count fewer, among them
-a forgiven reading that stopped at the cap, the work limit or a file it cannot read. No word reaches a command:
+own. The reader counts every reading rule 2 of the grammar gives, and fails closed where the grammar says. For each
+example in the Acceptance, hostile or not, it counts no fewer paths than Claude Code 2.1.322 imports. A path Claude Code
+imports that no written reading gives is a known limitation, counted on #658 as one class. The Known limitations below
+name where it can count fewer, among them a forgiven reading that stopped at the cap, the work limit or a file it
+cannot read. No word reaches a command:
 the paths are looked up in the tree the caller gives, and P1 compiles them as globs with no `*`.
 
 It does not defend files outside the repository, or the hooks themselves (the base guard, below).
@@ -164,7 +168,7 @@ It does not defend files outside the repository, or the hooks themselves (the ba
   version, and a later version may read a form the grammar does not list. Such a form counts fewer,
   as one class counted on #658, until the grammar lists it.
 - A word is read as written. Claude Code takes the comments out of an HTML block before it reads a word there. The
-  reader counts only the pieces of a word joined across a comment.
+  reader does not count the word Claude Code joins. It counts only the text before the first comment.
 - A project whose `CLAUDE.md` is a link (a documented setup links it to `AGENTS.md`) fails the pull request check on
   every pull request until `CLAUDE.md` is a regular file that imports the target with an `@` line. The error says so.
   Whether `AGENTS.md` and `.claude/rules/` are owner-only roots is #735.
@@ -192,6 +196,10 @@ Then  a.md, b.md and c.md count and x.md does not
 Given `**@docs/rules(v2).md**`, `- @x.md\ ` (an escaped space ending a list item) and `ops@corp.io@docs/b.md`
 When  importsOf reads them
 Then  docs/rules(v2).md, x.md and docs/b.md count
+
+Given `Read @docs/rules.md\ **first**` and `@docs/rules.md\ <!-- owner -->`
+When  importsOf reads each
+Then  docs/rules.md counts
 
 Given `@a.md#part`, `@my\ file.md`, `@a.md\n` and `@docs/*.md`
 When  importsOf reads them
@@ -306,3 +314,8 @@ none
   counted on #658. A word is trimmed as Claude Code trims a path. HTML comments are no longer taken out; a word joined
   across one is a known limitation. A path with `*` fails closed on anything the tree holds on its way. All work is
   charged to one limit. A long word no longer stops its file. The fixture folder is matched as written · #731
+- 2026-12-07 · MODIFIED · 0.6 after round 3 of #736 (the owner's pick: one last round, and restate the promise). Every
+  reading is also read trimmed, a cut reading too, so a `\ ` that runs into markup names the file. The Threat model
+  promises every reading rule 2 gives, and no fewer paths than Claude Code 2.1.322 for the Acceptance's examples; a path
+  no written reading gives is the class on #658. The HTML comment limitation says what is counted. Past the cap, the
+  error names the files read and the first past it. D-061 matches (the owner's yes) · #731

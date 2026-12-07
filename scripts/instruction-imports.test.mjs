@@ -238,6 +238,15 @@ test('a word is trimmed as Claude Code trims a path, so an escaped space at its 
   throwsAny({ 'CLAUDE.md': '- @link\\ ', link: { link: true } }, /^CLAUDE\.md: the import @"link\\\\ " is a symlink/);
 });
 
+test('a cut reading is trimmed too, so an escaped space that runs into markup still names the file', () => {
+  for (const text of ['Read @docs/rules.md\\ **before any change**.', '@docs/rules.md\\ <!-- owner -->', '- @docs/rules.md\\ `pinned`', '@docs/rules.md\\ [why](x)', '@docs/rules.md\\ _always_', '@docs/rules.md\\ \\*']) {
+    const got = imports({ 'CLAUDE.md': text, 'docs/rules.md': '@deep.md' });
+    assert.ok(got.includes('docs/rules.md') && got.includes('docs/deep.md'), `${JSON.stringify(text)}: ${got}`);
+  }
+  // The whole word is trimmed, as well as its anchor: `@\\ a#b.md` reads `a#b.md` too.
+  assert.ok(imports({ 'CLAUDE.md': '@\\ a#b.md' }).includes('a#b.md'));
+});
+
 test('a path with * fails closed on anything the tree holds, a link or a submodule on its way included', () => {
   throwsAny({ 'CLAUDE.md': '@li*nk/x.md', 'li*nk': { link: true }, 'docs/x.md': '' }, /^CLAUDE\.md: the import @"li\*nk\/x\.md" names a path with \* in it/);
   throwsAny({ 'CLAUDE.md': '**@d*/lnk/a.md**', 'd*/lnk': { link: true } }, /names a path with \* in it/);
@@ -283,7 +292,7 @@ test('ordinary imports stay far inside the work limit, and text made to slow the
   const slow = Array.from({ length: 2000 }, (_, i) => `@${'a/'.repeat(1500)}${i}`).join(' ');
   timed(() => throwsOn({ 'CLAUDE.md': slow }, /^CLAUDE\.md: the instruction files hold more import text than the reader follows/));
   timed(() => throwsOn({ 'CLAUDE.local.md': '@a/'.repeat(300_000) }, /longer than 4096 characters/));
-  // A megabyte of short runs of @: each scan is charged, though each word is seen before.
+  // A megabyte of short runs of @: each word is charged as it is scanned and as its readings are built.
   timed(() => throwsOn({ 'CLAUDE.md': `${'@'.repeat(1000)} `.repeat(1000) }, /more import text/));
   // Each character of text is work, though it holds no @.
   timed(() => throwsOn({ 'CLAUDE.md': 'x'.repeat(4_000_001) }, /more import text/));
@@ -293,7 +302,17 @@ test('ordinary imports stay far inside the work limit, and text made to slow the
     const flood = caught({ 'CLAUDE.md': `@${'a'.repeat(5000)}`.repeat(600) });
     assert.ok(flood.errors.some((x) => /more import text/.test(x.message)), flood.errors.map((x) => x.message).join('\n'));
   });
-  // Many words that each name a folder the tree spells many ways.
+  // The readings a word can give are charged before they are built: a word with many cut marks costs more than the
+  // short readings it gives.
+  timed(() => throwsOn({ 'CLAUDE.md': [1, 2, 3].map((i) => `@${'('.repeat(100)}${'a'.repeat(3900)}${i}`).join(' ') }, /more import text/));
+  // Each lookup of a path the tree spells many ways is charged, though each spelling is built once: 2048 spellings of
+  // one folder, named by 2048 words that each resolve to it, and by 3000 words that each step back out of it.
+  const cased = {};
+  for (let m = 0; m < 2048; m++) cased[`${[...'abcdefghijk'].map((ch, b) => (m >> b) & 1 ? ch.toUpperCase() : ch).join('')}/y.md`] = '';
+  const ways = Array.from({ length: 2048 }, (_, m) => `@./${Array.from({ length: 11 }, (_, b) => ((m >> b) & 1 ? './' : '/')).join('')}abcdefghijk/x.md`);
+  timed(() => throwsOn({ ...cased, 'CLAUDE.md': ways.join(' ') }, /more import text/));
+  timed(() => throwsOn({ ...cased, 'CLAUDE.md': Array.from({ length: 3000 }, (_, i) => `@abcdefghijk/../z${i}.md`).join(' ') }, /more import text/));
+  // Many words, each written a new way, under folders with fullwidth names: only the time bound is tested here.
   const variants = {};
   for (let i = 0; i < 60; i++) variants[`${String.fromCodePoint(0x1d400 + i % 26)}${i}/CLAUDE.local.md`] = '';
   for (let i = 0; i < 400; i++) variants[`d${'\uff41'.repeat(1)}${i}/x.md`] = '';

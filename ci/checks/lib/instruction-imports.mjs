@@ -4,8 +4,9 @@
 // (process/harness/hooks/stop-verify.mjs) takes the full gate when one changes.
 //
 // A pure walker. The caller hands it a tree: `paths` (every path it knows), `kindOf(path)` and `textOf(path)`. It reads
-// each `@` word by the grammar dev/features/instruction-imports.md writes down, checked against Claude Code 2.1.322, and
-// counts more paths than Claude Code imports for each form that grammar lists, never fewer. A word it cannot read plainly throws an ImportError, and each caller reads that
+// each `@` word by the grammar dev/features/instruction-imports.md writes down, and counts every reading that grammar
+// gives: for its Acceptance's examples, checked against Claude Code 2.1.322, more paths than Claude Code imports, never
+// fewer. A word it cannot read plainly throws an ImportError, and each caller reads that
 // as "cannot tell": P1 goes red, the Stop hook takes the full path. No word reaches a command: paths are only compared,
 // and looked up in the tree the caller gives.
 
@@ -23,8 +24,8 @@ export const MAX_WORK = 4_000_000;
 const fold = (s) => s.normalize('NFKC').toLowerCase();
 
 // One error the walk found. `files` are the files a repair changes, the first named in the message: the file that holds
-// the word; a root that is not a file; for a file that cannot be read, it and every file that imports it; past the cap
-// or the work limit, every file read or queued. The walk goes on after an error and throws at the end, so `partial` is all it
+// the word; a root that is not a file; for a file that cannot be read, it and every file that imports it; past the cap,
+// every file read and the first file past it; past the work limit, every file read or queued. The walk goes on after an error and throws at the end, so `partial` is all it
 // counted and `errors` is every error it found; only the cap and the work limit stop it early. `files` is the first
 // error's. P1 forgives a throw away from the head only for a pull request that changes a file of each error.
 export class ImportError extends Error {
@@ -66,10 +67,11 @@ const CUT = /[`'"()<>[\]{},;:!?*_\\]/g;
 const UNSHOWN = /[\u0000-\u001f\u007f-\u009f\u061c\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const shown = (s) => JSON.stringify(s.slice(0, 80).replace(UNSHOWN, '?'));
 
-// The candidates one word gives, each `{ c, strict }`: the word (its `\ ` a space, and as written), the word cut at its
-// first `#` (an anchor), and each of those with white space trimmed from both ends, as Claude Code trims a path, are
-// strict; the word cut at each prose or markdown mark, and any with trailing dots and commas taken off, are not. A cut
-// past the anchor holds it, so the anchor cut covers it. Empty ones are dropped.
+// The candidates one word gives, each `{ c, strict }`: the word (its `\ ` a space, and as written) and the word cut at
+// its first `#` (an anchor) are strict; the word cut at each prose or markdown mark, and any with trailing dots and
+// commas taken off, are not. Each reading is also read with white space trimmed from both ends, as Claude Code trims a
+// path: a `\ ` that runs into markup (`@a.md\ **b**`) ends its cut reading in a space. A cut past the anchor holds it,
+// so the anchor cut covers it. Empty ones are dropped.
 const trimDots = (c) => {
   let end = c.length;
   while (end > 0 && (c[end - 1] === '.' || c[end - 1] === ',')) end--;
@@ -82,13 +84,20 @@ export function candidates(word) {
     if (c) out.set(c, out.get(c) || strict);
   };
   const anchor = unesc.split('#')[0];
-  for (const c of [unesc, word, anchor, unesc.trim(), anchor.trim()]) add(c, true);
-  for (const m of unesc.matchAll(CUT)) add(unesc.slice(0, m.index), false);
+  for (const c of [unesc, word, anchor]) {
+    add(c, true);
+    add(c.trim(), true);
+  }
+  for (const m of unesc.matchAll(CUT)) {
+    const c = unesc.slice(0, m.index);
+    add(c, false);
+    add(c.trim(), false);
+  }
   for (const c of [...out.keys()]) add(trimDots(c), false);
   return [...out].map(([c, strict]) => ({ c, strict }));
 }
-// What candidates() costs to build, charged before it runs: one copy of the word for each reading.
-const candidateCost = (word) => word.length * (6 + (word.match(CUT) ?? []).length);
+// What candidates() costs to build, charged before it runs: one copy of the word for each reading it can give.
+const candidateCost = (word) => word.length * (12 + 4 * (word.match(CUT) ?? []).length);
 
 const lastName = (path) => path.slice(path.lastIndexOf('/') + 1);
 // The fixture folder is matched as written: a name that only folds to it is another folder on disk, and its files are roots.
