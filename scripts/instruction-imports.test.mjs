@@ -243,6 +243,11 @@ test('a cut reading is trimmed too, so an escaped space that runs into markup st
     const got = imports({ 'CLAUDE.md': text, 'docs/rules.md': '@deep.md' });
     assert.ok(got.includes('docs/rules.md') && got.includes('docs/deep.md'), `${JSON.stringify(text)}: ${got}`);
   }
+  // A reading with its trailing dots taken off is trimmed too, however the dots and the white space mix.
+  for (const text of ['See @docs/rules.md\\ .', '**@docs/rules.md.\\ .**']) {
+    const got = imports({ 'CLAUDE.md': text, 'docs/rules.md': '@deep.md' });
+    assert.ok(got.includes('docs/rules.md') && got.includes('docs/deep.md'), `${JSON.stringify(text)}: ${got}`);
+  }
   // The whole word is trimmed, as well as its anchor: `@\\ a#b.md` reads `a#b.md` too.
   assert.ok(imports({ 'CLAUDE.md': '@\\ a#b.md' }).includes('a#b.md'));
 });

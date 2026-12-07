@@ -74,7 +74,7 @@ const shown = (s) => JSON.stringify(s.slice(0, 80).replace(UNSHOWN, '?'));
 // so the anchor cut covers it. Empty ones are dropped.
 const trimDots = (c) => {
   let end = c.length;
-  while (end > 0 && (c[end - 1] === '.' || c[end - 1] === ',')) end--;
+  while (end > 0 && (c[end - 1] === '.' || c[end - 1] === ',' || /\s/.test(c[end - 1]))) end--; // trimmed too, in one pass
   return c.slice(0, end);
 };
 export function candidates(word) {
