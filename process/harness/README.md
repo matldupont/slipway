@@ -65,10 +65,16 @@ pull request's merge, the check has no merge to read the tip from, so only the b
 **So are the files an instruction file imports** (F-19, D-061). The reader is `ci/checks/lib/instruction-imports.mjs`.
 It reads the `@` words of each `AGENT.md`, `CLAUDE.md` and `CLAUDE.local.md`. The PR check counts each imported file,
 read at the base, the head and the commit checked out; in CI that commit is the merge, which holds the base branch's tip.
-The Stop hook takes the full path when one changes. An import it cannot read plainly fails closed: a `..` that leaves
-the repository, a link or a non-folder on the path, a folder the whole word names, a file it cannot read, a word longer
-than 4096 characters, more than 500 files, or more import text than it follows. A name outside ASCII is a path like any
-other, compared in canonical form. Known limitations: an import by a home (`~/`) or absolute path is not followed, even when it
+The Stop hook takes the full path when one changes. An import it cannot read plainly fails closed, in these cases:
+
+- A `..` that leaves the repository, or steps back out of a link or a submodule.
+- A link or a non-folder on the path, or a folder the whole word names.
+- A path with `*` that reaches anything the tree holds.
+- A file it cannot read, or a word longer than 4096 characters.
+- More than 500 files, or more work than its limit.
+
+A name outside ASCII is a path like any other, compared in canonical form. The reader counts the forms F-19's grammar
+lists, checked against Claude Code 2.1.322. Known limitations: an import by a home (`~/`) or absolute path is not followed, even when it
 leads back into the repository. The edit prompts and the base guard count no imported file. The guard counts no prose,
 `CLAUDE.md` included.
 

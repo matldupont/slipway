@@ -37,6 +37,8 @@ function tree(files) {
 }
 const imports = (files) => importsOf(tree(files));
 const throwsOn = (files, re) => assert.throws(() => imports(files), (e) => e instanceof ImportError && re.test(e.message));
+// Any of the errors the walk found matches, each naming the file and the word.
+const throwsAny = (files, re) => assert.throws(() => imports(files), (e) => e instanceof ImportError && e.errors.some((x) => re.test(x.message)));
 
 test('a root import and its own imports count, from the file\'s folder and from the root', () => {
   assert.deepEqual(imports({ 'CLAUDE.md': 'see @docs/a.md', 'docs/a.md': 'and @b.md' }), ['b.md', 'docs/a.md', 'docs/b.md']);
@@ -189,8 +191,9 @@ test('a link fails closed for a loose reading from the file\'s folder too, and n
   for (const text of ['**@l.md**', '[@l.md](x)', 'see @l.md\\\nnext', 'see @l.md, then']) {
     throwsOn({ 'CLAUDE.md': text, 'l.md': { link: true } }, /is a symlink/);
   }
-  throwsOn({ 'CLAUDE.md': 'read **@shared/rules.md** first', shared: { link: true } }, /goes through a symlink/);
-  throwsOn({ 'CLAUDE.md': '[@m/a.md](x)', m: { other: true } }, /goes through something that is not a folder/);
+  throwsAny({ 'CLAUDE.md': 'read **@shared/rules.md** first', shared: { link: true } }, /^CLAUDE\.md: the import @"shared\/rules\.md\*\*" goes through a symlink/);
+  // Only the loose reading (the cut at `*`) reaches m: the whole word `m**` names nothing.
+  throwsOn({ 'CLAUDE.md': '**@m**', m: { other: true } }, /is not a regular file/);
   // sub/CLAUDE.md reads @l.md as sub/l.md; the root's l.md is only the reader's over-count.
   assert.deepEqual(imports({ 'sub/CLAUDE.md': '@l.md', 'l.md': { link: true } }), ['l.md', 'sub/l.md']);
 });
@@ -218,9 +221,35 @@ test('a word is cut at every prose or markdown mark, so a name that holds one is
   has('**@docs/r(v2).md#x**', ['docs/r(v2).md', 'deep.md'], { 'docs/r(v2).md': '@../deep.md' });
 });
 
-test('an HTML comment is read through: the text with its comments taken out is read too', () => {
-  const got = imports({ 'CLAUDE.md': '<!-- keep it short -->@docs/<!-- owner -->style.md\n<!---->@docs/rules<!---->.md' });
-  for (const w of ['docs/style.md', 'docs/rules.md']) assert.ok(got.includes(w), `${w}: ${got}`);
+test('a word is read as written: an HTML comment inside it is not taken out (F-19 Known limitations)', () => {
+  const got = imports({ 'CLAUDE.md': '<!-- keep it short -->@docs/<!-- owner -->style.md' });
+  assert.ok(got.includes('docs') && !got.includes('docs/style.md'), `${got}`);
+  // A flood of comment openers costs one scan, not one per opener.
+  const start = Date.now();
+  assert.deepEqual(imports({ 'CLAUDE.local.md': '<!--'.repeat(262_144) }), []);
+  assert.ok(Date.now() - start < 2_000, `${Date.now() - start} ms`);
+});
+
+test('a word is trimmed as Claude Code trims a path, so an escaped space at its end still names the file', () => {
+  for (const text of ['- @docs/rules.md\\ ', '# @docs/rules.md\\ \n', 'Rules: @docs/rules.md\\ #x', '@docs/rules.md\\  \nnext']) {
+    const got = imports({ 'CLAUDE.md': text, 'docs/rules.md': '@deep.md' });
+    assert.ok(got.includes('docs/rules.md') && got.includes('docs/deep.md'), `${JSON.stringify(text)}: ${got}`);
+  }
+  throwsAny({ 'CLAUDE.md': '- @link\\ ', link: { link: true } }, /^CLAUDE\.md: the import @"link\\\\ " is a symlink/);
+});
+
+test('a path with * fails closed on anything the tree holds, a link or a submodule on its way included', () => {
+  throwsAny({ 'CLAUDE.md': '@li*nk/x.md', 'li*nk': { link: true }, 'docs/x.md': '' }, /^CLAUDE\.md: the import @"li\*nk\/x\.md" names a path with \* in it/);
+  throwsAny({ 'CLAUDE.md': '**@d*/lnk/a.md**', 'd*/lnk': { link: true } }, /names a path with \* in it/);
+  throwsAny({ 'CLAUDE.md': '@d*/mod/a.md', 'd*/mod': { other: true } }, /names a path with \* in it/);
+  // A fullwidth star the tree spells as `*`.
+  throwsAny({ 'CLAUDE.md': '@docs/a\uff0ab.md', 'docs/a*b.md': '' }, /names a path with \* in it/);
+  assert.ok(!imports({ 'sub/CLAUDE.md': '@docs/a\uff0ab.md', 'docs/a*b.md': '' }).some((p) => p.includes('*')), 'a root reading counted a path with *');
+});
+
+test('the fixture folder is matched as written: a name that only folds to it holds roots', () => {
+  assert.deepEqual(imports({ '\uff43\uff49/\uff46\uff49\uff58\uff54\uff55\uff52\uff45\uff53/w/CLAUDE.md': '@a.md' }).includes('a.md'), true);
+  assert.deepEqual(imports({ 'ci/fixtures/w/CLAUDE.md': '@a.md' }), []);
 });
 
 test('an @ glued to an email address starts a word, and an address alone does not', () => {
@@ -228,9 +257,12 @@ test('an @ glued to an email address starts a word, and an address alone does no
   assert.deepEqual(imports({ 'CLAUDE.md': 'mail ops@corp.io or me@x.md' }), []);
 });
 
-test(`a word up to ${MAX_WORD} characters is read, and a longer one fails closed`, () => {
+test(`a word up to ${MAX_WORD} characters is read, and a longer one fails closed while the rest of its file is read`, () => {
   assert.deepEqual(imports({ 'CLAUDE.md': `@${'a'.repeat(MAX_WORD)}` }), ['a'.repeat(MAX_WORD)]);
-  throwsOn({ 'CLAUDE.md': `@${'a'.repeat(MAX_WORD + 1)}` }, /longer than 4096 characters/);
+  throwsOn({ 'CLAUDE.md': `@${'a'.repeat(MAX_WORD + 1)}` }, /^CLAUDE\.md: the import @"a{80}" is longer than 4096 characters/);
+  const e = caught({ 'CLAUDE.md': `@docs/z.md @${'b'.repeat(MAX_WORD + 1)} @other.md @${'c'.repeat(MAX_WORD + 1)}` });
+  assert.equal(e.errors.length, 1, 'one error for the file');
+  assert.ok(e.partial.includes('other.md'), `the words after the long one were not read: ${e.partial}`);
   throwsOn({ 'CLAUDE.md': `Read @${'./'.repeat(2045)}docs/a.md` }, /longer than 4096 characters/);
 });
 
@@ -241,13 +273,36 @@ test('a reading with * counts nothing, and fails closed when the tree holds that
 });
 
 test('ordinary imports stay far inside the work limit, and text made to slow the reader fails closed fast', () => {
+  const timed = (f) => {
+    const start = Date.now();
+    f();
+    assert.ok(Date.now() - start < 10_000, `${Date.now() - start} ms`);
+  };
   const many = Array.from({ length: 3000 }, (_, i) => `@docs/sub/notes-${i}.md`).join('\n');
-  assert.equal(imports({ 'CLAUDE.md': many }).length, 3000);
-  const start = Date.now();
+  timed(() => assert.equal(imports({ 'CLAUDE.md': many }).length, 3000));
   const slow = Array.from({ length: 2000 }, (_, i) => `@${'a/'.repeat(1500)}${i}`).join(' ');
-  throwsOn({ 'CLAUDE.md': slow }, /more import text than the reader follows/);
-  throwsOn({ 'CLAUDE.local.md': '@a/'.repeat(300_000) }, /longer than 4096 characters/);
-  assert.ok(Date.now() - start < 10_000, `${Date.now() - start} ms`);
+  timed(() => throwsOn({ 'CLAUDE.md': slow }, /^CLAUDE\.md: the instruction files hold more import text than the reader follows/));
+  timed(() => throwsOn({ 'CLAUDE.local.md': '@a/'.repeat(300_000) }, /longer than 4096 characters/));
+  // A megabyte of short runs of @: each scan is charged, though each word is seen before.
+  timed(() => throwsOn({ 'CLAUDE.md': `${'@'.repeat(1000)} `.repeat(1000) }, /more import text/));
+  // Many words that each name a folder the tree spells many ways.
+  const variants = {};
+  for (let i = 0; i < 60; i++) variants[`${String.fromCodePoint(0x1d400 + i % 26)}${i}/CLAUDE.local.md`] = '';
+  for (let i = 0; i < 400; i++) variants[`d${'\uff41'.repeat(1)}${i}/x.md`] = '';
+  timed(() => {
+    try {
+      imports({ ...variants, 'CLAUDE.md': Array.from({ length: 20_000 }, (_, i) => `@./${'././'.repeat(i % 50)}d\uff41${i % 400}/x.md`).join(' ') });
+    } catch (e) {
+      assert.ok(e instanceof ImportError, e);
+    }
+  });
+  // Past the work limit, every file read or queued is named: the roots among them.
+  const e = caught({ 'a/CLAUDE.md': '', 'CLAUDE.md': slow });
+  assert.ok(e.files.includes('CLAUDE.md') && e.files.includes('a/CLAUDE.md'), `${e.files}`);
+});
+
+test('a word never shows the Arabic letter mark either', () => {
+  assert.throws(() => imports({ 'CLAUDE.md': '@../\u061cx.md' }), (e) => !/\u061c/.test(e.message));
 });
 
 test('an imported file that cannot be read fails closed', () => {
