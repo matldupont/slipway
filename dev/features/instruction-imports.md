@@ -87,9 +87,10 @@ Each `@` word is read the way Claude Code reads it, with extra readings that cou
 The reader throws an error that names the file holding the word and the word itself, scrubbed of control and direction
 marks. It throws when:
 
-- a reading resolved against its file's folder leaves the repository (`..` above the root), or steps back out of a
-  `link` or an `other` with `..` (`link/../x.md`, which a disk resolves through the link);
-- any reading against its file's folder, strict or loose, names a `link` or an `other`, or passes through one on the way:
+- a reading resolved against its file's folder leaves the repository (`..` above the root);
+- a reading against its file's folder steps back out of a `link` or an `other` with `..` (`link/../x.md`). A disk
+  resolves that through the link;
+- any reading against its file's folder, strict or loose, names a `link` or an `other`, or passes through one on the way.
   Claude Code reads through a link;
 - a strict reading against its file's folder names a `dir`;
 - a reading against its file's folder that holds `*` names a path the tree holds;
@@ -166,7 +167,7 @@ It does not defend files outside the repository, or the hooks themselves (the ba
 - The Stop hook roots the working tree's ignored `CLAUDE.local.md` files only, not an ignored `CLAUDE.md` or `AGENT.md`.
 - A loose reading that leaves the repository with `..` fails closed, as a strict one does.
 - A forgiven reading that stopped at the cap, at the work limit or at a file it cannot read keeps what it counted
-  before it: the imports of the files past the cap, and of the unreadable file, are not counted. Each such repair
+  before it. The imports of the files past the cap, and of the unreadable file, are not counted. Each such repair
   changes a file the reader holds, so it is held anyway.
 - A repair that cuts the chain above a failing file (drops the import of a file that imports it) changes no file the
   error names, so it is not forgiven; it also changes an instruction file or an imported file, so it is held anyway.
@@ -288,8 +289,8 @@ none
   at the end, so a forgiven reading keeps all it counted and an unreadable file names every importer; D-061 says "a link
   or not a regular file" (the owner's yes) · #731
 - 2026-12-06 · MODIFIED · 0.4 after the round-1 reviews of #736 (the owner's pick of one more narrow review, and of
-  failing on a link at any reading). A link or an `other` fails closed at any reading from its file's folder, and so
-  does a `..` that steps back out of one (amends D3 of the 0.1 review for links; folders stay as they were). A word is
+  failing on a link at any reading). A link or an `other` fails closed at any reading from its file's folder. So
+  does a `..` that steps back out of one. This amends D3 of the 0.1 review for links; folders stay as they were. A word is
   cut at every mark, `_` added; HTML comments are read through; an `@` glued to an address that holds an `@` starts a
   word; a word over 4096 characters, a `*` name the tree holds and a work limit fail closed. The Threat model and Known
   limitations name the partial count a forgiven cap or unreadable file keeps. D-061's fail-closed and repair bullets
