@@ -285,6 +285,14 @@ test('ordinary imports stay far inside the work limit, and text made to slow the
   timed(() => throwsOn({ 'CLAUDE.local.md': '@a/'.repeat(300_000) }, /longer than 4096 characters/));
   // A megabyte of short runs of @: each scan is charged, though each word is seen before.
   timed(() => throwsOn({ 'CLAUDE.md': `${'@'.repeat(1000)} `.repeat(1000) }, /more import text/));
+  // Each character of text is work, though it holds no @.
+  timed(() => throwsOn({ 'CLAUDE.md': 'x'.repeat(4_000_001) }, /more import text/));
+  // Each @ is charged for the word it scans, though every word is too long to read: 3 million characters of text, and
+  // the scans past it.
+  timed(() => {
+    const flood = caught({ 'CLAUDE.md': `@${'a'.repeat(5000)}`.repeat(600) });
+    assert.ok(flood.errors.some((x) => /more import text/.test(x.message)), flood.errors.map((x) => x.message).join('\n'));
+  });
   // Many words that each name a folder the tree spells many ways.
   const variants = {};
   for (let i = 0; i < 60; i++) variants[`${String.fromCodePoint(0x1d400 + i % 26)}${i}/CLAUDE.local.md`] = '';
