@@ -13,7 +13,7 @@
 // - A change that is plain markdown runs `pnpm meta` and `pnpm check:prose` in place of `verify:fast` (#729, D-059): the checks
 //   markdown can break, not the test suites. Every path changed since the session's pinned base (merge-base to the working
 //   tree, untracked files too) must be a regular `.md` file outside every workspace package that is no gate or owner-only
-//   path, a lookalike included (docsOnly). Anything else, anything unreadable, no pin, no vale or no such script, runs
+//   path, a lookalike included, and no file an instruction file imports (docsOnly, importedAt; F-19, D-061). Anything else, anything unreadable, no pin, no vale or no such script, runs
 //   `verify:fast` as before. Its green and red caches are keyed apart from verify's, so neither stands in for the other.
 // - Anything that stops the gate from running (no pnpm) is reported, never swallowed (L-34).
 // - A package that declares dependencies but has no node_modules (a fresh worktree) blocks
@@ -112,6 +112,41 @@ function pinnedBase() {
   }
 }
 
+// The files the instruction files import (F-19, D-061), read by the one reader the PR check uses: the pin's tree, plus the
+// working tree's ignored CLAUDE.local.md files (an untracked one that is not ignored is a changed gate path already). A
+// path the pin lacks is looked up on disk, a link anywhere on it included. A word the reader cannot read plainly throws,
+// and docsOnly() takes the full path.
+async function importedAt(pin) {
+  const { gitTree, importsOf } = await import('../../../ci/checks/lib/instruction-imports.mjs');
+  const run = (args) => {
+    const r = git(...args);
+    if (r.status !== 0) throw new Error('git');
+    return r.stdout;
+  };
+  const t = gitTree(run, pin);
+  const local = run(['ls-files', '-z', '-o', '-i', '--exclude-standard', '--', ':(glob,icase)**/CLAUDE.local.md']).split('\0').filter(Boolean);
+  const onDisk = (p) => {
+    try {
+      const st = lstatSync(join(root, p));
+      return st.isSymbolicLink() ? 'link' : st.isDirectory() ? 'dir' : st.isFile() ? 'file' : 'other';
+    } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return 'missing';
+      throw e;
+    }
+  };
+  const kindOf = (p) => {
+    const k = t.kindOf(p);
+    return k === 'missing' ? onDisk(p) : k;
+  };
+  const textOf = (p) => {
+    if (t.kindOf(p) !== 'missing') return t.textOf(p);
+    const st = lstatSync(join(root, p));
+    if (!st.isFile() || st.size > 1 << 20) throw new Error('not a plain file');
+    return readFileSync(join(root, p), 'utf8');
+  };
+  return importsOf({ paths: [...t.paths, ...local], kindOf, textOf });
+}
+
 // The docs-only path (#729): `{ key }` when every changed path is plain markdown and the docs checks can run; `{ note }`
 // when it is plain markdown and they cannot, so verify:fast runs and the note says the prose check did not; null
 // otherwise. Fails closed: any doubt, error or unreadable input is null, the full path.
@@ -159,8 +194,9 @@ async function docsOnly() {
     const real = realpathSync(root);
     const dirs = ws.packages.flatMap((p) => [p.dir, relative(real, realpathSync(join(root, p.dir)))]);
     const inPackage = dirs.map((d) => `${canonical(d.split('\\').join('/')).replace(/\/+$/, '')}/`);
+    const imported = new Set((await importedAt(pin)).map(canonical));
     for (const p of paths.map(canonical)) {
-      if (gates.some((re) => re.test(p)) || named.includes(p) || inPackage.some((dir) => dir === '/' || p.startsWith(dir))) return null;
+      if (gates.some((re) => re.test(p)) || named.includes(p) || imported.has(p) || inPackage.some((dir) => dir === '/' || p.startsWith(dir))) return null;
     }
     const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
     const lacking = ['meta', 'check:prose'].filter((k) => typeof scripts[k] !== 'string');

@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { rowValue } from './clock.mjs';
 import { FEATURE_DIRS, LEAD, visible } from './feature-docs.mjs';
 import { frontmatter } from './frontmatter.mjs';
+import { gitTree, ImportError, importsOf } from './instruction-imports.mjs';
 import { docLines, versionLines } from './review-header.mjs';
 import { SPEC_PATH } from './spec-review.mjs';
 
@@ -281,6 +282,32 @@ export function changes(base, head, cwd = process.cwd()) {
     if (only.length) process.stderr.write(`gate-files: this pull request leaves no AGENT.md at the root, so the documents the base branch names still count (${only.join(', ')}): a pull request that changes one lists it under \`## Gate changes\`.\n`);
   }
   globs = [...new Set([...globs, ...named, ...namedDocs(tree, ' as checked out'), ...atTip])];
+  // The files the instruction files import (F-19, D-061), owner-only as the files that import them: read at the head, the
+  // base and the commit checked out. In CI that commit is the merge, which holds the base branch's tip and its imports, so
+  // the tip needs no reading of its own. A word the reader cannot read plainly fails the check. A reading elsewhere than the
+  // head that fails is forgiven only when this pull request changes a file each of its errors names (ImportError) and its
+  // own head reads cleanly: it is the repair, held to its head's imports and what that reading counted, as a row is above.
+  const treeOf = (rev) => gitTree((a) => git(...a), rev);
+  const ownImports = (() => {
+    try {
+      return importsOf(treeOf(head));
+    } catch (e) {
+      // Only the message, which shows no control or direction mark: the error's own fields would print the words raw.
+      if (e instanceof ImportError) throw new Error(`instruction imports at the head: ${e.message}`);
+      throw e;
+    }
+  })();
+  const importsAt = (rev, where) => {
+    try {
+      return importsOf(treeOf(rev));
+    } catch (e) {
+      if (!(e instanceof ImportError)) throw e;
+      if (!e.errors.every((x) => x.files.some((f) => files.includes(f)))) throw new Error(`instruction imports${where}: ${e.message}`);
+      process.stderr.write(`gate-files: instruction imports${where}: ${e.message.split('. ')[0]}. This pull request changes a file each error names, so its own imports and what that reading counted were used\n`);
+      return e.partial;
+    }
+  };
+  globs = [...new Set([...globs, ...ownImports, ...importsAt(base, ' on the base branch'), ...importsAt('HEAD', ' as checked out')])];
   const scripts = files.filter((f) => f.split('/').pop() === 'package.json' && scriptsAt(from, f) !== scriptsAt(head, f));
   // The feature docs whose `Version:` lines this pull request moves, for P1's spec-review rule (#464): a doc that is
   // gone at the head is not listed, and one the base lacks moves from no lines.

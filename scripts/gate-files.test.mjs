@@ -15,6 +15,7 @@ import { flat } from './lib/report-form.mjs';
 import { SPEC_PATH, unreviewedSpecs } from '../ci/checks/lib/spec-review.mjs';
 import { versionLines } from '../ci/checks/lib/review-header.mjs';
 import { canonical, changes, COLD_REVIEW_DEFAULT, gateGlobs, gateListed, gateMatcher, gateTouched, GUARD_GLOBS, SETTINGS, writeRules } from '../ci/checks/lib/gate-files.mjs';
+import { ImportError } from '../ci/checks/lib/instruction-imports.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const settings = readFileSync(SETTINGS, 'utf8');
@@ -536,6 +537,127 @@ test('unreviewedSpecs holds a ready PR whose spec has no current review of that 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// #731 (F-19, D-061): a file an instruction file imports is owner-only, so P1 holds it as it holds CLAUDE.md. A word the
+// reader cannot read plainly fails the check. A reading elsewhere than the head that fails is forgiven only for the pull
+// request that changes a file each of its errors names, when its own head reads cleanly.
+test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves the repository fails the check', () => {
+  git('switch', '-q', '-c', 'imports', head);
+  step('an import', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md\n');
+    put('docs/rules.md', 'one\n');
+  });
+  const [from, tip] = step('the imported file edited', () => put('docs/rules.md', 'two\n'));
+  const c = changes(from, tip, repo);
+  assert.ok(c.globs.includes('docs/rules.md'), 'the imported path is a glob');
+  assert.deepEqual(gateListed(c, settings), ['docs/rules.md']);
+  missing(runP1(from, tip, ''), 'docs/rules.md');
+  assert.equal(runP1(from, tip, '- `docs/rules.md` — the same: CLAUDE.md imports it.').status, 0);
+  // A file nothing imports stays a plain document.
+  const [f2, t2] = step('a plain document', () => put('docs/other.md', 'x\n'));
+  assert.deepEqual(gateListed(changes(f2, t2, repo), settings), []);
+  // Read at the base too: a pull request that drops the import and edits the file is still held to it.
+  const [f6, t6] = step('the import dropped, the file edited', () => {
+    put('CLAUDE.md', 'Rules: none\n');
+    put('docs/rules.md', 'three\n');
+  });
+  assert.ok(changes(f6, t6, repo).globs.includes('docs/rules.md'), 'the base\'s import was not read');
+  // A file the base imports but nobody has yet: the pull request that creates it is held.
+  step('an import of a file nobody has', () => put('CLAUDE.md', 'Rules: @docs/rules.md @docs/later.md\n'));
+  const [f8, t8] = step('the file created', () => put('docs/later.md', 'new\n'));
+  assert.deepEqual(gateListed(changes(f8, t8, repo), settings), ['docs/later.md']);
+  git('switch', '-q', '-c', 'imports-before-later', f6);
+
+  // The imported file leaves the repository with `..`: a pull request that keeps it is red, naming the file and the word.
+  const [, bad] = step('a bad import', () => put('docs/rules.md', 'see @../../outside.md\n'));
+  const [f3, t3] = step('an unrelated change', () => put('docs/other.md', 'y\n'));
+  assert.throws(() => changes(f3, t3, repo), /docs\/rules\.md: the import @"\.\.\/\.\.\/outside\.md" leaves the repository/);
+  // The repair changes that file, and its head reads cleanly: held to its own imports.
+  git('switch', '-q', '-c', 'imports-repair', bad);
+  const [f4, t4] = step('the repair', () => put('docs/rules.md', 'four\n'));
+  assert.ok(changes(f4, t4, repo).globs.includes('docs/rules.md'));
+  // A clean pull request checked out on a commit whose imports cannot be read is red: it changes no file that holds the word.
+  git('switch', '-q', '-c', 'imports-clean', f6);
+  const [f5, t5] = step('a clean change', () => put('docs/other.md', 'z\n'));
+  git('switch', '-q', '--detach', bad);
+  assert.throws(() => changes(f5, t5, repo), /instruction imports as checked out: docs\/rules\.md: .*leaves the repository/);
+  git('switch', '-q', 'imports-clean');
+
+  // A forgiven base keeps what it had counted: the repair drops CLAUDE.md's import of docs/keep.md and edits it.
+  git('switch', '-q', '-c', 'imports-partial', f6);
+  const [, badBase] = step('a base with a bad import beside a good one', () => {
+    put('CLAUDE.md', 'Rules: @docs/keep.md @docs/rules.md\n');
+    put('docs/keep.md', 'keep\n');
+    put('docs/rules.md', 'see @../../outside.md\n');
+  });
+  const [f9, t9] = step('the repair', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md\n');
+    put('docs/rules.md', 'fixed\n');
+    put('docs/keep.md', 'edited\n');
+  });
+  assert.equal(f9, badBase);
+  assert.ok(gateListed(changes(f9, t9, repo), settings).includes('docs/keep.md'), 'the forgiven base dropped what it had read');
+
+  // Two errors at the base: a pull request that repairs one of them is still red.
+  git('switch', '-q', '-c', 'imports-two', f6);
+  const [, twoBad] = step('a base with two bad imports', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md @docs/more.md\n');
+    put('docs/rules.md', 'see @../../outside.md\n');
+    put('docs/more.md', 'see @../../elsewhere.md\n');
+  });
+  const [f13, t13] = step('one repaired', () => {
+    put('docs/rules.md', 'fixed\n');
+    put('docs/more.md', 'still @../../elsewhere.md, now edited\n');
+  });
+  assert.equal(f13, twoBad);
+  assert.throws(() => changes(f13, t13, repo), /leaves the repository/, 'the head still holds an error');
+  git('switch', '-q', '-c', 'imports-two-half', twoBad);
+  const [f14, t14] = step('one repaired, the other left as it is', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md\n');
+    put('docs/rules.md', 'fixed\n');
+  });
+  // The head reads cleanly (it no longer imports docs/more.md), but docs/more.md's error at the base names a file it does not change.
+  assert.throws(() => changes(f14, t14, repo), /instruction imports on the base branch: docs\/rules\.md: /);
+
+  // The commit checked out is read too: in CI it is the merge, which holds the base branch's tip and its imports.
+  git('switch', '-q', '-c', 'imports-merge', f6);
+  const [f10, t10] = step('an edit to a file only the checkout imports', () => put('docs/z.md', 'z\n'));
+  git('switch', '-q', '-c', 'imports-tip', f6);
+  step('the tip imports it', () => put('CLAUDE.md', 'Rules: @docs/rules.md @docs/z.md\n'));
+  assert.ok(gateListed(changes(f10, t10, repo), settings).includes('docs/z.md'), 'the checked-out commit was not read');
+
+  // The head is read on its own: checked out on the base, a pull request that adds an import and the file is held to it.
+  git('switch', '-q', '-c', 'imports-own', f6);
+  const [f15, t15] = step('a new import and its file', () => {
+    put('CLAUDE.md', 'Rules: @docs/rules.md @docs/own.md\n');
+    put('docs/own.md', 'own\n');
+  });
+  git('switch', '-q', '--detach', f15);
+  assert.ok(gateListed(changes(f15, t15, repo), settings).includes('docs/own.md'), 'the head was not read');
+  // An error at the head says only its message: no direction mark from a word reaches the log.
+  git('switch', '-q', '-c', 'imports-marks', f6);
+  const [f16, t16] = step('a word with a direction mark that leaves the repository', () => put('CLAUDE.md', 'Rules: @docs/\u202egnp.md @../out.md\n'));
+  assert.throws(() => changes(f16, t16, repo), (e) => !(e instanceof ImportError) && /^instruction imports at the head: CLAUDE\.md: /.test(e.message) && !/\u202e/.test(`${e.message}${JSON.stringify(e)}`));
+
+  // A CLAUDE.md that is a link fails every pull request; the one that makes it a regular file importing the target is the
+  // repair (D-061, F-19 Known limitations).
+  git('switch', '-q', '-c', 'imports-linked-root', f6);
+  const [, linked] = step('CLAUDE.md a link to AGENTS.md', () => {
+    rmSync(join(repo, 'CLAUDE.md'));
+    put('AGENTS.md', 'shared\n');
+    symlinkSync('AGENTS.md', join(repo, 'CLAUDE.md'));
+  });
+  const [f11, t11] = step('an unrelated change', () => put('docs/other.md', 'w\n'));
+  assert.equal(f11, linked);
+  assert.throws(() => changes(f11, t11, repo), /CLAUDE\.md: this instruction file is a symlink .*write an @ line/);
+  git('switch', '-q', '-c', 'imports-linked-repair', linked);
+  const [f12, t12] = step('CLAUDE.md a regular file that imports AGENTS.md', () => {
+    rmSync(join(repo, 'CLAUDE.md'));
+    put('CLAUDE.md', '@AGENTS.md\n');
+  });
+  const c12 = changes(f12, t12, repo);
+  assert.ok(c12.globs.includes('AGENTS.md'), 'the repair is held to its own imports');
 });
 
 test.after(() => rmSync(repo, { recursive: true, force: true }));
