@@ -1792,17 +1792,17 @@ grammar.
 - **Two callers.** The pull request check counts each imported file as a gate file. The Stop hook takes the full
   `verify:fast` path when one changes. This closes D-059's import known limitation. D-059's text stays as it was.
 - **Fails closed** on what it cannot read plainly: an import that leaves the repository with `..` or steps back out of
-  a link with it, an instruction file that is a link or not a regular file, a folder that the whole word or its anchor
+  a link or a submodule with it, an instruction file that is a link or not a regular file, a folder that the whole word or its anchor
   names, a link or anything else that is neither a file nor a folder on any reading from the importing file's folder,
-  a name with `*` that the tree holds, an unreadable file, a word longer than 4096 characters, more than 500 imported
+  a path with `*` that reaches anything the tree holds, an unreadable file, a word longer than 4096 characters, more than 500 imported
   files, and more import text than the reader follows. The pull request check goes red, and the Stop hook takes the full
   path. A name outside ASCII counts as a path, compared in canonical form.
 - **A missing file still counts.** A pull request that creates it is held.
 - **A repair passes.** An error the pull request check reads away from the pull request's own head is forgiven when the
   pull request changes a file the error names and its own head reads cleanly. The file is the one holding the word, an
   instruction file that is a link or not a regular file, or an unreadable file and the files that import it. Past 500
-  files or the reader's work limit, it is every file read. A forgiven reading keeps what it had counted, which leaves out the
-  imports past the cap or the unreadable file (F-19 Known limitations).
+  files or the reader's work limit, it is every file read or queued. A forgiven reading keeps what it had counted,
+  which leaves out the imports past the cap, the work limit or the unreadable file (F-19 Known limitations).
 
 Why: an imported file is read as instructions, exactly as the file that imports it is (#729, #731).
 
@@ -1811,6 +1811,9 @@ repository. No pull request can change a home file, and an absolute path differs
 
 Known limitation: the base guard and the harness's edit prompts still count no imported file. The guard counts no prose
 at all, `CLAUDE.md` included. The edit prompts are fixed paths.
+
+Known limitation: the reader counts the forms F-19's grammar lists, checked against Claude Code 2.1.322. A form only
+Claude Code's reader accepts is counted on #658 as one class (the owner, 2026-12-06).
 
 ## Week 1 — decide before M1 closes
 
