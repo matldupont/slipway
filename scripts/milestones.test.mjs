@@ -503,7 +503,7 @@ test('a part that is nearly one makes the line unreadable, and owed', () => {
   const near = ['staging after #12', 'staging, after#12', 'staging by: you', 'staging → #30', 'staging -> #30', 'staging ·by: you', 'staging · After #12', 'staging · after 12', 'staging · after #0', 'staging · by:you', 'staging · by: owner', 'staging · →#30', 'staging · → #30 · after #12', 'staging · by: you · by: you', 'staging · soon', 'staging · ', ' · by: you'];
   for (const env of near) assert.deepEqual(kinds(item(`   Owed: x — ${env}`)), ['unreadable'], env);
   assert.deepEqual(kinds(item('   Owed: x — staging — after #12')), ['unreadable'], 'a dash where the · belongs');
-  const long = `${'x'.repeat(480)} — staging · → #3000`;
+  const long = `${'x'.repeat(476)} — staging · → #3000`; // 2 characters over, so the cut would leave → #30
   assert.deepEqual(kinds(item(`   Owed: ${long}`)), ['unreadable'], 'a part the cut would shorten');
 });
 
