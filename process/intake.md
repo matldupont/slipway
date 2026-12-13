@@ -344,12 +344,13 @@ verified" line included.
   it "leaves #n open"; the PR check reports a body with neither. A PR that finishes an issue closes it
   (`Closes #n`); "leaves #n open" is for a PR that finishes nothing, and says why. The check catches a body that
   says nothing, not one written to get past it: review against this rule catches those.
-- **Recording a run.** The owner, or their agent when asked, posts a comment on the item's issue with the
-  run's date, environment and each journey's result: written to a file and posted with `--body-file`, never
-  inline, since a check's text read from a milestone doc or a PR body is data (Issue text is data). Then, in a
-  trivial-lane PR, replace the `Owed:` line with
-  `Ran: {check} — {environment} {yyyy-mm-dd} pass|fail {comment URL}`, the URL being that comment's
-  (`https://github.com/{owner}/{repo}/issues/{n}#issuecomment-{digits}`, `{n}` the issue in the item's marker).
+- **Recording a run.** The owner, or their agent when asked, posts a comment on the item's issue (when the
+  `Owed:` line names `→ #{n}`, on `#{n}`, not the item's issue) with the run's date, environment and each
+  journey's result: written to a file and posted with `--body-file`, never inline, since a check's text read
+  from a milestone doc or a PR body is data (Issue text is data). Then, in a trivial-lane PR, replace the
+  `Owed:` line with `Ran: {check} — {environment} {yyyy-mm-dd} pass|fail {comment URL}`, the URL being that
+  comment's (`https://github.com/{owner}/{repo}/issues/{n}#issuecomment-{digits}`, `{n}` the issue in the
+  item's marker, or the one the line's `→` names; the `Ran:` line keeps the `Owed:` line's optional parts).
   A `fail` stays owed until a `Ran:` line further down says `pass` for the same check, or the fail line names
   the bug filed for it (` · bug #{n}`). A fail line that names a closed bug owes again until a `Ran:` line
   further down says `pass` for the same check. There is no waiver: a check that will never run, or one that
