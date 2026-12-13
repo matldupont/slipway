@@ -117,12 +117,12 @@ export function newTests(reported, read, { added, removedAfter }, text) {
     return { name: t.name, line: found?.first ?? t.line, at: { line: t.line, column: t.column }, run: t.status === undefined || !notRun(t.status), skip: found?.skip === true, read: Boolean(found), untrusted };
   });
   // A test call the runner places no test in, changed or not: gated by a condition, an empty table, or never called
-  // (§3.5). In a file whose places are not trusted, the step cannot tell such a call from one whose tests ran, so it
-  // names only the changed ones.
-  // `changed` when the diff touches one of its lines; `text`, the call's own text; `once` when no other call of the
-  // file has that text, whitespace aside, so the text names this call (D-057, #722).
+  // (§3.5). In a file whose places are not trusted, such a call may have run, so only the changed ones are named.
+  // `changed`: the diff touches its lines; `text`: its own; `once`: no other call has it, whitespace aside (D-057, #722).
   const own = (c) => text.slice(c.start, c.end);
-  const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owner.includes(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), once: calls.filter((o) => bare(own(o)) === bare(own(c))).length === 1 }));
+  const times = new Map();
+  for (const b of calls.map((c) => bare(own(c)))) times.set(b, (times.get(b) ?? 0) + 1);
+  const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owner.includes(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), once: times.get(bare(own(c))) === 1 }));
   return { groups, untrusted, unreported };
 }
 

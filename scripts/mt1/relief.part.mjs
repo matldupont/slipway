@@ -5,6 +5,8 @@
 // calls share, on either side, relieves nothing (#726's review). Inert stand-in fixtures, judged by MT1 --run.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { spans } from '../../ci/checks/lib/mutants.mjs';
+import { newTests } from '../../ci/checks/lib/mutation-tests.mjs';
 import { CART, project, testFile } from '../mutation/project.mjs';
 import { CHANGED, FILE, mt1, removeAll } from './run.part.mjs';
 
@@ -152,4 +154,15 @@ test('a base file the step cannot read gives no relief, and a call the head puts
   assert.deepEqual(judged(broken), LEFT, broken.out);
   const skipped = judge(t, `${testFile(['old'])}\n${gated()}`, `${testFile(['old'])}\ndescribe.skip('d', () => {\n${gated()}});\n`);
   assert.deepEqual(judged(skipped), [0, [], [`${FILE}#not-judged/skipped`]], skipped.out);
+});
+
+// The pairwise count took over 20 s on this input, so the limit has a wide margin on either side (#727).
+test('the calls of a file are counted once: 10,000 one-line calls take under 2 s, and a shared text is still not once (#727)', () => {
+  const text = `${ONE.repeat(10000)}if (process.env.NOT_SET) it('alone', () => {});\n`;
+  const read = spans('a.test.ts', text);
+  const start = performance.now();
+  const { unreported } = newTests([], read, { added: new Set(), removedAfter: [] }, text);
+  const seconds = (performance.now() - start) / 1000;
+  assert.deepEqual([unreported.length, unreported.filter((c) => c.once).map((c) => c.line)], [10001, [10001]]);
+  assert.ok(seconds < 2, `newTests took ${seconds.toFixed(1)} s`);
 });
