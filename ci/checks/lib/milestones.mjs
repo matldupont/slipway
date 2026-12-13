@@ -124,7 +124,7 @@ export function contents(md) {
     const check = Boolean(item) && !open && (indented || under) && CHECK_LINE.test(line.replace(INVISIBLE, '').trimStart().slice(0, CHECK_MAX));
     if (open) items.push({ n: Number(open[1]), text: open[2], lines: [] });
     // A line too long to read whole must not lose a part to the cut and keep the rest (#706).
-    else if (check) item.lines.push({ line: cut, indented, partsCut: line.trim().length > CHECK_MAX && NEAR_PART.test(line) });
+    else if (check) item.lines.push({ line: cut, indented, partsCut: line.trim().length > CHECK_MAX && NEAR_PART.test(line.slice(line.lastIndexOf(' — ') + 3)) });
     else if (item && indented) item.text += ' ' + line.trim();
     under = Boolean(open) || check || (Boolean(item) && indented);
   }
@@ -150,7 +150,9 @@ export const citedFeatures = (text) => [...fold(text).matchAll(/\bF-(\d+)\b/g)].
 // The optional parts after a check line's environment, each at most once, in this order (#706).
 const PARTS = /^(?: · after (?:#([1-9]\d{0,8})|(deploy)))?(?: · by: (you))?(?: · → #([1-9]\d{0,8}))?$/;
 // One of those parts left inside the environment: a missing or mistyped ` · `. Unreadable, so owed.
-const NEAR_PART = /·|→|->|(?<![a-z])(?:by:|after\s*#)/i;
+const NEAR_PART = /·|→|->|(?<![a-z])(?:by:|by\s+you(?![a-z])|after\s*(?:#|deploy(?![a-z])))/i;
+// A part written before the ` — `, where it would be read as the check's text and lost.
+const MISPLACED = /·\s*(?:after\s*(?:#|deploy(?![a-z]))|by:|→)/i;
 // `{ env, after?, by?, record? }` for the text after the ` — `, or null when a part is nearly one. `after` is an
 // issue number or 'deploy'; a part the line does not have is left out.
 function readParts(tail) {
@@ -185,7 +187,7 @@ function readCheck(line, at) {
   const dash = rest.lastIndexOf(' — ');
   const check = dash < 0 ? '' : rest.slice(0, dash).trim();
   const parts = dash < 0 ? null : readParts(rest.slice(dash + 3).trim());
-  if (!check || !parts) return null;
+  if (!check || !parts || MISPLACED.test(check)) return null;
   if (kind === 'ran') {
     const url = run.url.match(COMMENT_URL);
     if (!url || Number(url[2]) !== (parts.record ?? at.issue)) return null;

@@ -423,10 +423,12 @@ for (const { item, owes } of checkItems) {
   const row = (kind, cs, what) => {
     // Every check in `cs` has the same optional parts (#706), each a validated number or a fixed word.
     const { after, by, record } = cs[0] ?? {};
-    const does = record ? CHECK_DOES[kind].replace('on its issue', `on #${record}`) : CHECK_DOES[kind];
+    // The `→` issue is in the item's repository, so another repository's never prints as a bare #n.
+    const on = record ? `#${record}${marker(item.text)?.repo ? ' in the other repository' : ''}` : '';
+    const does = on ? CHECK_DOES[kind].replace('on its issue', `on ${on}`) : CHECK_DOES[kind];
     const base = `${kind}:${issue ?? 'none'}:${itemNumber(item) ?? 'unreadable'}`;
     const key = checkShort.has(base) ? `${base}:${checkShort.size}` : base;
-    const short = [at, what, ...envs(cs), ...(record ? [`result on #${record}`] : [])].join(' · ');
+    const short = [at, what, ...envs(cs), ...(on ? [`result on ${on}`] : [])].join(' · ');
     // Under its header a row is short; beside the main step it stands alone, so it says what to do (checkRows below).
     checkShort.set(key, short);
     // An owed check in staging or production is the owner's to run; any other environment stays you or an agent (#682).
@@ -565,8 +567,9 @@ function next() {
           const named = `${at.slice(0, 3).join(', ')}${at.length > 3 ? `, and ${at.length - 3} more` : ''}${envs.length ? ` (${envs.join(', ')})` : ''}.`;
           const all = left.flat();
           const who = envs.length || all.some((c) => c.by) ? 'you' : 'you or an agent';
-          const how = all.some((c) => c.after !== undefined || c.record) ? 'See each row for its wait and issue, then comment the result and change Owed to Ran.' : 'Run each once its code has merged, comment the result on its issue, and change Owed to Ran.';
-          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} ${how} Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
+          const over = all.some((c) => c.after !== undefined) ? ' and its wait is over' : '';
+          const where = all.some((c) => c.record) ? 'where its row says' : 'on its issue';
+          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Run each once its code has merged${over}, comment the result ${where}, and change Owed to Ran. Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
         }
       }
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);

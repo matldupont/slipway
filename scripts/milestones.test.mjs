@@ -12,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contents, marker, moved, owing, readMilestoneModel, readMilestones, started } from '../ci/checks/lib/milestones.mjs';
+import { nextFormBreaks } from '../ci/checks/lib/next-form.mjs';
 import { readDeadlines, readRisks } from '../ci/checks/lib/risks.mjs';
 import { excerpt } from '../ci/checks/lib/report.mjs';
 import { flat } from './lib/report-form.mjs';
@@ -503,8 +504,13 @@ test('a part that is nearly one makes the line unreadable, and owed', () => {
   const near = ['staging after #12', 'staging, after#12', 'staging by: you', 'staging → #30', 'staging -> #30', 'staging ·by: you', 'staging · After #12', 'staging · after 12', 'staging · after #0', 'staging · by:you', 'staging · by: owner', 'staging · →#30', 'staging · → #30 · after #12', 'staging · by: you · by: you', 'staging · soon', 'staging · ', ' · by: you'];
   for (const env of near) assert.deepEqual(kinds(item(`   Owed: x — ${env}`)), ['unreadable'], env);
   assert.deepEqual(kinds(item('   Owed: x — staging — after #12')), ['unreadable'], 'a dash where the · belongs');
+  for (const env of ['production after deploy', 'staging, after deploy', 'staging by you', 'staging (by you)']) assert.deepEqual(kinds(item(`   Owed: x — ${env}`)), ['unreadable'], env);
+  for (const check of ['x · after #12', 'x · after deploy', 'x · by: you', 'x · → #30']) assert.deepEqual(kinds(item(`   Owed: ${check} — staging`)), ['unreadable'], 'a part before the dash');
+  assert.deepEqual(kinds(item('   Owed: sign in · book, standby you, after deployment — staging after deployment')), ['owed'], 'free text that only looks alike');
   const long = `${'x'.repeat(476)} — staging · → #3000`; // 2 characters over, so the cut would leave → #30
   assert.deepEqual(kinds(item(`   Owed: ${long}`)), ['unreadable'], 'a part the cut would shorten');
+  assert.deepEqual(kinds(item(`   Owed: a · b → c — staging ${'x'.repeat(500)}`)), ['owed'], 'a long line with no part reads as before, whatever its check text holds');
+  assert.deepEqual(kinds(item('   Owed: x — staging ⋅ after deploy')), ['unreadable'], 'a look-alike dot');
 });
 
 test('a Ran: line takes the same parts, and with → its comment is on that issue', () => {
@@ -515,4 +521,41 @@ test('a Ran: line takes the same parts, and with → its comment is on that issu
   assert.deepEqual(kinds(item(`   Ran: a — staging · → #30 2026-10-02 pass ${URL13}`)), ['unreadable'], 'the item’s issue is not the one named');
   assert.deepEqual(kinds(item(`   Ran: a — staging 2026-10-02 pass ${on30}`)), ['unreadable'], 'another issue, with no → part');
   assert.equal(owing(item(`   Ran: a — staging · by: you 2026-10-02 fail ${URL13}`, `   Ran: a — staging 2026-10-03 pass ${URL13}`)).length, 0, 'a pass clears a failed run whatever the parts');
+});
+
+// #706, the review of #748: what each row and Next say when an item's checks differ in their parts.
+test('status: one row per set of parts, another repository\'s → issue is never a bare #n, and Next keeps the merge wait', () => {
+  const src = join(SRC, 'ci', 'fixtures', 'status', 'owed-record');
+  const root = mkdtempSync(join(tmpdir(), 'milestones-owed-parts-'));
+  const file = join(root, 'docs', 'milestones', 'M2-booking.md');
+  const status = (contents) => {
+    writeFileSync(file, readFileSync(src + '/docs/milestones/M2-booking.md', 'utf8').replace(/## Contents[\s\S]*$/, `## Contents\n\n${contents}`));
+    const r = spawnSync(process.execPath, [join(SRC, 'ci', 'status.mjs'), root], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: '2026-03-10', CHECK_NOW: '', TZ: 'UTC' } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.split('\n');
+  };
+  const rows = (lines) => lines.filter((l) => /^- \(.*item \d/.test(l)).map((l) => l.replace(/ (?:It can start now|It blocks).*/, ''));
+  try {
+    cpSync(src, root, { recursive: true });
+    const fail = (date, part) => `   Ran: z — local${part} ${date} fail https://github.com/acme/walks/issues/${part.includes('#30') ? 30 : 12}#issuecomment-1`;
+    const mixed = status(`1. A (F-01) · #12\n   Owed: a — local\n   Owed: b — local · by: you\n   Owed: c — local · → #30\n${fail('2026-03-09', '')}\n${fail('2026-03-08', ' · → #30').replace('z — ', 'y — ')}\n`);
+    assert.deepEqual(rows(mixed), [
+      '- (you or an agent) #12 · item 1 · 1 owed.',
+      '- (you) #12 · item 1 · 1 owed.',
+      '- (you or an agent) #12 · item 1 · 1 owed · result on #30.',
+      '- (you or an agent) #12 · item 1 · 1 failed (2026-03-09).',
+      '- (you or an agent) #12 · item 1 · 1 failed (2026-03-08) · result on #30.',
+    ]);
+    const other = status('1. A (F-01) · other/repo#13\n   Owed: a — local · → #30\n');
+    assert.deepEqual(rows(other), ['- (you or an agent) other repo · item 1 · 1 owed · result on #30 in the other repository.']);
+    const next = (contents) => status(contents).find((l) => l.startsWith('**Next:**'));
+    assert.match(next('1. A (F-01) · #12\n   Owed: a — local · → #30\n'), / Run each once its code has merged, comment the result where its row says, and change Owed to Ran\. /);
+    // The longest form still holds the Next line's 260 characters.
+    const five = ['#1234', '#1235', '#1236', '#1237', '#1238'].map((n, i) => `${i + 1}. A (F-01) · ${n}\n   Owed: a — staging · after deploy · → #30\n   Owed: b — production\n`).join('');
+    const longest = next(five);
+    assert.match(longest, / once its code has merged and its wait is over, comment the result where its row says, /);
+    assert.deepEqual(nextFormBreaks(longest.replace('**Next:** ', '')), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
