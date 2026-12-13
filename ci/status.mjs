@@ -421,22 +421,29 @@ for (const { item, owes } of checkItems) {
   const [owed, failed, unreadable] = ['owed', 'ran', 'unreadable'].map((k) => owes.filter((c) => c.kind === k));
   const envs = (cs) => CHECK_ENVS.filter((e) => cs.some((c) => c.env === e));
   const row = (kind, cs, what) => {
+    // Every check in `cs` has the same optional parts (#706), each a validated number or a fixed word.
+    const { after, by, record } = cs[0] ?? {};
+    const does = record ? CHECK_DOES[kind].replace('on its issue', `on #${record}`) : CHECK_DOES[kind];
     const base = `${kind}:${issue ?? 'none'}:${itemNumber(item) ?? 'unreadable'}`;
     const key = checkShort.has(base) ? `${base}:${checkShort.size}` : base;
-    const short = [at, what, ...envs(cs)].join(' · ');
+    const short = [at, what, ...envs(cs), ...(record ? [`result on #${record}`] : [])].join(' · ');
     // Under its header a row is short; beside the main step it stands alone, so it says what to do (checkRows below).
     checkShort.set(key, short);
     // An owed check in staging or production is the owner's to run; any other environment stays you or an agent (#682).
-    const who = kind === 'owed-check' && envs(cs).length ? 'you' : undefined;
-    return owe(kind, { key, who, files: [`docs/milestones/${cur.file}`] }, `${CHECK_DOES[kind]}: ${short}.`);
+    const who = by || (kind === 'owed-check' && envs(cs).length) ? 'you' : undefined;
+    const waits = after === undefined ? {} : { waits: after === 'deploy' ? 'a deploy' : `#${after}` };
+    return owe(kind, { key, who, ...waits, files: [`docs/milestones/${cur.file}`] }, `${does}: ${short}.`);
   };
-  if (owed.length) checkRows.owed.push(row('owed-check', owed, `${owed.length} owed`));
-  if (failed.length) checkRows.failed.push(row('failed-check', failed, `${failed.length} failed (${[...new Set(failed.map((c) => c.date))].sort().reverse().slice(0, 2).join(', ')})`));
+  // One row per set of parts, so a row never says a wait, a person or an issue that only some of its checks have.
+  const byParts = (cs) => [...Map.groupBy(cs, (c) => `${c.after ?? ''} ${c.by ?? ''} ${c.record ?? ''}`).values()];
+  for (const cs of byParts(owed)) checkRows.owed.push(row('owed-check', cs, `${cs.length} owed`));
+  for (const cs of byParts(failed)) checkRows.failed.push(row('failed-check', cs, `${cs.length} failed (${[...new Set(cs.map((c) => c.date))].sort().reverse().slice(0, 2).join(', ')})`));
   if (unreadable.length) checkRows.unreadable.push(row('unreadable-check', [], `${unreadable.length} unreadable`));
 }
 const checkFile = cur ? `docs/milestones/${named(cur.file)}` : '';
+const recordsElsewhere = checkItems.some((c) => c.owes.some((o) => o.record));
 const checkHeads = {
-  owed: `Owed checks (${checkFile}): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.`,
+  owed: `Owed checks (${checkFile}): run each, comment the result on its issue${recordsElsewhere ? ', or the one its row names' : ''}, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.`,
   failed: `Failed checks (${checkFile}): fix and run each again, file the bug and name it on the Ran line, or, when the owner accepts the result, remove its line in a pull request that records that decision.`,
   unreadable: `Unreadable check lines (${checkFile}): each counts as owed. Write it as Owed: or Ran:.`,
 };
@@ -556,8 +563,10 @@ function next() {
           const envs = CHECK_ENVS.filter((e) => left.some((o) => o.some((c) => c.env === e)));
           const at = live.filter((_, k) => left[k].length).map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });
           const named = `${at.slice(0, 3).join(', ')}${at.length > 3 ? `, and ${at.length - 3} more` : ''}${envs.length ? ` (${envs.join(', ')})` : ''}.`;
-          const who = envs.length ? 'you' : 'you or an agent';
-          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Run each once its code has merged, comment the result on its issue, and change Owed to Ran. Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
+          const all = left.flat();
+          const who = envs.length || all.some((c) => c.by) ? 'you' : 'you or an agent';
+          const how = all.some((c) => c.after !== undefined || c.record) ? 'See each row for its wait and issue, then comment the result and change Owed to Ran.' : 'Run each once its code has merged, comment the result on its issue, and change Owed to Ran.';
+          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} ${how} Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
         }
       }
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);

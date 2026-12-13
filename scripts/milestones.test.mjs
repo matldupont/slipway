@@ -484,3 +484,35 @@ test('Next names the owed checks only when every started item owes nothing else'
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// #706: the optional parts after a check line's environment, `· after`, `· by: you` and `· → #n`, in that order.
+const parts = (c) => ({ kind: c.kind, env: c.env, after: c.after, by: c.by, record: c.record });
+test('an Owed: line is read with what it waits on, who runs it and the issue that records it, each optional', () => {
+  const i = item('   Owed: a — staging · after #12 · by: you · → #30', '   Owed: b — staging · after deploy', '   Owed: c — local · by: you', '   Owed: d — local · → #30', '   Owed: e — staging');
+  assert.deepEqual(i.checks.map(parts), [
+    { kind: 'owed', env: 'staging', after: 12, by: 'you', record: 30 },
+    { kind: 'owed', env: 'staging', after: 'deploy', by: undefined, record: undefined },
+    { kind: 'owed', env: 'local', after: undefined, by: 'you', record: undefined },
+    { kind: 'owed', env: 'local', after: undefined, by: undefined, record: 30 },
+    { kind: 'owed', env: 'staging', after: undefined, by: undefined, record: undefined },
+  ]);
+  assert.deepEqual(Object.keys(i.checks[4]), ['kind', 'check', 'env', 'date', 'result', 'url', 'bug', 'line'], 'a line with no part has no part field');
+});
+
+test('a part that is nearly one makes the line unreadable, and owed', () => {
+  const near = ['staging after #12', 'staging, after#12', 'staging by: you', 'staging → #30', 'staging -> #30', 'staging ·by: you', 'staging · After #12', 'staging · after 12', 'staging · after #0', 'staging · by:you', 'staging · by: owner', 'staging · →#30', 'staging · → #30 · after #12', 'staging · by: you · by: you', 'staging · soon', 'staging · ', ' · by: you'];
+  for (const env of near) assert.deepEqual(kinds(item(`   Owed: x — ${env}`)), ['unreadable'], env);
+  assert.deepEqual(kinds(item('   Owed: x — staging — after #12')), ['unreadable'], 'a dash where the · belongs');
+  const long = `${'x'.repeat(480)} — staging · → #3000`;
+  assert.deepEqual(kinds(item(`   Owed: ${long}`)), ['unreadable'], 'a part the cut would shorten');
+});
+
+test('a Ran: line takes the same parts, and with → its comment is on that issue', () => {
+  const on30 = 'https://github.com/acme/walks/issues/30#issuecomment-1';
+  const ran = item(`   Ran: a — staging · after #12 · → #30 2026-10-02 pass ${on30}`);
+  assert.deepEqual(kinds(ran), ['ran']);
+  assert.equal(ran.checks[0].record, 30);
+  assert.deepEqual(kinds(item(`   Ran: a — staging · → #30 2026-10-02 pass ${URL13}`)), ['unreadable'], 'the item’s issue is not the one named');
+  assert.deepEqual(kinds(item(`   Ran: a — staging 2026-10-02 pass ${on30}`)), ['unreadable'], 'another issue, with no → part');
+  assert.equal(owing(item(`   Ran: a — staging · by: you 2026-10-02 fail ${URL13}`, `   Ran: a — staging 2026-10-03 pass ${URL13}`)).length, 0, 'a pass clears a failed run whatever the parts');
+});

@@ -50,6 +50,8 @@ or says `(no feature: <reason>)` — F1 checks this for active and closed milest
 
 An item moved to another milestone keeps its line and ends it ` · moved to M<n>#<item>`, for example ` · moved to M4.1#2`. Status never offers it to start, and the close does not count it as owed. Move its `Owed:` and `Ran:` lines under the item at the destination. That item keeps the same issue marker, so a `Ran:` link still reads. `pnpm meta` goes red while any line is left under it.
 
+An `Owed:` line may end with up to 3 optional parts, in this order: `Owed: {check} — {environment} · after #{n} · by: you · → #{n}`. `· after #{n}` or `· after deploy` says what it waits on. Status does not check that until it reads GitHub, so remove the part once the wait is over. `· by: you` says you run it. `· → #{n}` names the issue that records the result. A `Ran:` line takes the same parts before its date, and with `→` its comment link is on that issue. A part written any other way makes the line unreadable, and unreadable counts as owed.
+
 1. <…> (F-<…>)
 
 ## No-gos
