@@ -1819,11 +1819,11 @@ Claude Code's reader accepts is counted on #658 as one class (the owner, 2026-12
 
 Amends: F-09
 
-D-024 puts a deferred check's result in a comment on the item's issue. On a project on slipway a check was recorded on another issue, and status named the wrong one (#706).
+A deferred check's result goes in a comment on the item's issue (D-024). On a project on slipway a check was recorded on another issue, and status named the wrong one (#706).
 
 - **The line names the issue.** An `Owed:` or `Ran:` line ending ` · → #n` records its result on #n. A `Ran:` line with that part reads only with a link to a comment on #n; a comment on the item's issue does not count for it.
-- **This is looser than D-024 in one way.** Whoever writes the line chooses the issue. `pnpm meta` reads no network (D-022), so it cannot tell whether #n exists or belongs to this work. The owner reads the link when the `Ran:` pull request merges, as before.
-- **Nothing else in D-024 changes.** A `fail` stays owed, a closed milestone with an owed check fails, and there is no waiver.
+- **This is looser in one way than always using the item's issue (D-024).** Whoever writes the line chooses the issue. `pnpm meta` reads no network (D-022), so it cannot tell whether #n exists or belongs to this work. The owner reads the link when the `Ran:` pull request merges, as before.
+- **Nothing else changes about when a check is owed (D-024).** A `fail` stays owed, a closed milestone with an owed check fails, and there is no waiver.
 
 Declined: `→ #n` changing the status row only, with the result still on the item's issue. The row and the rule would disagree.
 
