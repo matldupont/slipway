@@ -37,10 +37,11 @@ export function scalar(v = '') {
   return hash < 0 ? s : s.slice(0, hash).trimEnd();
 }
 
-// An opening quote whose partner is nowhere in what `scalar` reads, so the quote would be read as text.
+// A value that opens with a quote, does not close before its end or a comment, and would be read with that
+// one quote left in it. Asked of the raw value: a closed one may hold a lone quote of either kind.
 const unclosed = (v) => {
-  const s = scalar(v);
-  return quoted(v) && quoted(s) && s.indexOf(s[0], 1) < 0;
+  const s = String(v).trim();
+  return quoted(s) && closing(s) < 0 && scalar(s).indexOf(s[0], 1) < 0;
 };
 
 /**
@@ -54,7 +55,7 @@ export function readList(src, [first, ...fields], { strict = false, openers = []
   let cur = null;
   let lists = 0;
   const value = (raw, line) => {
-    if (strict && unclosed(raw)) throw new Error(`line ${line}: cannot read a value with an opening quote and no closing quote`);
+    if (strict && unclosed(raw)) throw new Error(`line ${line}: cannot read a value that opens with a quote and has no closing quote at its end`);
     return scalar(raw);
   };
   src.split(/\r?\n/).forEach((line, i) => {

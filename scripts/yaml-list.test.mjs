@@ -52,6 +52,10 @@ test('a quoted value keeps a " #" inside it, and loses only the comment after it
     ["'it's # 1'", "it's # 1"],
     ['""', ''],
     ['"a" b', '"a" b'],
+    [`"'tis ours"`, "'tis ours"],
+    [`"'tis # c"`, "'tis # c"],
+    [`'"a'`, '"a'],
+    [`"'"`, "'"],
   ]) {
     assert.equal(scalar(raw), want, raw);
     const [e] = readList(`exceptions:\n  - id: ${raw}\n    reason: ${raw}\n`, KEYS, { strict: true });
@@ -61,8 +65,8 @@ test('a quoted value keeps a " #" inside it, and loses only the comment after it
 
 test('strict throws and names the line for an opening quote with no closing quote', () => {
   for (const raw of ['"a', "'a # b", '"a # b" c', '"', "'tis # c"]) {
-    assert.throws(() => readList(`exceptions:\n  - id: ${raw}\n`, KEYS, { strict: true }), /line 2: cannot read a value with an opening quote/, raw);
-    assert.throws(() => readList(`exceptions:\n  - id: a\n    reason: ${raw}\n`, KEYS, { strict: true }), /line 3: cannot read a value with an opening quote/, raw);
+    assert.throws(() => readList(`exceptions:\n  - id: ${raw}\n`, KEYS, { strict: true }), /line 2: cannot read a value that opens with a quote/, raw);
+    assert.throws(() => readList(`exceptions:\n  - id: a\n    reason: ${raw}\n`, KEYS, { strict: true }), /line 3: cannot read a value that opens with a quote/, raw);
     assert.equal(readList(`exceptions:\n  - id: ${raw}\n`, KEYS).length, 1, raw);
   }
   assert.equal(readList('exceptions:\n  - id: a "b\n    reason: don\'t # c\n', KEYS, { strict: true })[0].reason, "don't");
