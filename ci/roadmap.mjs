@@ -11,7 +11,7 @@
 // a `reason=` line when a row is there and does not count; the workflow reads only `enabled`.
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today as localToday } from './checks/lib/clock.mjs';
 import { compareMilestones, milestoneKey, readMilestoneModel } from './checks/lib/milestones.mjs';
