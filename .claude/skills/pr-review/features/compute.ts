@@ -62,6 +62,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { escapeControl } from "../../../../ci/checks/lib/report.mjs";
 
 // ============================================================================
@@ -2289,7 +2290,8 @@ const isMain =
   (typeof Bun !== "undefined" && Bun.main === import.meta.filename) ||
   (typeof Bun === "undefined" &&
     typeof import.meta.url === "string" &&
-    import.meta.url === `file://${process.argv[1]}`);
+    process.argv[1] !== undefined &&
+    realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)));
 
 if (isMain) {
   main();

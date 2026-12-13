@@ -688,13 +688,33 @@ test('each lib script prints the same through a linked folder as from its real p
   assert.equal(runWith(keep, link, 'issue-body.mjs', '--follow-up', body), 'follow-up: confirmed\n');
 });
 
-test('importing either lib script runs nothing from its main block', (t) => {
+const MAIN_GUARDED = ['ci/roadmap.mjs', 'ci/work-order.mjs', '.claude/skills/pr-review/features/compute.ts'];
+
+test('a script reached through a linked folder answers --help as it does from the real path', (t) => {
+  // #746: the same mistake as #740, in the three scripts it left.
+  const tmp = mkdtempSync(join(tmpdir(), 'linked-help-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const link = join(tmp, 'linked');
+  symlinkSync(SRC, link, 'junction');
+  const help = (flags, root, script) => {
+    const r = spawnSync(process.execPath, [...flags, join(root, script), '--help'], { encoding: 'utf8' });
+    return [r.status, r.stdout, r.stderr];
+  };
+  for (const script of MAIN_GUARDED) {
+    const real = help([], SRC, script);
+    assert.match(real[1] + real[2], /usage:/i, `${script}: the real path must print its usage, or the pair compares nothing`);
+    assert.deepEqual(help([], link, script), real, script);
+    assert.deepEqual(help(['--preserve-symlinks-main'], link, script), real, `${script} --preserve-symlinks-main`);
+  }
+});
+
+test('importing a script with a main block runs nothing from it', (t) => {
   // From a file, argv[1] is set and the main-block comparison runs; from `-e`, it is unset.
   const tmp = mkdtempSync(join(tmpdir(), 'importer-'));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const importer = join(tmp, 'importer.mjs');
-  for (const script of ['gate-files.mjs', 'issue-body.mjs']) {
-    const code = `await import(${JSON.stringify(pathToFileURL(join(SRC, 'ci/checks/lib', script)).href)});\n`;
+  for (const script of ['ci/checks/lib/gate-files.mjs', 'ci/checks/lib/issue-body.mjs', ...MAIN_GUARDED]) {
+    const code = `await import(${JSON.stringify(pathToFileURL(join(SRC, script)).href)});\n`;
     writeFileSync(importer, code);
     for (const args of [[importer], ['--input-type=module', '-e', code]]) {
       const r = spawnSync(process.execPath, args, { encoding: 'utf8' });

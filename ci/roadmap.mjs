@@ -10,8 +10,8 @@
 // know, on a row that would otherwise count, exits 1 and writes nothing, so a typo never publishes. --enabled adds
 // a `reason=` line when a row is there and does not count; the workflow reads only `enabled`.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today as localToday } from './checks/lib/clock.mjs';
 import { compareMilestones, milestoneKey, readMilestoneModel } from './checks/lib/milestones.mjs';
@@ -223,4 +223,4 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv);
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv);
