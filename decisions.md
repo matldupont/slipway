@@ -1815,6 +1815,18 @@ at all, `CLAUDE.md` included. The edit prompts are fixed paths.
 Known limitation: the reader counts the forms F-19's grammar lists, checked against Claude Code 2.1.322. A form only
 Claude Code's reader accepts is counted on #658 as one class (the owner, 2026-12-06).
 
+## D-062 — A check line may name another issue to take its result *(decided 2026-12-13)*
+
+Amends: F-09
+
+D-024 puts a deferred check's result in a comment on the item's issue. On a project on slipway a check was recorded on another issue, and status named the wrong one (#706).
+
+- **The line names the issue.** An `Owed:` or `Ran:` line ending ` · → #n` records its result on #n. A `Ran:` line with that part reads only with a link to a comment on #n; a comment on the item's issue does not count for it.
+- **This is looser than D-024 in one way.** Whoever writes the line chooses the issue. `pnpm meta` reads no network (D-022), so it cannot tell whether #n exists or belongs to this work. The owner reads the link when the `Ran:` pull request merges, as before.
+- **Nothing else in D-024 changes.** A `fail` stays owed, a closed milestone with an owed check fails, and there is no waiver.
+
+Declined: `→ #n` changing the status row only, with the result still on the item's issue. The row and the rule would disagree.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
