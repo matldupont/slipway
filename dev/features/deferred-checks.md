@@ -101,14 +101,15 @@ A Contents item in a milestone doc may carry child lines, indented like any cont
      so the part is removed once the wait is over.
   2. `· by: you`: the owner runs it.
   3. `· → #{n}`: the issue that records the result (D-062). A `Ran:` line with this part reads only with a link to
-     a comment on #{n}; a comment on the item's issue does not count for it.
+     a comment on #{n}; a comment on the item's issue does not count for it, unless #{n} is that issue.
 
   Each `#{n}` is an issue in the same repository as the item's issue. A `Ran:` line takes the same parts before
   its date.
 - **A part that is nearly right is unreadable, and unreadable is owed.** That covers a ` · ` segment after the
   environment that is not one of the three, or one out of order or repeated; `·`, `→`, `->`, `by:`, `by you`,
   `after #` or `after deploy` left in the environment; and `· after #`, `· after deploy`, `· by:` or `· →` before
-  the ` — `. A line longer than 500 characters is also unreadable when the cut would drop a part.
+  the ` — `. A line longer than 500 characters is also unreadable when anything that looks
+  like a part follows its last ` — `, whether or not the cut would drop it.
 - **The item's issue carries the check.** The item's issue is the one its marker names. When that issue has
   sub-issues, a check one of their PRs defers is still owed by the item's issue: the comment is posted there
   (on #{n} for a `→ #{n}` line), and that issue stays open (§6).
@@ -145,7 +146,8 @@ line continues `text` as today, so `started()` and every existing marker case re
 `[{ kind: 'owed' | 'ran', check, env, after, by, record, date, result, url, bug, line }]`, `line` being the raw
 text for messages; an unreadable check line is `{ kind: 'unreadable', line }`, and so is every check line of an item
 with no marker. A line is cut to 500 characters before a check pattern reads it, after one linear pass that
-drops its invisible characters: status runs this in every session's hook.
+drops its invisible characters: status runs this in every session's hook. A line that was longer than that, with
+anything like a part after its last ` — `, is `unreadable` (`partsCut()` in `check-lines.mjs`).
 
 The text after the last ` — ` is read as the environment, up to the first ` · `, then the parts (§1). A part the
 line does not have is left out of the object:
@@ -197,7 +199,7 @@ checks carry `→ #{n}`. What each part adds to the row:
 | `· after #{n}` | it waits on `#{n}` |
 | `· after deploy` | it waits on `a deploy` |
 | `· by: you` | who is `you` |
-| `· → #{n}` | `result on #{n}`; the header adds `, or the one its row names` after `on its issue` |
+| `· → #{n}` | `result on #{n}`; the owed header adds `, or the one its row names` after `on its issue`, when an owed or failed check carries it |
 
 **Who runs it (#682).** A row is `you` when its checks carry `· by: you`, or when it is an owed row with a check in
 `staging` or `production`; any other row is `you or an agent`. When the item's marker names a repository, a part's
@@ -222,7 +224,7 @@ check lines (an address, one split by an invisible character, an instruction-sha
 
 ### 4. `pnpm meta` — MS1
 
-Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header:
+Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header (which does not yet name the `→` part):
 
 - `checks/owed:<id>#<n>`: a milestone with `status: closed` whose item `n` still owes a check (§2's `owing`).
   A killed milestone is exempt: its work stopped.
@@ -515,7 +517,7 @@ none
 - 2026-12-13 · MODIFIED · 0.2: §1–§3 say what #682 (PR #745) and #706 (PR #748) built: who runs a check, the Next
   line, and the three optional parts of a check line, `→ #n` resting on D-062. #749
 - 2026-12-13 · CHANGED · built (#706): an `Owed:` or `Ran:` line with `→ #n` records its result on #n (D-062). §1
-  does not say so yet; #749 writes it.
+  does not say so yet; #749 writes it (written in 0.2, above).
 - 2026-10-27 · CHANGED · built (#537): status prints each owed-check instruction once as a header, then one short
   line per item, and names an item's environment only when it is `staging` or `production` (§3). The reader is
   unchanged
