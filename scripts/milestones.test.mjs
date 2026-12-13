@@ -470,6 +470,7 @@ test('Next names the owed checks only when every started item owes nothing else'
     // A check line under a moved item stays unreadable, and an unreadable line keeps the old line (#682 review).
     assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. B (F-02) · moved to M3#1\n   Owed: y — staging\n'), old);
     assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n   Owed: no environment here\n'), old);
+    assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. <next item>\n   Owed: y — staging\n'), old);
     // Nothing owed at all: every item is moved or has no owed line, so the old line stays.
     assert.match(next('1. A (F-01) · moved to M3#1\n'), old);
     // An item whose checks all passed is done; the others' owed checks are named, by count (two on one item, a local one beside staging).

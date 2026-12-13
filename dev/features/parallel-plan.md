@@ -285,6 +285,7 @@ person rule carries `It can start now, after the steps above.`, and is never dro
 | no leaf can be offered, some work in progress (online): every ready leaf is claimed, overlaps that work, or has unknown files | `Finish the open work on {id} ({#a, #b and N more}). No other issue of {id} can start beside it yet. {whoLine(5)}` | agent | that work's files |
 | no leaf is ready, none in progress (online) | `Clear what holds {id}'s open issues. None is ready, and the lines below say what each waits on. {whoLine(5)}` | agent | unknown |
 | every leaf done or dropped (online) | `Run /close-milestone for {id}. Every issue of it is closed. {whoLine(6)}` | you | `docs/**`, `decisions.md`, `process/lessons/**`, the feature docs folder |
+| GitHub not read, and every started item has check lines and at least one owes an `Owed:` line (#682) | `Run the {N} owed checks on {#a, #b, and M more} ({environments}). Run each once its code has merged, comment the result on its issue, and change Owed to Ran. Then run /close-milestone once its gate is green. {You \| You or an agent}.` | you when an owed check is in staging or production, else you or an agent | the milestone's file |
 | GitHub not read | `Finish {id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. {whoLine(5)}` | agent | unknown |
 
 Each holds `nextFormBreaks()`; S1 holds the offline rows and the tests of §9 the online rows. The other cases, with

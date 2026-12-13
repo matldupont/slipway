@@ -198,6 +198,7 @@ row never reads another step's time. A row with no step ends `You.`
 | appetite ended | — | `Close {id} with /close-milestone, kill it, or record an extension. Its appetite ended {date}. You.` |
 | active, next item | 4 or 5 | `Start item {n} of {id} in a fresh session with /log-feature {id}#{n}. It reads "{excerpt}". Agent, {time}.` |
 | active, every item started | 4 or 5 | `Finish {id}'s open issues, then run /close-milestone once its gate is green. Every item has an issue. Agent, {time}.` |
+| active, every item started, each with check lines and at least one owing an `Owed:` line | 5 | the owed-checks line of F-17 §4 (#682) |
 | active, no numbered id | 4 or 5 | `Pick the next slice from {id}'s Contents. Then size the process it needs (process/slipway-rules.md#Lanes). Agent, {time}.` |
 | skeleton shaping | 4 | `Activate {id} with real appetite dates and status active. Then build its first slice. Agent, {time}.` |
 | choose the next bet | 6 | `Activate one of {ids}, or shape a new bet. Set its appetite dates when it goes active. You, {time}.` |
