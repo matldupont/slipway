@@ -1823,7 +1823,7 @@ A deferred check's result goes in a comment on the item's issue (D-024). On a pr
 
 - **The line names the issue.** An `Owed:` or `Ran:` line ending ` · → #n` records its result on #n. A `Ran:` line with that part reads only with a link to a comment on #n; a comment on the item's issue does not count for it.
 - **This is looser in one way than always using the item's issue (D-024).** Whoever writes the line chooses the issue. `pnpm meta` reads no network (D-022), so it cannot tell whether #n exists or belongs to this work. The owner reads the link when the `Ran:` pull request merges, as before.
-- **Nothing else changes about when a check is owed (D-024).** A `fail` stays owed, a closed milestone with an owed check fails, and there is no waiver.
+- **Nothing else changes from the first decision (D-024).** A `fail` stays owed, a closed milestone with an owed check fails, and there is no waiver.
 
 Declined: `→ #n` changing the status row only, with the result still on the item's issue. The row and the rule would disagree.
 
