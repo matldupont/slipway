@@ -188,7 +188,7 @@ in this table are the files the thing writes.
 | `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` |
 | `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | nothing (5) | nothing | `decisions.md` |
 | `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing (5) | nothing | that file |
-| `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines) | you or an agent | the active milestone closing (1) | nothing | the active milestone's file |
+| `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines) | you or an agent; you for an owed check in staging or production (#682) | the active milestone closing (1) | nothing | the active milestone's file |
 | `parked` | Parked: | nobody | nothing (5) | its tracker | none |
 | `lesson` | Review the lesson | you | its date (4) | nothing | that lesson's file |
 | `shape` | (§3) Shape item {k} of {id} with /log-feature {id}#{k} | you and an agent | the milestone's next builds (1, sorted as §3 says) | nothing | the milestone's file, the feature docs folder, `docs/PRD.md`, `decisions.md` |
@@ -285,6 +285,7 @@ person rule carries `It can start now, after the steps above.`, and is never dro
 | no leaf can be offered, some work in progress (online): every ready leaf is claimed, overlaps that work, or has unknown files | `Finish the open work on {id} ({#a, #b and N more}). No other issue of {id} can start beside it yet. {whoLine(5)}` | agent | that work's files |
 | no leaf is ready, none in progress (online) | `Clear what holds {id}'s open issues. None is ready, and the lines below say what each waits on. {whoLine(5)}` | agent | unknown |
 | every leaf done or dropped (online) | `Run /close-milestone for {id}. Every issue of it is closed. {whoLine(6)}` | you | `docs/**`, `decisions.md`, `process/lessons/**`, the feature docs folder |
+| GitHub not read, and every started item has check lines and at least one owes an `Owed:` line (#682) | `Run the {N} owed checks on {#a, #b, and M more} ({environments}). Run each once its code has merged, comment the result on its issue, and change Owed to Ran. Then run /close-milestone once its gate is green. {You \| You or an agent}.` | you when an owed check is in staging or production, else you or an agent | the milestone's file |
 | GitHub not read | `Finish {id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. {whoLine(5)}` | agent | unknown |
 
 Each holds `nextFormBreaks()`; S1 holds the offline rows and the tests of §9 the online rows. The other cases, with

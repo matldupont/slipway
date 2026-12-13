@@ -144,7 +144,7 @@ item's number, the issue's number, a count, a date that is a calendar day, an en
 the file. `{file}` is the one project-supplied value left: it is printed as the Milestones table already prints it,
 through the per-line escape. The owner opens the file or the work-order page to see which check. `excerpt()` still
 moves from `ci/status.mjs` to `ci/checks/lib/report.mjs`, beside the list it drops, for MS1 and the work-order page,
-which quote a check's text, escaped. The Next line is unchanged.
+which quote a check's text, escaped. The Next line is unchanged, except when no Contents item is unstarted, every started item has check lines (an item with none may still be open), none of them is an unreadable or failed one, and at least one is an `Owed:` line, and no check line sits under a moved or placeholder item: it then names the owed checks, as a count, the first three items' issue numbers (`item k` for one in another repository) and the environments from the fixed list, and who runs them (#682). An owed check in staging or production has who `you`; any other environment stays `you or an agent`.
 
 S1 case `ci/fixtures/status/build-loop-owed`: item 1 started with an `Owed:` line, item 2 with a `Ran: … pass`
 line, item 3 with a `Ran: … fail` line and no bug, item 4 with a fail then a later pass for the same check; its
