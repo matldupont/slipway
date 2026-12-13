@@ -3,7 +3,7 @@
 // string, validated path entries), so what reaches a page cannot be a sentence someone else wrote, apart from the
 // designation, which the page escapes.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { plain, prose, section } from './markdown.mjs';
 
@@ -98,7 +98,8 @@ export function followUpConfirmed(body) {
 }
 
 //   node ci/checks/lib/issue-body.mjs --follow-up <body file>    prints `follow-up: confirmed` or `follow-up: none`
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// The path Node was given and this module's own path are both compared as real paths (#740): either may run through a link.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   if (process.argv[2] !== '--follow-up' || !process.argv[3]) {
     process.stderr.write('issue-body: usage: node ci/checks/lib/issue-body.mjs --follow-up <body file>\n');
     process.exit(2);
