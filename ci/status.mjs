@@ -549,7 +549,8 @@ function next() {
         const live = items.filter((i) => !moved(i.text));
         const owesOf = new Map(checkItems.map((c) => [c.item, c.owes]));
         const left = live.map((i) => owesOf.get(i) ?? (i.checks?.length ? [] : null));
-        const stray = curContents.some((i) => !live.includes(i) && i.checks?.length);
+        const liveSet = new Set(live);
+        const stray = curContents.some((i) => !liveSet.has(i) && i.checks?.length);
         if (!stray && left.every((o) => o?.every((c) => c.kind === 'owed')) && left.some((o) => o.length)) {
           const count = left.reduce((n, o) => n + o.length, 0);
           const envs = CHECK_ENVS.filter((e) => left.some((o) => o.some((c) => c.env === e)));
