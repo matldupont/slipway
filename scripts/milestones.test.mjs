@@ -510,6 +510,7 @@ test('a part that is nearly one makes the line unreadable, and owed', () => {
   const long = `${'x'.repeat(476)} — staging · → #3000`; // 2 characters over, so the cut would leave → #30
   assert.deepEqual(kinds(item(`   Owed: ${long}`)), ['unreadable'], 'a part the cut would shorten');
   assert.deepEqual(kinds(item(`   Owed: a · b → c — staging ${'x'.repeat(500)}`)), ['owed'], 'a long line with no part reads as before, whatever its check text holds');
+  assert.deepEqual(kinds(item(`   Owed: ${'x'.repeat(490)} — staging · → #3000`)), ['unreadable'], 'a part wholly past the cut');
   assert.deepEqual(kinds(item('   Owed: x — staging ⋅ after deploy')), ['unreadable'], 'a look-alike dot');
   assert.deepEqual(kinds(item(`   Owed: ${'x'.repeat(476)} — staging · → #3000 — ${'z'.repeat(600)}`)), ['unreadable'], 'a dash past the cut does not hide the part it shortens');
   for (const free of ['x — standby you', 'x — used by yourself', 'x · after deployment — staging']) assert.deepEqual(kinds(item(`   Owed: ${free}`)), ['owed'], free);
