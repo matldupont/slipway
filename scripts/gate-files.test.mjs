@@ -689,13 +689,16 @@ test('each lib script prints the same through a linked folder as from its real p
 });
 
 test('importing either lib script runs nothing from its main block', (t) => {
-  // The importer is a file, so argv[1] is set and the main-block comparison itself runs.
+  // From a file, argv[1] is set and the main-block comparison runs; from `-e`, it is unset.
   const tmp = mkdtempSync(join(tmpdir(), 'importer-'));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const importer = join(tmp, 'importer.mjs');
   for (const script of ['gate-files.mjs', 'issue-body.mjs']) {
-    writeFileSync(importer, `await import(${JSON.stringify(pathToFileURL(join(SRC, 'ci/checks/lib', script)).href)});\n`);
-    const r = spawnSync(process.execPath, [importer], { encoding: 'utf8' });
-    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', ''], script);
+    const code = `await import(${JSON.stringify(pathToFileURL(join(SRC, 'ci/checks/lib', script)).href)});\n`;
+    writeFileSync(importer, code);
+    for (const args of [[importer], ['--input-type=module', '-e', code]]) {
+      const r = spawnSync(process.execPath, args, { encoding: 'utf8' });
+      assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', ''], `${script} from ${args[0]}`);
+    }
   }
 });
