@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { flat } from './lib/report-form.mjs';
 import { SPEC_PATH, unreviewedSpecs } from '../ci/checks/lib/spec-review.mjs';
 import { versionLines } from '../ci/checks/lib/review-header.mjs';
@@ -661,3 +661,32 @@ test('a file CLAUDE.md imports is a gate file to P1, and an import that leaves t
 });
 
 test.after(() => rmSync(repo, { recursive: true, force: true }));
+
+// #740: Node resolves a module to its real path and leaves argv[1] as typed, so a script run through a linked
+// folder has to compare real paths, or it prints nothing and exits 0.
+test('each lib script prints the same through a linked folder as from its real path', (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'linked-run-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const link = join(tmp, 'link');
+  symlinkSync(SRC, link);
+  const run = (root, script, ...args) => {
+    const r = spawnSync('node', [join(root, 'ci/checks/lib', script), ...args], { cwd: repo, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const pair = [git('rev-parse', 'HEAD~1'), git('rev-parse', 'HEAD')];
+  const real = run(SRC, 'gate-files.mjs', ...pair);
+  assert.ok(JSON.parse(real).files.length > 0, 'the pair compared lists a changed file');
+  assert.equal(run(link, 'gate-files.mjs', ...pair), real);
+  const body = join(SRC, 'scripts/fixtures/follow-up/visible.md');
+  assert.equal(run(SRC, 'issue-body.mjs', '--follow-up', body), 'follow-up: confirmed\n');
+  assert.equal(run(link, 'issue-body.mjs', '--follow-up', body), 'follow-up: confirmed\n');
+});
+
+test('importing either lib script runs nothing from its main block', () => {
+  for (const script of ['gate-files.mjs', 'issue-body.mjs']) {
+    const url = pathToFileURL(join(SRC, 'ci/checks/lib', script)).href;
+    const r = spawnSync('node', ['--input-type=module', '-e', `await import(${JSON.stringify(url)});`], { encoding: 'utf8' });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', ''], script);
+  }
+});

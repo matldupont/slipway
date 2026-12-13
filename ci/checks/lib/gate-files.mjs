@@ -17,7 +17,7 @@
 // Not shared with ownership.mjs: that file is slipway's own and never ships to a project.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rowValue } from './clock.mjs';
@@ -362,7 +362,8 @@ export function changes(base, head, cwd = process.cwd()) {
   return { files, scripts, globs, links, specs };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Node gives this module its real path, so the path it was given is compared as a real path too (#740).
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const c = changes(process.argv[2], process.argv[3]);
   // The optional fourth argument is whether the pull request is a draft: `true` or `false`. CI passes the event's
   // value; a run before `gh pr ready` passes `false`, so the pull request is judged as it will be once ready. Left
