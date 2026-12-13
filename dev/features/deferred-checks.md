@@ -5,7 +5,7 @@ status: draft
 
 # F-09 — Deferred checks: a check moved to after merge stays owed until its result is recorded
 
-Version: 0.1 (2026-10-22)
+Version: 0.2 (2026-12-13)
 
 ## Problem
 
@@ -45,7 +45,26 @@ open while the sub-issues close as usual; a nearly-right line is unreadable and 
 (decision-defaults §4); a closed issue that still owes reads as owing (§5); one `excerpt()` and one marker
 pattern (§1).
 
+## Fit
+
+Reuses:
+- `contents()` and `started()` in `ci/checks/lib/milestones.mjs`: the one reading of a Contents item.
+- `excerpt()` and `escapeControl()` in `ci/checks/lib/report.mjs`, for quoted project text.
+- MS1's `report()` path, its known-bad fixtures, and the work-order page's ready rule.
+
+Numbers:
+- How many checks an item owes, has failed or holds unreadable: `owing()` in `ci/checks/lib/check-lines.mjs`,
+  split by kind in `ci/status.mjs`.
+
+New: the comment-URL pattern a `Ran:` line is read by. Searched `issuecomment` and `github.com/` under `ci/` and
+`scripts/` before the build: nothing read one. And, since #706, the reading of the optional parts (`readParts()` in
+`ci/checks/lib/check-lines.mjs`).
+
 ## Contract
+
+Verified against: 82384d32 2026-12-13 — what 0.2 adds to §1–§4, re-read in `ci/checks/lib/check-lines.mjs`,
+`ci/checks/lib/milestones.mjs`, `ci/status.mjs` and `docs/milestones/TEMPLATE.md`. The line below is 0.1's, from
+before the build.
 
 Verified against: 6587d4e 2026-09-30 — `.claude/skills/work-ticket/SKILL.md` (300 lines, the cap in
 `scripts/skills.test.mjs:28`; no step for a check that runs after merge; Phase 6's Links "Closes #n or Part of
@@ -60,6 +79,8 @@ open issue with no open PR and no open blocker is ready), `scripts/skills.test.m
 
 ### 1. The record — lines under a Contents item
 
+Follows PR #748 (#706) for the three optional parts and what they change below.
+
 A Contents item in a milestone doc may carry child lines, indented like any continuation line:
 
 ```
@@ -70,13 +91,29 @@ A Contents item in a milestone doc may carry child lines, indented like any cont
 
 - `Owed: {check} — {environment}`: a check the item's PR moved to after merge, not yet run.
 - `Ran: {check} — {environment} {yyyy-mm-dd} pass|fail {comment URL}[ · bug #{n}]`: a recorded run. The URL
-  is a comment on the item's issue, `https://github.com/{owner}/{repo}/issues/{n}#issuecomment-{digits}`, where
-  `{n}` is the number in the item's ` · #n` marker. The comment carries the run's date, environment and each
-  journey's result; the line only points at it.
+  is a comment on the item's issue, or on the issue a `→` part names,
+  `https://github.com/{owner}/{repo}/issues/{n}#issuecomment-{digits}`, where `{n}` is that issue's number. The
+  comment carries the run's date, environment and each journey's result; the line only points at it.
+- **Three optional parts.** An `Owed:` line may end with up to 3 parts, each at most once, in this order, as
+  `docs/milestones/TEMPLATE.md` documents:
+  `Owed: {check} — {environment} · after #{n} · by: you · → #{n}`.
+  1. `· after #{n}` or `· after deploy`: what the check waits on. Status does not check that until it reads GitHub,
+     so the part is removed once the wait is over.
+  2. `· by: you`: the owner runs it.
+  3. `· → #{n}`: the issue that records the result (D-062). A `Ran:` line with this part reads only with a link to
+     a comment on #{n}; a comment on the item's issue does not count for it, unless #{n} is that issue.
+
+  Each `#{n}` is an issue in the same repository as the item's issue. A `Ran:` line takes the same parts before
+  its date.
+- **A part that is nearly right is unreadable, and unreadable is owed.** That covers a ` · ` segment after the
+  environment that is not one of the three, or one out of order or repeated; `·`, `→`, `->`, `by:`, `by you`,
+  `after #` or `after deploy` left in the environment; and `· after #`, `· after deploy`, `· by:` or `· →` before
+  the ` — `. A line longer than 500 characters is also unreadable when anything that looks
+  like a part follows its last ` — `, whether or not the cut would drop it.
 - **The item's issue carries the check.** The item's issue is the one its marker names. When that issue has
-  sub-issues, a check one of their PRs defers is still owed by the item's issue: the comment is posted there,
-  and that issue stays open (§6).
-- A run is recorded by: posting that comment on the item's issue, then, in a trivial-lane PR, replacing the
+  sub-issues, a check one of their PRs defers is still owed by the item's issue: the comment is posted there
+  (on #{n} for a `→ #{n}` line), and that issue stays open (§6).
+- A run is recorded by: posting that comment on the item's issue (on #{n} for a `→ #{n}` line), then, in a trivial-lane PR, replacing the
   `Owed:` line with the `Ran:` line. On `pass` for every check the item owes, the item's issue is closed, once
   its sub-issues are.
 - A `fail` stays owed: the item needs attention until a `Ran:` line further down for the same check says
@@ -101,12 +138,28 @@ A Contents item in a milestone doc may carry child lines, indented like any cont
 
 ### 2. One reading — `ci/checks/lib/milestones.mjs`
 
+Follows PR #748 (#706). PR #752 (#750) then moved the reading of one check line, and `owing()`, to
+`ci/checks/lib/check-lines.mjs`; `contents()` calls it.
+
 `contents(md)` returns `[{ n, text, checks }]`. A check line (§1) is not part of `text`; every other indented
 line continues `text` as today, so `started()` and every existing marker case read the same. `checks` is
-`[{ kind: 'owed' | 'ran', check, env, date, result, url, bug, line }]`, `line` being the raw text for
-messages; an unreadable check line is `{ kind: 'unreadable', line }`, and so is every check line of an item
+`[{ kind: 'owed' | 'ran', check, env, after, by, record, date, result, url, bug, line }]`, `line` being the raw
+text for messages; an unreadable check line is `{ kind: 'unreadable', line }`, and so is every check line of an item
 with no marker. A line is cut to 500 characters before a check pattern reads it, after one linear pass that
-drops its invisible characters: status runs this in every session's hook.
+drops its invisible characters: status runs this in every session's hook. A line that was longer than that, with
+anything like a part after its last ` — `, is `unreadable` (`partsCut()` in `check-lines.mjs`).
+
+The text after the last ` — ` is read as the environment, up to the first ` · `, then the parts (§1). A part the
+line does not have is left out of the object:
+
+| part | field | value |
+|---|---|---|
+| `· after #{n}` / `· after deploy` | `after` | the issue number, or `'deploy'` |
+| `· by: you` | `by` | `'you'` |
+| `· → #{n}` | `record` | the issue number; a `Ran:` URL must then be a comment on it, not on the marker's issue |
+
+A marker that names a repository still holds the URL to that repository. A near part (§1) makes the whole line
+`{ kind: 'unreadable', line }`.
 
 Two helpers beside it:
 
@@ -121,6 +174,8 @@ in `scripts/milestones.test.mjs`, which `pnpm meta` runs (one more entry in the 
 
 ### 3. `pnpm status` — `ci/status.mjs`
 
+Follows PR #745 (#682) for who runs a check and the Next line, and PR #748 (#706) for the parts.
+
 For the active milestone, each kind of owed check adds a header to Needs attention, after the open questions, saying
 once what to do and naming the milestone file; one short line per item follows it (#537).
 
@@ -134,8 +189,23 @@ once what to do and naming the milestone file; one short line per item follows i
 
 In each of these rows, `other repo` takes the place of `#{issue}` when the item's marker names a repository (the marker is not compared with the Issue repo), so a bare `#n` never reads as this repository's issue.
 
-A line ends with the item's environment when it is `staging` or `production`, in that order; any other value is left
-out. An item number that cannot be read prints `item number unreadable`. When two items would print the same
+An item prints one owed row, and one failed row, for each different set of parts among those checks, so a row never
+states a wait, a person or an issue that only some of its checks have. After the count, a row names the environments
+that are `staging` or `production`, in that order (any other value is left out), then `result on #{n}` when its
+checks carry `→ #{n}`. What each part adds to the row:
+
+| part | the row says |
+|---|---|
+| `· after #{n}` | it waits on `#{n}` |
+| `· after deploy` | it waits on `a deploy` |
+| `· by: you` | who is `you` |
+| `· → #{n}` | `result on #{n}`; the owed header adds `, or the one its row names` after `on its issue`, when an owed or failed check carries it |
+
+**Who runs it (#682).** A row is `you` when its checks carry `· by: you`, or when it is an owed row with a check in
+`staging` or `production`; any other row is `you or an agent`. When the item's marker names a repository, a part's
+issue prints as `#{n} in the other repository`.
+
+An item number that cannot be read prints `item number unreadable`. When two items would print the same
 label, each label ends `(k of N)` after the item number, by count only.
 
 **Status prints no project text from a check line.** Its output enters every session through the hook, and a
@@ -144,7 +214,7 @@ item's number, the issue's number, a count, a date that is a calendar day, an en
 the file. `{file}` is the one project-supplied value left: it is printed as the Milestones table already prints it,
 through the per-line escape. The owner opens the file or the work-order page to see which check. `excerpt()` still
 moves from `ci/status.mjs` to `ci/checks/lib/report.mjs`, beside the list it drops, for MS1 and the work-order page,
-which quote a check's text, escaped. The Next line is unchanged, except when no Contents item is unstarted, every started item has check lines (an item with none may still be open), none of them is an unreadable or failed one, and at least one is an `Owed:` line, and no check line sits under a moved or placeholder item: it then names the owed checks, as a count, the first three items' issue numbers (`item k` for one in another repository) and the environments from the fixed list, and who runs them (#682). An owed check in staging or production has who `you`; any other environment stays `you or an agent`.
+which quote a check's text, escaped. The Next line is unchanged, except when no Contents item is unstarted, every started item has check lines (an item with none may still be open), none of what is still owed is an unreadable or failed check, and at least one is an `Owed:` line, and no check line sits under a moved or placeholder item: it then names the owed checks, as a count, the first three items' issue numbers (`item k` for one in another repository) and the environments from the fixed list, and who runs them (#682): `you` when one is in staging or production or carries `· by: you`, else `you or an agent`. It says to run each once its code has merged, adding `and its wait is over` when any carries `· after`, and to comment the result `on its issue`, or `where its row says` when any carries `· → #{n}` (#706).
 
 S1 case `ci/fixtures/status/build-loop-owed`: item 1 started with an `Owed:` line, item 2 with a `Ran: … pass`
 line, item 3 with a `Ran: … fail` line and no bug, item 4 with a fail then a later pass for the same check; its
@@ -154,12 +224,13 @@ check lines (an address, one split by an invisible character, an instruction-sha
 
 ### 4. `pnpm meta` — MS1
 
-Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header:
+Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header (which does not yet name the `→` part):
 
 - `checks/owed:<id>#<n>`: a milestone with `status: closed` whose item `n` still owes a check (§2's `owing`).
   A killed milestone is exempt: its work stopped.
 - `checks/unreadable:<id>#<n>`: in any milestone, a shaping one included, an unreadable check line (§1), a
-  `Ran:` line whose URL is not a comment on the issue in the item's marker, or a check line under an item with
+  `Ran:` line whose URL is not a comment on the issue its `→ #n` part names, else on the issue in the item's
+  marker (PR #748, #706), or a check line under an item with
   no marker. The detail quotes the line. A marker that names a repository (` · owner/repo#13`) is compared
   with the URL's repository too; a bare ` · #13` compares the issue number only.
 
@@ -283,9 +354,13 @@ their own escapes; neither is read by every session.
 
 - No check reads a plan's journeys, so nothing goes red when a plan holds one that cannot run in its check's
   environment (D-038); such a plan records partial runs, which stay owed.
-- A `Ran:` line is a pointer. MS1 checks its shape and that it points at a comment on the right issue, not that
-  the comment exists or says what the line says; `pnpm status` and `pnpm meta` read no network (D-022).
-  `/close-milestone` reads the linked comments when it proves the gate.
+- A `Ran:` line is a pointer. MS1 checks its shape and that it points at a comment on the issue the line names with
+  `→`, else the marker's, not that the comment exists or says what the line says; `pnpm status` and `pnpm meta` read
+  no network (D-022). `/close-milestone` reads the linked comments when it proves the gate.
+- With `→ #n`, whoever writes the line chooses the issue, and MS1 cannot tell whether #n exists or belongs to this
+  work. The owner reads the link when the `Ran:` pull request merges, as before (D-062).
+- A `Ran:` line may carry `· after`. While such a failed run is owed, status says it waits on that, although the run
+  has happened, and does not offer it in parallel.
 - Under a bare ` · #13` marker, MS1 compares the URL's issue number, not its repository.
 - A bug named on a fail line is read by its shape. `pnpm status` and `pnpm meta` read no network (D-022), and
   the work-order page does not look the bug up, so each reads a named bug as settled whether it is open or
@@ -312,6 +387,7 @@ their own escapes; neither is read by every session.
   before any step is built: true to the record, early in its wording (`ci/status.mjs`).
 - `fail` and `pass` pair by exact check text and by line order: a reworded check reads as a new one, and a
   pass written above its fail does not clear it. The environment is not compared: a pass anywhere clears it.
+  Nor are the optional parts: a pass with or without `→ #n` clears the same check text.
 - MS1's finding and the work-order page quote a check's text as written, an address in it included; both
   escape it. Status quotes none of it.
 - Status still quotes an open question's text and a milestone's title and item text through `excerpt()`: the
@@ -438,8 +514,10 @@ none
 
 ## Changes
 
+- 2026-12-13 · MODIFIED · 0.2: §1–§3 say what #682 (PR #745) and #706 (PR #748) built: who runs a check, the Next
+  line, and the three optional parts of a check line, `→ #n` resting on D-062. #749
 - 2026-12-13 · CHANGED · built (#706): an `Owed:` or `Ran:` line with `→ #n` records its result on #n (D-062). §1
-  does not say so yet; #749 writes it.
+  does not say so yet; #749 writes it (written in 0.2, above).
 - 2026-10-27 · CHANGED · built (#537): status prints each owed-check instruction once as a header, then one short
   line per item, and names an item's environment only when it is `staging` or `production` (§3). The reader is
   unchanged
