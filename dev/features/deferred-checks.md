@@ -57,9 +57,14 @@ Numbers:
   split by kind in `ci/status.mjs`.
 
 New: the comment-URL pattern a `Ran:` line is read by. Searched `issuecomment` and `github.com/` under `ci/` and
-`scripts/` before the build: nothing read one.
+`scripts/` before the build: nothing read one. And, since #706, the reading of the optional parts (`readParts()` in
+`ci/checks/lib/check-lines.mjs`).
 
 ## Contract
+
+Verified against: 82384d32 2026-12-13 — what 0.2 adds to §1–§4, re-read in `ci/checks/lib/check-lines.mjs`,
+`ci/checks/lib/milestones.mjs`, `ci/status.mjs` and `docs/milestones/TEMPLATE.md`. The line below is 0.1's, from
+before the build.
 
 Verified against: 6587d4e 2026-09-30 — `.claude/skills/work-ticket/SKILL.md` (300 lines, the cap in
 `scripts/skills.test.mjs:28`; no step for a check that runs after merge; Phase 6's Links "Closes #n or Part of
@@ -105,8 +110,8 @@ A Contents item in a milestone doc may carry child lines, indented like any cont
   `after #` or `after deploy` left in the environment; and `· after #`, `· after deploy`, `· by:` or `· →` before
   the ` — `. A line longer than 500 characters is also unreadable when the cut would drop a part.
 - **The item's issue carries the check.** The item's issue is the one its marker names. When that issue has
-  sub-issues, a check one of their PRs defers is still owed by the item's issue: the comment is posted there,
-  and that issue stays open (§6).
+  sub-issues, a check one of their PRs defers is still owed by the item's issue: the comment is posted there
+  (on #{n} for a `→ #{n}` line), and that issue stays open (§6).
 - A run is recorded by: posting that comment on the item's issue (on #{n} for a `→ #{n}` line), then, in a trivial-lane PR, replacing the
   `Owed:` line with the `Ran:` line. On `pass` for every check the item owes, the item's issue is closed, once
   its sub-issues are.
@@ -207,7 +212,7 @@ item's number, the issue's number, a count, a date that is a calendar day, an en
 the file. `{file}` is the one project-supplied value left: it is printed as the Milestones table already prints it,
 through the per-line escape. The owner opens the file or the work-order page to see which check. `excerpt()` still
 moves from `ci/status.mjs` to `ci/checks/lib/report.mjs`, beside the list it drops, for MS1 and the work-order page,
-which quote a check's text, escaped. The Next line is unchanged, except when no Contents item is unstarted, every started item has check lines (an item with none may still be open), none of them is an unreadable or failed one, and at least one is an `Owed:` line, and no check line sits under a moved or placeholder item: it then names the owed checks, as a count, the first three items' issue numbers (`item k` for one in another repository) and the environments from the fixed list, and who runs them (#682): `you` when one is in staging or production or carries `· by: you`, else `you or an agent`. It says to run each once its code has merged, adding `and its wait is over` when any carries `· after`, and to comment the result `on its issue`, or `where its row says` when any carries `· → #{n}` (#706).
+which quote a check's text, escaped. The Next line is unchanged, except when no Contents item is unstarted, every started item has check lines (an item with none may still be open), none of what is still owed is an unreadable or failed check, and at least one is an `Owed:` line, and no check line sits under a moved or placeholder item: it then names the owed checks, as a count, the first three items' issue numbers (`item k` for one in another repository) and the environments from the fixed list, and who runs them (#682): `you` when one is in staging or production or carries `· by: you`, else `you or an agent`. It says to run each once its code has merged, adding `and its wait is over` when any carries `· after`, and to comment the result `on its issue`, or `where its row says` when any carries `· → #{n}` (#706).
 
 S1 case `ci/fixtures/status/build-loop-owed`: item 1 started with an `Owed:` line, item 2 with a `Ran: … pass`
 line, item 3 with a `Ran: … fail` line and no bug, item 4 with a fail then a later pass for the same check; its
@@ -347,9 +352,13 @@ their own escapes; neither is read by every session.
 
 - No check reads a plan's journeys, so nothing goes red when a plan holds one that cannot run in its check's
   environment (D-038); such a plan records partial runs, which stay owed.
-- A `Ran:` line is a pointer. MS1 checks its shape and that it points at a comment on the right issue, not that
-  the comment exists or says what the line says; `pnpm status` and `pnpm meta` read no network (D-022).
-  `/close-milestone` reads the linked comments when it proves the gate.
+- A `Ran:` line is a pointer. MS1 checks its shape and that it points at a comment on the issue the line names with
+  `→`, else the marker's, not that the comment exists or says what the line says; `pnpm status` and `pnpm meta` read
+  no network (D-022). `/close-milestone` reads the linked comments when it proves the gate.
+- With `→ #n`, whoever writes the line chooses the issue, and MS1 cannot tell whether #n exists or belongs to this
+  work. The owner reads the link when the `Ran:` pull request merges, as before (D-062).
+- A `Ran:` line may carry `· after`. While such a failed run is owed, status says it waits on that, although the run
+  has happened, and does not offer it in parallel.
 - Under a bare ` · #13` marker, MS1 compares the URL's issue number, not its repository.
 - A bug named on a fail line is read by its shape. `pnpm status` and `pnpm meta` read no network (D-022), and
   the work-order page does not look the bug up, so each reads a named bug as settled whether it is open or
@@ -376,6 +385,7 @@ their own escapes; neither is read by every session.
   before any step is built: true to the record, early in its wording (`ci/status.mjs`).
 - `fail` and `pass` pair by exact check text and by line order: a reworded check reads as a new one, and a
   pass written above its fail does not clear it. The environment is not compared: a pass anywhere clears it.
+  Nor are the optional parts: a pass with or without `→ #n` clears the same check text.
 - MS1's finding and the work-order page quote a check's text as written, an address in it included; both
   escape it. Status quotes none of it.
 - Status still quotes an open question's text and a milestone's title and item text through `excerpt()`: the
