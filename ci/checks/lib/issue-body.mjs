@@ -98,8 +98,8 @@ export function followUpConfirmed(body) {
 }
 
 //   node ci/checks/lib/issue-body.mjs --follow-up <body file>    prints `follow-up: confirmed` or `follow-up: none`
-// Node gives this module its real path, so the path it was given is compared as a real path too (#740).
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// The path Node was given and this module's own path are both compared as real paths (#740): either may run through a link.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   if (process.argv[2] !== '--follow-up' || !process.argv[3]) {
     process.stderr.write('issue-body: usage: node ci/checks/lib/issue-body.mjs --follow-up <body file>\n');
     process.exit(2);

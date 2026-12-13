@@ -669,8 +669,9 @@ test('each lib script prints the same through a linked folder as from its real p
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const link = join(tmp, 'link');
   symlinkSync(SRC, link);
-  const run = (root, script, ...args) => {
-    const r = spawnSync('node', [join(root, 'ci/checks/lib', script), ...args], { cwd: repo, encoding: 'utf8' });
+  const run = (root, script, ...args) => runWith([], root, script, ...args);
+  const runWith = (flags, root, script, ...args) => {
+    const r = spawnSync(process.execPath, [...flags, join(root, 'ci/checks/lib', script), ...args], { cwd: repo, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
   };
@@ -681,12 +682,20 @@ test('each lib script prints the same through a linked folder as from its real p
   const body = join(SRC, 'scripts/fixtures/follow-up/visible.md');
   assert.equal(run(SRC, 'issue-body.mjs', '--follow-up', body), 'follow-up: confirmed\n');
   assert.equal(run(link, 'issue-body.mjs', '--follow-up', body), 'follow-up: confirmed\n');
+  // With this flag Node keeps the link in the module's own path too.
+  const keep = ['--preserve-symlinks-main'];
+  assert.equal(runWith(keep, link, 'gate-files.mjs', ...pair), real);
+  assert.equal(runWith(keep, link, 'issue-body.mjs', '--follow-up', body), 'follow-up: confirmed\n');
 });
 
-test('importing either lib script runs nothing from its main block', () => {
+test('importing either lib script runs nothing from its main block', (t) => {
+  // The importer is a file, so argv[1] is set and the main-block comparison itself runs.
+  const tmp = mkdtempSync(join(tmpdir(), 'importer-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const importer = join(tmp, 'importer.mjs');
   for (const script of ['gate-files.mjs', 'issue-body.mjs']) {
-    const url = pathToFileURL(join(SRC, 'ci/checks/lib', script)).href;
-    const r = spawnSync('node', ['--input-type=module', '-e', `await import(${JSON.stringify(url)});`], { encoding: 'utf8' });
+    writeFileSync(importer, `await import(${JSON.stringify(pathToFileURL(join(SRC, 'ci/checks/lib', script)).href)});\n`);
+    const r = spawnSync(process.execPath, [importer], { encoding: 'utf8' });
     assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', ''], script);
   }
 });
