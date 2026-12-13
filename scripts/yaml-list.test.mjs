@@ -63,12 +63,13 @@ test('a quoted value keeps a " #" inside it, and loses only the comment after it
   }
 });
 
-test('strict throws and names the line for an opening quote with no closing quote', () => {
+test('strict throws and names the line for an opening quote not closed at the value\'s end', () => {
   for (const raw of ['"a', "'a # b", '"a # b" c', '"', "'tis # c"]) {
     assert.throws(() => readList(`exceptions:\n  - id: ${raw}\n`, KEYS, { strict: true }), /line 2: cannot read a value that opens with a quote/, raw);
     assert.throws(() => readList(`exceptions:\n  - id: a\n    reason: ${raw}\n`, KEYS, { strict: true }), /line 3: cannot read a value that opens with a quote/, raw);
     assert.equal(readList(`exceptions:\n  - id: ${raw}\n`, KEYS).length, 1, raw);
   }
+  assert.throws(() => readList("exceptions:\n  - id: 'tis\n", KEYS, { strict: true }), /quotes of the other kind/);
   assert.equal(readList('exceptions:\n  - id: a "b\n    reason: don\'t # c\n', KEYS, { strict: true })[0].reason, "don't");
 });
 

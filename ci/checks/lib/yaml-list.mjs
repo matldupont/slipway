@@ -55,7 +55,7 @@ export function readList(src, [first, ...fields], { strict = false, openers = []
   let cur = null;
   let lists = 0;
   const value = (raw, line) => {
-    if (strict && unclosed(raw)) throw new Error(`line ${line}: cannot read a value that opens with a quote and has no closing quote at its end`);
+    if (strict && unclosed(raw)) throw new Error(`line ${line}: cannot read a value that opens with a quote and has no closing quote at its end; a quote meant as text goes inside quotes of the other kind`);
     return scalar(raw);
   };
   src.split(/\r?\n/).forEach((line, i) => {
