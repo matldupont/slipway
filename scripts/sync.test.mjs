@@ -1102,6 +1102,7 @@ test('adopt --apply refuses until every differing managed file is kept or revert
     [['--keep', 'process/ours.md='], /give the reason after "="/],
     [['--keep', 'process/ours.md=x', '--revert', 'process/ours.md'], /--keep or --revert, not both/],
     [['--keep', 'process/ours.md=ours # and more', '--keep', 'process/merge.md=m', '--revert', 'process/kept.md'], /cannot be written as one plain line/],
+    [['--keep', 'process/ours.md="ours', '--keep', 'process/merge.md=m', '--revert', 'process/kept.md'], /cannot be written as one plain line/],
   ];
   for (const [args, why] of cases) {
     const r = adopt(dir, '--apply', ...args);
