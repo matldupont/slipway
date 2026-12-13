@@ -550,7 +550,7 @@ function next() {
         const owesOf = new Map(checkItems.map((c) => [c.item, c.owes]));
         const left = live.map((i) => owesOf.get(i) ?? (i.checks?.length ? [] : null));
         const stray = curContents.some((i) => !live.includes(i) && i.checks?.length);
-        if (!stray && live.length && left.every((o) => o?.every((c) => c.kind === 'owed')) && left.some((o) => o.length)) {
+        if (!stray && left.every((o) => o?.every((c) => c.kind === 'owed')) && left.some((o) => o.length)) {
           const count = left.reduce((n, o) => n + o.length, 0);
           const envs = CHECK_ENVS.filter((e) => left.some((o) => o.some((c) => c.env === e)));
           const at = live.filter((_, k) => left[k].length).map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });

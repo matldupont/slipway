@@ -475,6 +475,8 @@ test('Next names the owed checks only when every started item owes nothing else'
     // An item whose checks all passed is done; the others' owed checks are named, by count (two on one item, a local one beside staging).
     const pass = 'Ran: z — staging 2026-03-08 pass https://github.com/acme/walks/issues/12#issuecomment-1';
     assert.match(next(`1. A (F-01) · #12\n   ${pass}\n2. B (F-02) · #13\n   Owed: x — staging\n   Owed: w — staging\n`), /^\*\*Next:\*\* Run the 2 owed checks on #13 \(staging\)\./);
+    // Every check passed: nothing is owed, so the old line stays.
+    assert.match(next(`1. A (F-01) · #12\n   ${pass}\n`), old);
     assert.match(next('1. A (F-01) · #12\n   Owed: x — local\n2. B (F-02) · #13\n   Owed: w — staging\n'), /^\*\*Next:\*\* Run the 2 owed checks on #12, #13 \(staging\)\. .* You\.$/);
     assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. B (F-02)\n'), /^\*\*Next:\*\* Start item 2 of M2/);
   } finally {
