@@ -1,0 +1,11 @@
+{
+  "_note": "#682. Every started item owes only Owed: lines, one on staging, so Next names the owed checks (count, issue numbers, environment) and says the owner runs them, and the rows say you.",
+  "today": "2026-03-10",
+  "next": "Run the 2 owed checks on #12, #13 (staging). Comment each result on its issue, then run /close-milestone once its gate is green. You.",
+  "frame": "framed · risks: RISK-1 tested",
+  "attention": [
+    "Owed checks (docs/milestones/M2-booking.md): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
+    "(you) #12 · item 1 · 1 owed · staging. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing.",
+    "(you) #13 · item 2 · 1 owed · staging. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing."
+  ]
+}

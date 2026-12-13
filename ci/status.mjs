@@ -403,7 +403,8 @@ const CHECK_DOES = {
 };
 // The label normalises the number and drops the issue of an item in another repository, so two items can print alike; each of them
 // says which of the same label it is, by count only (never project text).
-const checkItems = (cur ? contents(cur.md) : []).map((item) => ({ item, owes: owing(item) })).filter((c) => c.owes.length);
+const curContents = cur ? contents(cur.md) : [];
+const checkItems = curContents.map((item) => ({ item, owes: owing(item) })).filter((c) => c.owes.length);
 // An item whose issue is in another repository prints a fixed token, never a bare #n that reads as this one's.
 const checkLabel = (item) => {
   const m = marker(item.text);
@@ -425,7 +426,9 @@ for (const { item, owes } of checkItems) {
     const short = [at, what, ...envs(cs)].join(' · ');
     // Under its header a row is short; beside the main step it stands alone, so it says what to do (checkRows below).
     checkShort.set(key, short);
-    return owe(kind, { key, files: [`docs/milestones/${cur.file}`] }, `${CHECK_DOES[kind]}: ${short}.`);
+    // An owed check in staging or production is the owner's to run; any other environment stays you or an agent (#682).
+    const who = kind === 'owed-check' && envs(cs).length ? 'you' : undefined;
+    return owe(kind, { key, who, files: [`docs/milestones/${cur.file}`] }, `${CHECK_DOES[kind]}: ${short}.`);
   };
   if (owed.length) checkRows.owed.push(row('owed-check', owed, `${owed.length} owed`));
   if (failed.length) checkRows.failed.push(row('failed-check', failed, `${failed.length} failed (${[...new Set(failed.map((c) => c.date))].sort().reverse().slice(0, 2).join(', ')})`));
@@ -536,10 +539,23 @@ function next() {
     const stepN = cur.kind === 'skeleton' ? 4 : 5;
     // The command is built from the id and the item's number, never from its text, and only for an id the
     // skill accepts (process/intake.md → Milestone item): this line enters every session through the hook.
-    const items = contents(cur.md).filter((i) => !i.text.trim().startsWith('<'));
+    const items = curContents.filter((i) => !i.text.trim().startsWith('<'));
     if (items.length && MID.test(String(cur.id))) {
       const item = items.find((i) => !started(i.text) && !moved(i.text));
       if (item && itemNumber(item) === null) return main(`Pick the next slice from ${cur.id}'s Contents. Its next item's number is too long to read. ${whoLine(stepN)}`, STEPS[stepN].who, null);
+      if (!item) {
+        // Every started item owes only `Owed:` lines: the code is merged and the checks are what is left, so Next names them (#682).
+        const live = items.filter((i) => !moved(i.text));
+        const owes = live.map((i) => checkItems.find((c) => c.item === i)?.owes);
+        if (live.length && owes.every((o) => o?.every((c) => c.kind === 'owed'))) {
+          const count = owes.reduce((n, o) => n + o.length, 0);
+          const envs = CHECK_ENVS.filter((e) => owes.some((o) => o.some((c) => c.env === e)));
+          const at = live.map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });
+          const named = `${at.slice(0, 3).join(', ')}${at.length > 3 ? `, and ${at.length - 3} more` : ''}${envs.length ? ` (${envs.join(', ')})` : ''}.`;
+          const who = envs.length ? 'you' : 'you or an agent';
+          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Comment each result on its issue, then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
+        }
+      }
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);
       shapeItem = { id: cur.id, n: itemNumber(item) };
       return main(`Start item ${item.n} of ${cur.id} in a fresh session with /log-feature ${cur.id}#${item.n}. It reads "${excerpt(item.text)}". You and an agent, ${STEPS[5].time}.`, 'you and an agent', KINDS.shape.files, { kind: 'shape' });

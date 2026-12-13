@@ -1,0 +1,11 @@
+{
+  "_note": "#682. Every started item owes only Owed: lines, in an environment outside the fixed list, so Next names the count and issue numbers, prints no environment and says you or an agent, and the rows keep who you or an agent.",
+  "today": "2026-03-10",
+  "next": "Run the 2 owed checks on #12, #13. Comment each result on its issue, then run /close-milestone once its gate is green. You or an agent.",
+  "frame": "framed · risks: RISK-1 tested",
+  "attention": [
+    "Owed checks (docs/milestones/M2-booking.md): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
+    "(you or an agent) #12 · item 1 · 1 owed. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing.",
+    "(you or an agent) #13 · item 2 · 1 owed. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing."
+  ]
+}
