@@ -423,8 +423,9 @@ for (const { item, owes } of checkItems) {
   const row = (kind, cs, what) => {
     // Every check in `cs` has the same optional parts (#706), each a validated number or a fixed word.
     const { after, by, record } = cs[0] ?? {};
-    // The `→` issue is in the item's repository, so another repository's never prints as a bare #n.
-    const on = record ? `#${record}${marker(item.text)?.repo ? ' in the other repository' : ''}` : '';
+    // A part's issue is in the item's repository, so another repository's never prints as a bare #n.
+    const elsewhere = marker(item.text)?.repo ? ' in the other repository' : '';
+    const on = record ? `#${record}${elsewhere}` : '';
     const does = on ? CHECK_DOES[kind].replace('on its issue', `on ${on}`) : CHECK_DOES[kind];
     const base = `${kind}:${issue ?? 'none'}:${itemNumber(item) ?? 'unreadable'}`;
     const key = checkShort.has(base) ? `${base}:${checkShort.size}` : base;
@@ -433,7 +434,7 @@ for (const { item, owes } of checkItems) {
     checkShort.set(key, short);
     // An owed check in staging or production is the owner's to run; any other environment stays you or an agent (#682).
     const who = by || (kind === 'owed-check' && envs(cs).length) ? 'you' : undefined;
-    const waits = after === undefined ? {} : { waits: after === 'deploy' ? 'a deploy' : `#${after}` };
+    const waits = after === undefined ? {} : { waits: after === 'deploy' ? 'a deploy' : `#${after}${elsewhere}` };
     return owe(kind, { key, who, ...waits, files: [`docs/milestones/${cur.file}`] }, `${does}: ${short}.`);
   };
   // One row per set of parts, so a row never says a wait, a person or an issue that only some of its checks have.

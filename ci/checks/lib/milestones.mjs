@@ -124,7 +124,7 @@ export function contents(md) {
     const check = Boolean(item) && !open && (indented || under) && CHECK_LINE.test(line.replace(INVISIBLE, '').trimStart().slice(0, CHECK_MAX));
     if (open) items.push({ n: Number(open[1]), text: open[2], lines: [] });
     // A line too long to read whole must not lose a part to the cut and keep the rest (#706).
-    else if (check) item.lines.push({ line: cut, indented, partsCut: line.trim().length > CHECK_MAX && NEAR_PART.test(line.slice(line.lastIndexOf(' — ') + 3)) });
+    else if (check) item.lines.push({ line: cut, indented, partsCut: line.trim().length > CHECK_MAX && [line, cut].some((l) => NEAR_PART.test(l.slice(l.lastIndexOf(' — ') + 3))) });
     else if (item && indented) item.text += ' ' + line.trim();
     under = Boolean(open) || check || (Boolean(item) && indented);
   }

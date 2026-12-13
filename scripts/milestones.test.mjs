@@ -511,6 +511,8 @@ test('a part that is nearly one makes the line unreadable, and owed', () => {
   assert.deepEqual(kinds(item(`   Owed: ${long}`)), ['unreadable'], 'a part the cut would shorten');
   assert.deepEqual(kinds(item(`   Owed: a · b → c — staging ${'x'.repeat(500)}`)), ['owed'], 'a long line with no part reads as before, whatever its check text holds');
   assert.deepEqual(kinds(item('   Owed: x — staging ⋅ after deploy')), ['unreadable'], 'a look-alike dot');
+  assert.deepEqual(kinds(item(`   Owed: ${'x'.repeat(476)} — staging · → #3000 — ${'z'.repeat(600)}`)), ['unreadable'], 'a dash past the cut does not hide the part it shortens');
+  for (const free of ['x — standby you', 'x — used by yourself', 'x · after deployment — staging']) assert.deepEqual(kinds(item(`   Owed: ${free}`)), ['owed'], free);
 });
 
 test('a Ran: line takes the same parts, and with → its comment is on that issue', () => {
@@ -548,9 +550,10 @@ test('status: one row per set of parts, another repository\'s → issue is never
     ]);
     const other = status('1. A (F-01) · other/repo#13\n   Owed: a — local · → #30\n');
     assert.deepEqual(rows(other), ['- (you or an agent) other repo · item 1 · 1 owed · result on #30 in the other repository.']);
+    assert.ok(status('1. A (F-01) · other/repo#13\n   Owed: a — local · after #12\n').some((l) => l.endsWith('It waits on #12 in the other repository.')), 'the wait is in that repository too');
     const next = (contents) => status(contents).find((l) => l.startsWith('**Next:**'));
     assert.match(next('1. A (F-01) · #12\n   Owed: a — local · → #30\n'), / Run each once its code has merged, comment the result where its row says, and change Owed to Ran\. /);
-    // The longest form still holds the Next line's 260 characters.
+    // A long form of it still holds the Next line's 260 characters.
     const five = ['#1234', '#1235', '#1236', '#1237', '#1238'].map((n, i) => `${i + 1}. A (F-01) · ${n}\n   Owed: a — staging · after deploy · → #30\n   Owed: b — production\n`).join('');
     const longest = next(five);
     assert.match(longest, / once its code has merged and its wait is over, comment the result where its row says, /);
