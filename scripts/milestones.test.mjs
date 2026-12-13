@@ -460,13 +460,22 @@ test('Next names the owed checks only when every started item owes nothing else'
     cpSync(src, root, { recursive: true });
     // Five items: the list is cut at three, an item in another repository prints as its number, and no check text reaches the line.
     const five = ['1. A (F-01) · #12', '2. B (F-02) · other/repo#7', '3. C (F-03) · #14', '4. D (F-04) · #15', '5. E (F-05) · #16'].map((l) => `${l}\n   Owed: SENTINEL-text — staging`).join('\n');
-    assert.equal(next(five), '**Next:** Run the 5 owed checks on #12, item 2, #14, and 2 more (staging). Comment each result on its issue, then run /close-milestone once its gate is green. You.');
+    assert.equal(next(five), '**Next:** Run the 5 owed checks on #12, item 2, #14, and 2 more (staging). Run each once its code has merged, comment the result on its issue, and change Owed to Ran. Then run /close-milestone once its gate is green. You.');
     // One failed check, a started item with no check line, or a moved item's company: the old line stays.
     const old = /^\*\*Next:\*\* Finish M2's open issues/;
     assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. B (F-02) · #13\n   Ran: y — staging 2026-03-09 fail https://github.com/acme/walks/issues/13#issuecomment-1\n'), old);
     assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. B (F-02) · #13\n'), old);
     // A moved item owes nothing itself, so the others decide; an unstarted item is still offered first.
     assert.match(next('1. A (F-01) · #12\n   Owed: x — production\n2. B (F-02) · moved to M3#1\n'), /^\*\*Next:\*\* Run the 1 owed check on #12 \(production\)\./);
+    // A check line under a moved item stays unreadable, and an unreadable line keeps the old line (#682 review).
+    assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. B (F-02) · moved to M3#1\n   Owed: y — staging\n'), old);
+    assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n   Owed: no environment here\n'), old);
+    // Nothing owed at all: every item is moved or has no owed line, so the old line stays.
+    assert.match(next('1. A (F-01) · moved to M3#1\n'), old);
+    // An item whose checks all passed is done; the others' owed checks are named, by count (two on one item, a local one beside staging).
+    const pass = 'Ran: z — staging 2026-03-08 pass https://github.com/acme/walks/issues/12#issuecomment-1';
+    assert.match(next(`1. A (F-01) · #12\n   ${pass}\n2. B (F-02) · #13\n   Owed: x — staging\n   Owed: w — staging\n`), /^\*\*Next:\*\* Run the 2 owed checks on #13 \(staging\)\./);
+    assert.match(next('1. A (F-01) · #12\n   Owed: x — local\n2. B (F-02) · #13\n   Owed: w — staging\n'), /^\*\*Next:\*\* Run the 2 owed checks on #12, #13 \(staging\)\. .* You\.$/);
     assert.match(next('1. A (F-01) · #12\n   Owed: x — staging\n2. B (F-02)\n'), /^\*\*Next:\*\* Start item 2 of M2/);
   } finally {
     rmSync(root, { recursive: true, force: true });

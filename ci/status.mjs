@@ -544,16 +544,19 @@ function next() {
       const item = items.find((i) => !started(i.text) && !moved(i.text));
       if (item && itemNumber(item) === null) return main(`Pick the next slice from ${cur.id}'s Contents. Its next item's number is too long to read. ${whoLine(stepN)}`, STEPS[stepN].who, null);
       if (!item) {
-        // Every started item owes only `Owed:` lines: the code is merged and the checks are what is left, so Next names them (#682).
+        // Every started item owes only `Owed:` lines, or has nothing left: the checks are what is left, so Next names them (#682).
+        // An item with no check line may still be open, and a check line under a moved or placeholder item is unreadable: both keep the old line.
         const live = items.filter((i) => !moved(i.text));
-        const owes = live.map((i) => checkItems.find((c) => c.item === i)?.owes);
-        if (live.length && owes.every((o) => o?.every((c) => c.kind === 'owed'))) {
-          const count = owes.reduce((n, o) => n + o.length, 0);
-          const envs = CHECK_ENVS.filter((e) => owes.some((o) => o.some((c) => c.env === e)));
-          const at = live.map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });
+        const owesOf = new Map(checkItems.map((c) => [c.item, c.owes]));
+        const left = live.map((i) => owesOf.get(i) ?? (i.checks?.length ? [] : null));
+        const stray = curContents.some((i) => !live.includes(i) && i.checks?.length);
+        if (!stray && live.length && left.every((o) => o?.every((c) => c.kind === 'owed')) && left.some((o) => o.length)) {
+          const count = left.reduce((n, o) => n + o.length, 0);
+          const envs = CHECK_ENVS.filter((e) => left.some((o) => o.some((c) => c.env === e)));
+          const at = live.filter((_, k) => left[k].length).map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });
           const named = `${at.slice(0, 3).join(', ')}${at.length > 3 ? `, and ${at.length - 3} more` : ''}${envs.length ? ` (${envs.join(', ')})` : ''}.`;
           const who = envs.length ? 'you' : 'you or an agent';
-          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Comment each result on its issue, then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
+          return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Run each once its code has merged, comment the result on its issue, and change Owed to Ran. Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
         }
       }
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);
