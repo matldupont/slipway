@@ -368,7 +368,12 @@ function overridesText(root, keep) {
   else if (!text.endsWith('\n')) text += '\n';
   for (const [path, reason] of keep) {
     const entry = `  - path: ${path}\n    reason: ${reason}\n`;
-    const back = readList(`overrides:\n${entry}`, ['path', 'reason'], { strict: true });
+    let back = [];
+    try {
+      back = readList(`overrides:\n${entry}`, ['path', 'reason'], { strict: true });
+    } catch {
+      // an entry the parser refuses is refused below
+    }
     if (/[\r\n]/.test(reason) || back.length !== 1 || back[0].path !== path || back[0].reason !== reason) {
       throw new Refusal(`--keep ${oneLine(path)}: the reason cannot be written as one plain line of ${OVERRIDES} (a newline, a " #" or quotes) — reword it; nothing was written`);
     }

@@ -27,9 +27,11 @@ test('a value followed by 400,000 spaces and a character is read in under 3 seco
       assert.ok(Date.now() - t < 3000, `strict ${strict} took ${Date.now() - t} ms`);
     }
   }
-  const t = Date.now();
-  scalar(`value${run}x`);
-  assert.ok(Date.now() - t < 3000, 'scalar');
+  for (const raw of [`value${run}x`, `"a"${run}x`, `"${'" '.repeat(200000)}x`]) {
+    const t = Date.now();
+    scalar(raw);
+    assert.ok(Date.now() - t < 3000, 'scalar');
+  }
 });
 
 test('a trailing comment, quotes and a lone trailing carriage return read as before', () => {
@@ -39,6 +41,31 @@ test('a trailing comment, quotes and a lone trailing carriage return read as bef
   assert.equal(scalar('#x'), '#x');
   const [e] = readList(`exceptions:\n  - id: a # c\r\n    expires: 2099-01-01\r`, KEYS, { strict: true });
   assert.deepEqual([e.id, e.expires, e.line], ['a', '2099-01-01', 2]);
+});
+
+test('a quoted value keeps a " #" inside it, and loses only the comment after its closing quote', () => {
+  for (const [raw, want] of [
+    ['"a # b"', 'a # b'],
+    ["'a # b' # c", 'a # b'],
+    ['"see PR #12 for it"', 'see PR #12 for it'],
+    ['"see the "PR #3" now" # "c"', 'see the "PR #3" now'],
+    ["'it's # 1'", "it's # 1"],
+    ['""', ''],
+    ['"a" b', '"a" b'],
+  ]) {
+    assert.equal(scalar(raw), want, raw);
+    const [e] = readList(`exceptions:\n  - id: ${raw}\n    reason: ${raw}\n`, KEYS, { strict: true });
+    assert.deepEqual([e.id, e.reason], [want, want], raw);
+  }
+});
+
+test('strict throws and names the line for an opening quote with no closing quote', () => {
+  for (const raw of ['"a', "'a # b", '"a # b" c', '"', "'tis # c"]) {
+    assert.throws(() => readList(`exceptions:\n  - id: ${raw}\n`, KEYS, { strict: true }), /line 2: cannot read a value with an opening quote/, raw);
+    assert.throws(() => readList(`exceptions:\n  - id: a\n    reason: ${raw}\n`, KEYS, { strict: true }), /line 3: cannot read a value with an opening quote/, raw);
+    assert.equal(readList(`exceptions:\n  - id: ${raw}\n`, KEYS).length, 1, raw);
+  }
+  assert.equal(readList('exceptions:\n  - id: a "b\n    reason: don\'t # c\n', KEYS, { strict: true })[0].reason, "don't");
 });
 
 test('strict reads the registry every project ships: an empty list, and the entries its header describes', () => {
