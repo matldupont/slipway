@@ -123,13 +123,14 @@ export function contents(md) {
     const cut = line.trimStart().slice(0, CHECK_MAX).trim();
     const check = Boolean(item) && !open && (indented || under) && CHECK_LINE.test(line.replace(INVISIBLE, '').trimStart().slice(0, CHECK_MAX));
     if (open) items.push({ n: Number(open[1]), text: open[2], lines: [] });
-    else if (check) item.lines.push({ line: cut, indented });
+    // A line too long to read whole must not lose a part to the cut and keep the rest (#706).
+    else if (check) item.lines.push({ line: cut, indented, partsCut: line.trim().length > CHECK_MAX && [line, cut].some((l) => NEAR_PART.test(l.slice(l.lastIndexOf(' — ') + 3))) });
     else if (item && indented) item.text += ' ' + line.trim();
     under = Boolean(open) || check || (Boolean(item) && indented);
   }
   return items.map(({ n, text, lines }) => {
     const at = marker(text);
-    return { n, text, checks: lines.map((l) => (l.indented && at ? readCheck(l.line, at) : null) ?? { kind: 'unreadable', line: l.line }) };
+    return { n, text, checks: lines.map((l) => (l.indented && at && !l.partsCut ? readCheck(l.line, at) : null) ?? { kind: 'unreadable', line: l.line }) };
   });
 }
 
@@ -140,11 +141,28 @@ export function contents(md) {
 export const citedFeatures = (text) => [...fold(text).matchAll(/\bF-(\d+)\b/g)].map((m) => Number(m[1]));
 
 // One check line, already trimmed and cut, under an item whose marker is `at`. Exactly one of
-//   Owed: {check} — {environment}
-//   Ran: {check} — {environment} {yyyy-mm-dd} pass|fail {comment URL}[ · bug #{n}]
-// or null. The URL is a comment on the issue the marker names (and in its repository, when the marker names one):
+//   Owed: {check} — {environment}{parts}
+//   Ran: {check} — {environment}{parts} {yyyy-mm-dd} pass|fail {comment URL}[ · bug #{n}]
+// or null. {parts} is `[ · after #{n}| · after deploy][ · by: you][ · → #{n}]` (#706). The URL is a comment on the
+// issue the `→` part names, else the one the marker names (and in its repository, when the marker names one):
 // a pull request's comment, another issue's or any other address is not a recorded run. Read by splitting from
 // the end, never by a pattern that could backtrack over the line.
+// The optional parts after a check line's environment, each at most once, in this order (#706).
+const PARTS = /^(?: · after (?:#([1-9]\d{0,8})|(deploy)))?(?: · by: (you))?(?: · → #([1-9]\d{0,8}))?$/;
+// One of those parts left inside the environment: a missing or mistyped ` · `. Unreadable, so owed.
+const NEAR_PART = /·|→|->|(?<![a-z])(?:by:|by\s+you(?![a-z])|after\s*(?:#|deploy(?![a-z])))/i;
+// A part written before the ` — `, where it would be read as the check's text and lost.
+const MISPLACED = /·\s*(?:after\s*(?:#|deploy(?![a-z]))|by:|→)/i;
+// `{ env, after?, by?, record? }` for the text after the ` — `, or null when a part is nearly one. `after` is an
+// issue number or 'deploy'; a part the line does not have is left out.
+function readParts(tail) {
+  const at = tail.indexOf(' · ');
+  const env = (at < 0 ? tail : tail.slice(0, at)).trim();
+  const m = PARTS.exec(at < 0 ? '' : tail.slice(at));
+  if (!env || !m || NEAR_PART.test(env)) return null;
+  const [, n, deploy, by, record] = m;
+  return { env, ...(n || deploy ? { after: n ? Number(n) : deploy } : {}), ...(by ? { by } : {}), ...(record ? { record: Number(record) } : {}) };
+}
 const COMMENT_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d{1,9})#issuecomment-\d{1,20}$/;
 function isDay(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -163,14 +181,19 @@ function readCheck(line, at) {
     if (words.length < 4) return null;
     [run.date, run.result, run.url] = words.slice(-3);
     run.bug = bug ? Number(bug[1]) : null;
-    const url = run.url.match(COMMENT_URL);
-    if (!isDay(run.date) || !['pass', 'fail'].includes(run.result) || !url || Number(url[2]) !== at.issue) return null;
-    if (at.repo && at.repo.toLowerCase() !== url[1].toLowerCase()) return null;
+    if (!isDay(run.date) || !['pass', 'fail'].includes(run.result)) return null;
     rest = words.slice(0, -3).join(' ');
   }
   const dash = rest.lastIndexOf(' — ');
-  const [check, env] = dash < 0 ? ['', ''] : [rest.slice(0, dash).trim(), rest.slice(dash + 3).trim()];
-  return check && env ? { kind, check, env, ...run, line } : null;
+  const check = dash < 0 ? '' : rest.slice(0, dash).trim();
+  const parts = dash < 0 ? null : readParts(rest.slice(dash + 3).trim());
+  if (!check || !parts || MISPLACED.test(check)) return null;
+  if (kind === 'ran') {
+    const url = run.url.match(COMMENT_URL);
+    if (!url || Number(url[2]) !== (parts.record ?? at.issue)) return null;
+    if (at.repo && at.repo.toLowerCase() !== url[1].toLowerCase()) return null;
+  }
+  return { kind, check, ...parts, ...run, line };
 }
 
 // The checks an item still owes: every `Owed:` line, every unreadable check line (a line that cannot be read is

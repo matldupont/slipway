@@ -1,0 +1,10 @@
+{
+  "_note": "#706. An Owed: line with → #30 names #30 as the issue that records the result, and a Ran: line with → #31 is read with its comment on #31.",
+  "today": "2026-03-10",
+  "next": "Run the 1 owed check on #13. Run each once its code has merged, comment the result where its row says, and change Owed to Ran. Then run /close-milestone once its gate is green. You or an agent.",
+  "frame": "framed · risks: RISK-1 tested",
+  "attention": [
+    "Owed checks (docs/milestones/M2-booking.md): run each, comment the result on its issue, or the one its row names, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
+    "(you or an agent) #13 · item 1 · 1 owed · result on #30. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing."
+  ]
+}

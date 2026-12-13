@@ -438,6 +438,8 @@ none
 
 ## Changes
 
+- 2026-12-13 · CHANGED · built (#706): an `Owed:` or `Ran:` line with `→ #n` records its result on #n (D-062). §1
+  does not say so yet; #749 writes it.
 - 2026-10-27 · CHANGED · built (#537): status prints each owed-check instruction once as a header, then one short
   line per item, and names an item's environment only when it is `staging` or `production` (§3). The reader is
   unchanged

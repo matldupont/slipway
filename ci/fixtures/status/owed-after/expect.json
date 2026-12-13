@@ -1,0 +1,12 @@
+{
+  "_note": "#706. An Owed: line says what it waits on: after #12, or after deploy. Each row says so and is never listed as waiting on nothing or offered in parallel.",
+  "today": "2026-03-10",
+  "next": "Run the 3 owed checks on #13, #14. Run each once its code has merged and its wait is over, comment the result on its issue, and change Owed to Ran. Then run /close-milestone once its gate is green. You or an agent.",
+  "frame": "framed · risks: RISK-1 tested",
+  "attention": [
+    "Owed checks (docs/milestones/M2-booking.md): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
+    "(you or an agent) #13 · item 1 · 1 owed. It blocks the active milestone closing. It waits on #12.",
+    "(you or an agent) #13 · item 1 · 1 owed. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing.",
+    "(you or an agent) #14 · item 2 · 1 owed. It blocks the active milestone closing. It waits on a deploy."
+  ]
+}
