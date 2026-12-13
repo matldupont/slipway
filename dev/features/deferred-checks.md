@@ -45,6 +45,20 @@ open while the sub-issues close as usual; a nearly-right line is unreadable and 
 (decision-defaults §4); a closed issue that still owes reads as owing (§5); one `excerpt()` and one marker
 pattern (§1).
 
+## Fit
+
+Reuses:
+- `contents()` and `started()` in `ci/checks/lib/milestones.mjs`: the one reading of a Contents item.
+- `excerpt()` and `escapeControl()` in `ci/checks/lib/report.mjs`, for quoted project text.
+- MS1's `report()` path, its known-bad fixtures, and the work-order page's ready rule.
+
+Numbers:
+- How many checks an item owes, has failed or holds unreadable: `owing()` in `ci/checks/lib/check-lines.mjs`,
+  split by kind in `ci/status.mjs`.
+
+New: the comment-URL pattern a `Ran:` line is read by. Searched `issuecomment` and `github.com/` under `ci/` and
+`scripts/` before the build: nothing read one.
+
 ## Contract
 
 Verified against: 6587d4e 2026-09-30 — `.claude/skills/work-ticket/SKILL.md` (300 lines, the cap in
@@ -208,7 +222,8 @@ Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header:
 - `checks/owed:<id>#<n>`: a milestone with `status: closed` whose item `n` still owes a check (§2's `owing`).
   A killed milestone is exempt: its work stopped.
 - `checks/unreadable:<id>#<n>`: in any milestone, a shaping one included, an unreadable check line (§1), a
-  `Ran:` line whose URL is not a comment on the issue in the item's marker, or a check line under an item with
+  `Ran:` line whose URL is not a comment on the issue its `→ #n` part names, else on the issue in the item's
+  marker (PR #748, #706), or a check line under an item with
   no marker. The detail quotes the line. A marker that names a repository (` · owner/repo#13`) is compared
   with the URL's repository too; a bare ` · #13` compares the issue number only.
 
