@@ -64,7 +64,7 @@ const through = (dir, p) => {
   const parts = p.split(sep);
   return parts.some((_, i) => i > 0 && inside(dir, parts.slice(0, i + 1).join(sep) || sep));
 };
-function diskTop(dir) {
+export function diskTop(dir) {
   for (let d = dir; ; d = dirname(d)) {
     if (existsSync(join(d, '.git'))) return d;
     if (dirname(d) === d) return null;
