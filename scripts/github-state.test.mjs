@@ -56,8 +56,8 @@ const world = (w = {}) => ({
 const CONTENTS = ['1. Finished slice (F-01) · #10', '2. Slice with steps (F-02) · #11', '3. Single slice (F-03) · #16'];
 
 // A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo, claim }], each with its
-// claim commit by t@t unless `claim` is false, tracking `remote` when given; origin/main at the base unless `origin` is
-// false, and user.email set to `email` when given.
+// claim commit by t@t unless `claim` is false; origin/main at the base unless `origin` is false, and user.email set to
+// `email` when given.
 function root({ contents = CONTENTS, branches = [], origin = true, email } = {}) {
   const d = tmp('gh-root-');
   cpSync(join(FIX, 'root'), d, { recursive: true });
@@ -73,7 +73,6 @@ function root({ contents = CONTENTS, branches = [], origin = true, email } = {})
       const date = iso(now - b.daysAgo * DAY);
       git(['switch', '-q', '-c', b.name, 'main']);
       git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', b.claim === false ? 'review notes' : `claim #${b.name.match(/i(\d+)-/)?.[1]}`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
-      if (b.remote) git(['config', `branch.${b.name}.remote`, b.remote]);
       git(['switch', '-q', 'main']);
     }
   }
@@ -332,6 +331,10 @@ test('local branches git cannot list claim every open leaf', () => {
   // From a folder below the checkout's top too; a folder in no checkout has no branches.
   mkdirSync(join(dir, 'docs', 'deep'));
   assert.equal(localBranches(join(dir, 'docs', 'deep')), null);
+  // Reached through a link from outside the checkout, as git finds it: from the real path.
+  const link = join(tmp('gh-link-'), 'deep');
+  symlinkSync(join(dir, 'docs', 'deep'), link);
+  assert.equal(localBranches(link), null);
   assert.deepEqual(localBranches(tmp('gh-plain-')), []);
 });
 
@@ -418,20 +421,21 @@ test('no review-owed line when the Version line did not move, or a review in the
   assert.doesNotMatch(local.stdout, /review-doc in a fresh session on #20/);
 });
 
-test("Next names only what is surely yours: a collaborator's remote claim holds its issue, unnamed, and your own claim commit is named", () => {
+test("Next names only your open pull requests: a remote claim and your own local claim commit hold their issue, unnamed", () => {
   const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
   // Only #15 is ready.
   const w = world();
   w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, ...shut } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => (s.number === 15 ? s : { ...s, ...shut })) } : i));
+  const wait = 'Wait for the open work on M2. Every ready issue of it is claimed or shares files with work in progress. You.';
   const theirs = run({ ...w, refs: [{ name: 'i15-x', date: iso(Date.now()) }] });
-  assert.equal(theirs.next, 'Wait for the open work on M2. Every ready issue of it is claimed or shares files with work in progress. You.');
+  assert.equal(theirs.next, wait);
   assert.deepEqual(nextFormBreaks(theirs.next), []);
-  assert.doesNotMatch(theirs.next, /#15/);
-  // A local claim commit by someone other than user.email holds #15, unnamed, and so does a branch tracking another
-  // remote; one by user.email on a branch tracking origin is named.
-  assert.match(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, remote: 'origin' }], email: 'owner@example.com' }) }).next, /^Wait for the open work on M2\./);
-  assert.match(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, remote: 'fork' }], email: 't@t' }) }).next, /^Wait for the open work on M2\./);
-  assert.equal(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, remote: 'origin' }], email: 't@t' }) }).next, 'Finish the open work on M2 (#15). No other issue of M2 can start beside it yet. Agent, one issue per session.');
+  // A local branch for #15 with its claim commit under the session's own email, and nothing else in progress.
+  const own = run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0 }], email: 't@t' }) });
+  assert.equal(own.next, wait);
+  assert.doesNotMatch(own.next, /#15/);
+  // Your open pull request naming #15 is named.
+  assert.equal(run({ ...w, mine: [pr(20, { isDraft: true, body: 'Part of #15', files: ['ci/a/x.mjs'] })] }).next, 'Finish the open work on M2 (#15). No other issue of M2 can start beside it yet. Agent, one issue per session.');
 });
 
 test('a count GitHub gives that is not a whole number fails the read', () => {

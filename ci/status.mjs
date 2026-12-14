@@ -29,7 +29,7 @@ import { readDecisions, testStart } from './checks/lib/decisions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
-import { fromGitHub, githubLine, holdsClaim, itemWaits, ownClaim, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
+import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
 import { dueDate, latestReviews, readLessonReviews, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
 import { MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
 import { commentLines, replaceComments, section } from './checks/lib/markdown.mjs';
@@ -444,7 +444,6 @@ const online = gh.state === 'read'
     owes: new Set(checkItems.map((c) => marker(c.item.text)).filter((m) => m && !m.repo).map((m) => m.issue)),
     local: localBranches(root),
     holds: (name, n) => holdsClaim(root, name, n),
-    mine: (name, n) => ownClaim(root, name, n),
   })
   : null;
 // An item whose issue is in another repository prints a fixed token, never a bare #n that reads as this one's.

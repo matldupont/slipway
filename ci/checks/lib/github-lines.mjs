@@ -4,7 +4,7 @@
 // numbers, validated ids and fixed words: no text GitHub returns is printed (§7).
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLEARS, numberList } from '../../work-order.mjs';
@@ -66,9 +66,16 @@ export function localBranches(root) {
     return inCheckout(root) ? null : [];
   }
 }
-// Whether `dir` or a folder above it holds a .git, as git finds its checkout. Read from the disk, since git just failed.
+// Whether `dir` or a folder above it holds a .git, as git finds its checkout: from the real path. Read from the disk,
+// since git just failed.
 function inCheckout(dir) {
-  for (let d = resolve(dir); ; d = dirname(d)) {
+  let start;
+  try {
+    start = realpathSync.native(dir);
+  } catch {
+    start = resolve(dir);
+  }
+  for (let d = start; ; d = dirname(d)) {
     if (existsSync(join(d, '.git'))) return true;
     if (dirname(d) === d) return false;
   }
@@ -101,21 +108,6 @@ export function holdsClaim(root, name, n) {
   }
 }
 
-// Whether local branch `name`'s claim of #n is surely the owner's: the branch tracks origin, and its `claim #n` commit has
-// `git config user.email` as its author. Only such a claim is named as the owner's open work (the owner, 2026-12-14:
-// "Only what is surely yours"). Any doubt, a failed read among them, is not surely: the claim still holds, unnamed.
-export function ownClaim(root, name, n) {
-  try {
-    if (trustedGit(root, ['config', '--get', `branch.${name}.remote`]).trim() !== 'origin') return false;
-    const email = trustedGit(root, ['config', 'user.email']).trim();
-    const base = baseOf(root);
-    if (!email || !base) return false;
-    return above(root, base, name, '%ae%x09%s').includes(`${email}\tclaim #${n}`);
-  } catch {
-    return false;
-  }
-}
-
 // An owed thing of `kind` saying `text`, as status builds its own.
 const owe = (kind, f, text) => thing(kind, { ...f, text });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -131,9 +123,8 @@ export function githubLine(gh, why) {
 
 // The plan's inputs and the lines from a read. `cur` is the active milestone { id, file }; `itemOf` maps an item issue to
 // its Contents number; `owes` holds the item issues whose check lines still owe something; `holds(name, n)` says whether
-// a local branch holds #n's claim commit (holdsClaim), and `mine(name, n)` whether that claim is surely the owner's
-// (ownClaim); `now` is a Date.
-export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), local = [], holds = () => true, mine = () => false, now = new Date() }) {
+// a local branch holds #n's claim commit (holdsClaim); `now` is a Date.
+export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), local = [], holds = () => true, now = new Date() }) {
   const id = cur?.id ?? 'the active milestone';
   const leafSet = new Set(data.leaves.map((l) => l.n));
   const openLeaf = new Set(data.leaves.filter((l) => l.status === 'open').map((l) => l.n));
@@ -143,12 +134,10 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   // Claims (§5): a branch names an open leaf (AR-1); more than 100 remote branches, or local branches git cannot list,
   // claim every open leaf.
   const claimed = new Map();
-  const ownClaimed = new Set();
   const everyLeaf = data.branchesMore || local === null;
   local ??= [];
   for (const l of data.leaves) {
     if (l.status !== 'open') continue;
-    if (local.some((b) => claimRe(l.n).test(b.name) && holds(b.name, l.n) && mine(b.name, l.n))) ownClaimed.add(l.n);
     const dates = [...local.filter((b) => claimRe(l.n).test(b.name) && holds(b.name, l.n)).map((b) => Date.parse(b.date)), ...(data.remote[l.n] ? [Date.parse(data.remote[l.n])] : [])].filter(Number.isFinite);
     if (dates.length || everyLeaf) claimed.set(l.n, dates.length ? Math.max(...dates) : null);
   }
@@ -172,9 +161,9 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
     ...data.prs.map((p) => ({ key: `pr:${p.n}`, files: p.files })),
     ...data.leaves.filter((l) => claimed.has(l.n) && !inPr(l.n)).map((l) => ({ key: `leaf:${l.n}`, files: l.touches })),
   ];
-  // The open work Next names, only what is surely the owner's: leaves an open pull request of theirs names or their own
-  // claim commit holds, then their pull requests that name no open leaf. Any other claim holds its leaf, unnamed.
-  const wipLeaves = data.leaves.filter((l) => l.status === 'open' && (inPr(l.n) || ownClaimed.has(l.n))).map((l) => l.n);
+  // The open work Next names, only the owner's open pull requests (the owner, 2026-12-14: "Yes, name only my pull
+  // requests"): the leaves they name, then those naming no open leaf. A claim holds its leaf and is never named.
+  const wipLeaves = data.leaves.filter((l) => l.status === 'open' && inPr(l.n)).map((l) => l.n);
   const wip = [...wipLeaves, ...data.prs.filter((p) => !p.names.some((n) => openLeaf.has(n))).map((p) => p.n)];
   const busy = inProgress.map((w) => w.files);
   // A leaf whose files are unknown overlaps all work, so it is picked only when nothing is in progress (§4).
