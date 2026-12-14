@@ -329,6 +329,17 @@ test('a sub-issue in another repository is never offered, and keeps the mileston
   assert.doesNotMatch(run(done).next, /^Run \/close-milestone/);
 });
 
+test("an item's own issue left open over closed sub-issues keeps the milestone from reading as done (#767)", () => {
+  const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  const all = world();
+  all.issues = all.issues.map((i) => ({ ...i, ...shut, subIssues: i.subIssues?.map((s) => ({ ...s, ...shut })) }));
+  const open = { ...all, issues: all.issues.map((i) => (i.number === 11 ? { ...i, state: 'OPEN', stateReason: null } : i)) };
+  const r = run(open);
+  assert.match(r.stdout, /GitHub: read/);
+  assert.match(r.next, /^Clear what holds M2's open issues\./);
+  assert.equal(run(all).next, 'Run /close-milestone for M2. Every issue of it is closed. You, an afternoon.');
+});
+
 test('local branches git cannot list claim every open leaf', () => {
   const dir = root();
   writeFileSync(join(dir, '.git'), 'gitdir: /nonexistent/slipway-test\n');

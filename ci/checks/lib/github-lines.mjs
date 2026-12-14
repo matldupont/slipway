@@ -198,7 +198,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   if (outCount > 3) things.push(owe('needs-shape', { key: 'needs-shape:grouped' }, `Shape the ${outCount} issues of yours marked needs-shape (${outside.slice(0, 3).map((n) => `#${n}`).join(', ')} and ${outCount - 3} more), each in a fresh session with /log-feature #n.`));
   else for (const n of outside) things.push(owe('needs-shape', { key: `needs-shape:${n}` }, `Shape #${n} in a fresh session with /log-feature #${n}. It reshapes #${n} in place and asks you its open questions.`));
 
-  const allDone = data.items.length > 0 && data.items.every((i) => i.found && !i.unplannable && !i.elsewhere) && data.leaves.length > 0 && data.leaves.every((l) => l.status !== 'open');
+  const allDone = data.items.length > 0 && data.items.every((i) => i.found && i.status !== 'open' && !i.unplannable && !i.elsewhere) && data.leaves.length > 0 && data.leaves.every((l) => l.status !== 'open');
   return { leaves, inProgress, anyReady: leaves.some((l) => l.ready), pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
 }
 
