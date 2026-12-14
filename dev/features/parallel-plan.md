@@ -966,6 +966,6 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   who (AR-5), the owed-checks row (AR-6), `github-lines.mjs` (AR-7), when local branches are read (AR-8), the linked
   count (AR-9), other-repository issues (AR-10), a shipped doc owed again (AR-11), the missing cases (AR-12), the
   example's words (AR-13), the child's 4,900 ms (AR-14), `Verified against:` (AR-15), the `after` wait (AR-16) and the
-  offline owed-checks row (#755's cold review). Declined: AR-4's `[]` files for the Wait and Clear rows, since it
-  changes what status does; Known limitations records the effect. #764
+  offline owed-checks row (#755's cold review). Declined here: AR-4's `[]` files for the Wait and Clear rows, since it
+  changes what status does (follow-up #771); Known limitations records the effect. #764
 - 2026-12-14 · MODIFIED · 0.6, as built: the `Owed:` parts in §2 and §4 (#706), a review owed again first in Needs attention (#671), and §4's Next rows, §5 Claims, §6's waits column and the claim cases in §9 and Acceptance (#541). #755
