@@ -158,11 +158,12 @@ test('a base file the step cannot read gives no relief, and a call the head puts
 
 // The pairwise count took over 20 s on this input, so the limit has a wide margin on either side (#727).
 test('the calls of a file are counted once: 10,000 one-line calls take under 2 s, and a shared text is still not once (#727)', () => {
-  const text = `${ONE.repeat(10000)}if (process.env.NOT_SET) it('alone', () => {});\n`;
+  // Line 10002 ran and line 10003 did not: a text a dead call shares with one that ran is not once either.
+  const text = `${ONE.repeat(10000)}if (process.env.NOT_SET) it('alone', () => {});\n${"it('pair', () => {});\n".repeat(2)}`;
   const read = spans('a.test.ts', text);
   const start = performance.now();
-  const { unreported } = newTests([], read, { added: new Set(), removedAfter: [] }, text);
+  const { unreported } = newTests([{ name: 'pair', line: 10002, column: 1 }], read, { added: new Set(), removedAfter: [] }, text);
   const seconds = (performance.now() - start) / 1000;
-  assert.deepEqual([unreported.length, unreported.filter((c) => c.once).map((c) => c.line)], [10001, [10001]]);
+  assert.deepEqual([unreported.length, unreported.filter((c) => c.once).map((c) => c.line)], [10002, [10001]]);
   assert.ok(seconds < 2, `newTests took ${seconds.toFixed(1)} s`);
 });
