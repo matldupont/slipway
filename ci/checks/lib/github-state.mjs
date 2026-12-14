@@ -15,6 +15,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blockerOf, realGh, settings, statusOf } from '../../work-order.mjs';
 import { blockers, touches } from './issue-body.mjs';
+import { WHOLE } from './plan.mjs';
 import { reviewProvenance, versionLines } from './review-header.mjs';
 import { readReviews, reviewedNow, SPEC_PATH } from './spec-review.mjs';
 
@@ -27,7 +28,7 @@ export const REASONS = {
   'no-repo': ['Issue repo is not set', 'Set Issue repo in AGENT.md'],
   'repo-unreadable': ['Issue repo was not found, or your gh login cannot read it', 'Check Issue repo in AGENT.md, then run gh auth status'],
   'too-many-prs': ['more than 100 open pull requests of yours', 'Open your pull requests on GitHub'],
-  error: ['GitHub answered with an error', 'Run pnpm status again'],
+  error: ['GitHub answered with an error', 'Run pnpm status again; if it fails again, run gh auth status'],
 };
 
 class Fail extends Error {
@@ -39,7 +40,7 @@ class Fail extends Error {
 
 const CAP_LINE = 500;
 const cut = (t) => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => l.slice(0, CAP_LINE)).join('\n') : '');
-const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999;
+const COUNT = (n) => Number.isSafeInteger(n) && n >= 0;
 const OID = /^[0-9a-f]{40}$/;
 const SAFE_PATH = /^[A-Za-z0-9._/-]{1,200}$/;
 const REVIEW_PATH = /^docs\/reviews\/[A-Za-z0-9._-]{1,100}\.md$/;
@@ -86,7 +87,7 @@ function call1(gh, repo, items) {
   const vars = { owner, name, mine: `repo:${repo} is:pr is:open author:@me`, shape: `repo:${repo} is:issue is:open label:needs-shape author:@me` };
   items.forEach((n) => (vars[`i${n}`] = n));
   const decl = ['$owner:String!', '$name:String!', '$mine:String!', '$shape:String!', ...items.map((n) => `$i${n}:Int!`)].join(',');
-  const aliases = items.map((n) => `i${n}:issue(number:$i${n}){${LEAF} subIssues(first:50){totalCount nodes{${LEAF}}}}`).join(' ');
+  const aliases = items.map((n) => `i${n}:issue(number:$i${n}){${LEAF} subIssues(first:50){totalCount nodes{${LEAF} repository{nameWithOwner}}}}`).join(' ');
   const q = `query(${decl}){viewer{login} mine:search(query:$mine,type:ISSUE,first:100){issueCount nodes{${PR}}} shaped:search(query:$shape,type:ISSUE,first:100){issueCount nodes{... on Issue{number}}} repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100){totalCount nodes{isCrossRepository author{login}}} issues(states:OPEN,labels:["needs-shape"]){totalCount} refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){totalCount nodes{name target{... on Commit{committedDate}}}} ${aliases}}}`;
   return graphql(gh, q, vars);
 }
@@ -192,6 +193,8 @@ export function readGitHub(root, gh, items = [], local = []) {
   const mine = d.mine;
   const r = d.repository;
   if (typeof viewer !== 'string' || !mine || !Array.isArray(mine.nodes) || !r?.pullRequests || !r.refs || !r.issues || !d.shaped) throw new Fail('error');
+  // Counts are printed, so each must be a whole number, as every other value printed is.
+  if (![mine.issueCount, r.pullRequests.totalCount, r.issues.totalCount, r.refs.totalCount, d.shaped.issueCount].every(COUNT)) throw new Fail('error');
   if (mine.issueCount > 100) throw new Fail('too-many-prs');
   const prs = mine.nodes.filter((p) => WHOLE(p?.number)).map(prOf);
 
@@ -200,10 +203,13 @@ export function readGitHub(root, gh, items = [], local = []) {
   const itemsOut = asked.map((n) => {
     const top = r[`i${n}`];
     if (!top) return { issue: n, found: false, leaves: [] };
-    const subs = top.subIssues?.nodes ?? [];
+    // A sub-issue in another repository is held back: its number would read as this repository's #n.
+    const all = top.subIssues?.nodes ?? [];
+    const here = (x) => typeof x?.repository?.nameWithOwner === 'string' && x.repository.nameWithOwner.toLowerCase() === repo.toLowerCase();
+    const subs = all.filter(here);
     for (const x of [top, ...subs]) if (WHOLE(x?.number)) known.set(x.number, x);
     const unplannable = (top.subIssues?.totalCount ?? 0) > 50;
-    return { issue: n, found: true, status: statusOf(top), blockers: blockers(cut(top.body)).numbers, unplannable, leaves: unplannable ? [] : (subs.length ? subs : [top]).filter((x) => WHOLE(x?.number)).map((x) => x.number) };
+    return { issue: n, found: true, status: statusOf(top), blockers: blockers(cut(top.body)).numbers, unplannable, elsewhere: all.length - subs.length, leaves: unplannable ? [] : (all.length ? subs : [top]).filter((x) => WHOLE(x?.number)).map((x) => x.number) };
   });
   const parsed = new Map([...known.values()].map((x) => [x.number, blockers(cut(x.body))]));
   const need = [...new Set([...parsed.values()].flatMap((b) => b.numbers))].filter((n) => !known.has(n));
@@ -219,7 +225,7 @@ export function readGitHub(root, gh, items = [], local = []) {
 
   // Remote branches: matched here against the leaves' claim pattern, so no branch name leaves this file.
   const refs = r.refs.nodes ?? [];
-  const branchesMore = (r.refs.totalCount ?? 0) > 100;
+  const branchesMore = r.refs.totalCount > 100;
   const remote = {};
   for (const l of leafNumbers) {
     const re = new RegExp(`(^|/)i${l}-`);
@@ -234,9 +240,9 @@ export function readGitHub(root, gh, items = [], local = []) {
     prs: prs.map(({ head, base, ...p }) => p),
     counts: {
       mine: mine.issueCount,
-      others: Math.max(0, (everyone.totalCount ?? 0) - mine.issueCount),
-      shapeMine: d.shaped.issueCount ?? shapedNodes.length,
-      shapeOthers: Math.max(0, (r.issues.totalCount ?? 0) - (d.shaped.issueCount ?? 0)),
+      others: Math.max(0, everyone.totalCount - mine.issueCount),
+      shapeMine: d.shaped.issueCount,
+      shapeOthers: Math.max(0, r.issues.totalCount - d.shaped.issueCount),
       // #535's count: pull requests from this repository's branches by another account. Read, never printed here.
       otherAccount: (everyone.nodes ?? []).filter((p) => p?.isCrossRepository === false && p.author?.login !== viewer).length,
     },

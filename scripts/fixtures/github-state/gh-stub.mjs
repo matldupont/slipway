@@ -1,7 +1,7 @@
 // A stub `gh` for scripts/github-state*.test.mjs: it answers the three GraphQL calls of F-17 §5 from a world, a JSON file
 // named by GH_WORLD, and never reaches GitHub. With GH_LOG set it appends each call's arguments there, one JSON line each.
 //
-// A world: { viewer, mine: [pull request], others: [{ isCrossRepository, login }], othersTotal, shaped: [n], shapedCount,
+// A world: { viewer, mine: [pull request], others: [{ isCrossRepository, login, ...pull request }], othersTotal, shaped: [n], shapedCount,
 // shapeAll, issues: [issue], pulls: [{ number, state }], refs: [{ name, date }], refsTotal, blobs: { "oid:path": text },
 // sleepMs, fail: { call: 1 | 2 | 3, exit, stderr, stdout } }. An issue: { number, state, stateReason, body, linked,
 // subIssues: [issue], subTotal }. A pull request: { number, isDraft, mergeable, reviewDecision, head, base, body,
@@ -18,7 +18,8 @@ const vars = (args) => {
   return v;
 };
 
-const leaf = (i) => ({ number: i.number, state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null, body: i.body ?? '', closedByPullRequestsReferences: { totalCount: i.linked ?? 0 } });
+// Every field the world gives, a title included, whatever the query asks: a read that took more would show it.
+const leaf = (i) => ({ number: i.number, title: i.title ?? '', state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null, body: i.body ?? '', closedByPullRequestsReferences: { totalCount: i.linked ?? 0 }, repository: { nameWithOwner: i.repo ?? 'acme/harbour' } });
 const pr = (p) => ({
   number: p.number,
   isDraft: p.isDraft ?? false,
@@ -43,8 +44,11 @@ export function answer(w, args) {
   const errors = [...(w.extraErrors?.[call] ?? [])];
   if (call === 1) {
     const mine = w.mine ?? [];
+    // Other people's pull requests carry every field the world gives them, and a search not limited to the owner finds
+    // them: a read that took their readiness or checks would show it.
+    const theirs = (w.others ?? []).filter((o) => o.number);
     Object.assign(repository, {
-      pullRequests: { totalCount: w.othersTotal ?? mine.length + (w.others ?? []).length, nodes: [...mine.map(() => ({ isCrossRepository: false, author: { login: w.viewer ?? 'owner' } })), ...(w.others ?? []).map((o) => ({ isCrossRepository: o.isCrossRepository ?? false, author: { login: o.login ?? 'someone' } }))].slice(0, 100) },
+      pullRequests: { totalCount: w.othersTotal ?? mine.length + (w.others ?? []).length, nodes: [...mine.map((p) => ({ ...pr(p), isCrossRepository: false, author: { login: w.viewer ?? 'owner' } })), ...(w.others ?? []).map((o) => ({ ...(o.number ? pr(o) : {}), isCrossRepository: o.isCrossRepository ?? false, author: { login: o.login ?? 'someone' } }))].slice(0, 100) },
       issues: { totalCount: w.shapeAll ?? (w.shaped ?? []).length },
       refs: { totalCount: w.refsTotal ?? (w.refs ?? []).length, nodes: (w.refs ?? []).slice(0, 100).map((b) => ({ name: b.name, target: { committedDate: b.date } })) },
     });
@@ -55,7 +59,10 @@ export function answer(w, args) {
     }
     const data = {
       viewer: { login: w.viewer ?? 'owner' },
-      mine: { issueCount: w.mineCount ?? (w.mine ?? []).length, nodes: (w.mine ?? []).slice(0, 100).map(pr) },
+      mine: (() => {
+        const found = String(v.mine ?? '').includes('author:@me') ? mine : [...mine, ...theirs];
+        return { issueCount: w.mineCount ?? found.length, nodes: found.slice(0, 100).map(pr) };
+      })(),
       shaped: { issueCount: w.shapedCount ?? (w.shaped ?? []).length, nodes: (w.shaped ?? []).slice(0, 100).map((number) => ({ number })) },
       repository,
     };

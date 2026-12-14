@@ -27,7 +27,7 @@ export const OFFLINE = 'Status did not read open pull requests, so check them fo
 // A leaf's number and a milestone id go into commands a session runs, so only whole numbers and `M<n>` ids are used.
 // The limit is wider than status's itemNumber (four digits), which guards a Contents item's number: a caller passes shape.n
 // through it. A leaf's number is an issue number, and a repository's run past 9999.
-const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999;
+export const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999;
 const MID = new RegExp(`^${MILESTONE_ID}$`);
 
 // A file set is an array of paths, or unknown (null): anything else is unknown, since overlap() would throw on it (F-17 §3 rule 2).

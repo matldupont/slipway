@@ -91,7 +91,7 @@ export const blockerOf = (x) => {
 };
 export const CLEARS = new Set(['done', 'dropped', 'pr-merged']);
 // "#a, #b, #c and 2 more": the first three numbers, then how many are left.
-const numberList = (ns) => `${ns.slice(0, 3).map((n) => `#${n}`).join(', ')}${ns.length > 3 ? ` and ${ns.length - 3} more` : ''}`;
+export const numberList = (ns) => `${ns.slice(0, 3).map((n) => `#${n}`).join(', ')}${ns.length > 3 ? ` and ${ns.length - 3} more` : ''}`;
 // What an open leaf's blockers ask of the owner (F-07 0.3): its unknown numbers in one finding, and each pull request
 // closed unmerged. A leaf not open holds nothing, so it gets none.
 function findings(l) {

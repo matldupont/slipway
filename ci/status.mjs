@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // status — where the project is, and the next step on the slipway path (SLIPWAY.md). Deterministic: read
-// from the repository, no model, no network. Agents believe whatever state they are handed,
+// from the repository, no model. On --hook and --online it also reads the owner's GitHub work once, with their gh login,
+// within 5 seconds (F-17 §5, D-050); never under CI or a fixed test clock. Agents believe whatever state they are handed,
 // so the state is computed, never hand-maintained — a hand-kept plan reads "in progress"
 // long after the work finished.
 //
 //   node ci/status.mjs [root]            print
 //   node ci/status.mjs --write [root]    also write STATE.md (gitignored)
-//   node ci/status.mjs --hook [root]     SessionStart hook output: the same text as context, and STATE.md rewritten
+//   node ci/status.mjs --hook [root]     SessionStart hook output: the same text as context, and STATE.md rewritten; reads GitHub
+//   node ci/status.mjs --online [root]   print, reading GitHub as the hook does (pnpm status)
 //   node ci/status.mjs --refresh [root]  the Stop hook's call: rewrite STATE.md, print nothing, cut off after 20 s
 //
 // Free text a document carries (a risk's assumption and a decision's title in a line, a Contents item, a [NEEDS CLARIFICATION] or
@@ -27,7 +29,7 @@ import { readDecisions, testStart } from './checks/lib/decisions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
-import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead, WAIT_UNKNOWN } from './checks/lib/github-lines.mjs';
+import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
 import { dueDate, latestReviews, readLessonReviews, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
 import { MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
 import { commentLines, replaceComments, section } from './checks/lib/markdown.mjs';
@@ -474,7 +476,7 @@ for (const { item, owes } of checkItems) {
     // An owed check in staging or production is the owner's to run; any other environment stays you or an agent (#682).
     const who = by || (kind === 'owed-check' && envs(cs).length) ? 'you' : undefined;
     // With no wait of its own, an owed row waits on what its item's issue is blocked by: unknown when GitHub was not read (#706).
-    const blockedBy = kind !== 'owed-check' || issue === undefined ? null : elsewhere ? WAIT_UNKNOWN : itemWaits(gh, issue);
+    const blockedBy = kind !== 'owed-check' || issue === undefined ? null : itemWaits(gh, issue, Boolean(elsewhere));
     const waits = after !== undefined ? { waits: after === 'deploy' ? 'a deploy' : `#${after}${elsewhere}` } : blockedBy ? { waits: blockedBy } : {};
     return owe(kind, { key, who, ...waits, files: [`docs/milestones/${cur.file}`] }, `${does}: ${short}.`);
   };
@@ -593,8 +595,12 @@ function next() {
     const items = curContents.filter((i) => !i.text.trim().startsWith('<'));
     if (items.length && MID.test(String(cur.id))) {
       // Online, a ready issue that shares no file with work in progress comes first (F-17 §4).
-      if (online?.pick) return main(`Start #${online.pick} in a fresh session with /work-ticket ${online.pick}. It is ready, and it shares no file with work in progress. ${whoLine(5)}`, STEPS[5].who, online.pickFiles, { issue: online.pick });
       const item = items.find((i) => !started(i.text) && !moved(i.text));
+      // Shaping is offered beside an online pick while the owner is free (§3).
+      if (online?.pick) {
+        if (item && itemNumber(item) !== null) shapeItem = { id: cur.id, n: itemNumber(item) };
+        return main(`Start #${online.pick} in a fresh session with /work-ticket ${online.pick}. It is ready, and it shares no file with work in progress. ${whoLine(5)}`, STEPS[5].who, online.pickFiles, { issue: online.pick });
+      }
       if (item && itemNumber(item) === null) return main(`Pick the next slice from ${cur.id}'s Contents. Its next item's number is too long to read. ${whoLine(stepN)}`, STEPS[stepN].who, null);
       if (!item) {
         // Every started item owes only `Owed:` lines, or has nothing left: the checks are what is left, so Next names them (#682).

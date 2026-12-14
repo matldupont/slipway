@@ -4,24 +4,27 @@
 // numbers, validated ids and fixed words: no text GitHub returns is printed (§7).
 
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLEARS } from '../../work-order.mjs';
+import { CLEARS, numberList } from '../../work-order.mjs';
 import { BUDGET_MS, REASONS } from './github-state.mjs';
 import { overlap } from './issue-body.mjs';
 import { thing } from './owed.mjs';
 import { trustedGit } from './manifest.mjs';
+import { WHOLE } from './plan.mjs';
 
 const CHILD = join(dirname(fileURLToPath(import.meta.url)), 'github-state.mjs');
-const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999;
 const CLOSING = 'the active milestone closing';
 const NOTHING = 'nothing status tracks';
 const QUIET_MS = 2 * 86_400_000;
 const F_ID = /^F-\d{1,9}$/;
 const VERSION = /^\d{1,4}(?:\.\d{1,4}){0,3}$/;
 
-// The sentence an owed row says when GitHub was not read, so its wait on its issue's Blocked by is unknown (#706, #541).
+// The sentence an owed row says when GitHub was not read, so its wait on its issue's Blocked by is unknown (#706, #541);
+// and when GitHub was read but its issue is in another repository or not found.
 export const WAIT_UNKNOWN = 'an unknown issue, since status did not read GitHub';
+export const WAIT_UNREAD_ISSUE = 'an unknown issue, since status could not read its issue';
 
 // Whether this run reads GitHub (§5 When): on --hook and --online, never under CI, a fixed test clock or the turn-end
 // refresh. `{ read: false, why }` says why not, in the words the GitHub line prints.
@@ -33,8 +36,10 @@ export function shouldRead(args, env = process.env) {
 }
 
 // The read, as a child with one budget for every call; killed at the limit. `items` are digits from milestone markers.
+// The budget holds the child's start and its kill too: 100 ms of it are kept for those (owner, 2026-12-14).
+const SPAWN_MS = 100;
 export function readOnline(root, items) {
-  const r = spawnSync(process.execPath, [CHILD, root, items.filter(WHOLE).join(',')], { encoding: 'utf8', timeout: BUDGET_MS, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 << 20 });
+  const r = spawnSync(process.execPath, [CHILD, root, items.filter(WHOLE).join(',')], { encoding: 'utf8', timeout: BUDGET_MS - SPAWN_MS, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 << 20 });
   if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return unread('timeout');
   let out;
   try {
@@ -48,7 +53,8 @@ export function readOnline(root, items) {
 const unread = (key) => ({ state: 'unread', reason: REASONS[key][0], action: REASONS[key][1] });
 
 // Local branches that name a ticket, with their last commit's date: `[{ name, date }]`. Read online and offline; no name
-// is ever printed. A checkout git cannot read has none.
+// is ever printed. A folder with no .git has none; null when git cannot list them, and every open leaf is then claimed
+// (AR-3 fails closed).
 export function localBranches(root) {
   try {
     return trustedGit(root, ['for-each-ref', '--format=%(committerdate:iso-strict) %(refname:short)', 'refs/heads'])
@@ -57,7 +63,7 @@ export function localBranches(root) {
       .filter(Boolean)
       .map((m) => ({ date: m[1], name: m[2] }));
   } catch {
-    return [];
+    return existsSync(join(root, '.git')) ? null : [];
   }
 }
 const claimRe = (n) => new RegExp(`(^|/)i${n}-`);
@@ -89,7 +95,8 @@ export function holdsClaim(root, name, n) {
 // An owed thing of `kind` saying `text`, as status builds its own.
 const owe = (kind, f, text) => thing(kind, { ...f, text });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const numberList = (ns) => `${ns.slice(0, 3).map((n) => `#${n}`).join(', ')}${ns.length > 3 ? ` and ${ns.length - 3} more` : ''}`;
+// A Touches list the overlap test can use: an entry whose key is empty (`*`, `**`) overlaps everything, so it is unknown.
+const knownFiles = (t) => (Array.isArray(t) && !t.some((e) => e.split('*')[0] === '') ? t : null);
 
 // The GitHub line under Where things stand.
 export function githubLine(gh, why) {
@@ -110,12 +117,15 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   const named = new Set(data.prs.flatMap((p) => p.names));
   const things = [];
 
-  // Claims (§5): a branch names an open leaf (AR-1); more than 100 remote branches claim every open leaf.
+  // Claims (§5): a branch names an open leaf (AR-1); more than 100 remote branches, or local branches git cannot list,
+  // claim every open leaf.
   const claimed = new Map();
+  const everyLeaf = data.branchesMore || local === null;
+  local ??= [];
   for (const l of data.leaves) {
     if (l.status !== 'open') continue;
     const dates = [...local.filter((b) => claimRe(l.n).test(b.name) && holds(b.name, l.n)).map((b) => Date.parse(b.date)), ...(data.remote[l.n] ? [Date.parse(data.remote[l.n])] : [])].filter(Number.isFinite);
-    if (dates.length || data.branchesMore) claimed.set(l.n, dates.length ? Math.max(...dates) : null);
+    if (dates.length || everyLeaf) claimed.set(l.n, dates.length ? Math.max(...dates) : null);
   }
   for (const [n, last] of claimed) {
     const l = data.leaves.find((x) => x.n === n);
@@ -129,17 +139,20 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   const inPr = (n) => named.has(n);
   const leaves = data.leaves.map((l) => ({
     n: l.n,
-    touches: l.touches,
+    touches: knownFiles(l.touches),
     claimed: claimed.has(l.n) || inPr(l.n),
     ready: l.status === 'open' && !l.unfiled && !owes.has(l.n) && l.blockers.every((b) => CLEARS.has(b.status)),
   }));
   const inProgress = [
     ...data.prs.map((p) => ({ key: `pr:${p.n}`, files: p.files })),
-    ...data.leaves.filter((l) => claimed.has(l.n) && !inPr(l.n)).map((l) => ({ key: `leaf:${l.n}`, files: l.touches })),
+    ...data.leaves.filter((l) => claimed.has(l.n) && !inPr(l.n)).map((l) => ({ key: `leaf:${l.n}`, files: knownFiles(l.touches) })),
   ];
-  const wip = data.leaves.filter((l) => l.status === 'open' && (claimed.has(l.n) || inPr(l.n))).map((l) => l.n);
+  // The open work Next names: leaves claimed or in a pull request, then the owner's pull requests that name no open leaf.
+  const wipLeaves = data.leaves.filter((l) => l.status === 'open' && (claimed.has(l.n) || inPr(l.n))).map((l) => l.n);
+  const wip = [...wipLeaves, ...data.prs.filter((p) => !p.names.some((n) => openLeaf.has(n))).map((p) => p.n)];
   const busy = inProgress.map((w) => w.files);
-  const pick = leaves.find((l) => l.ready && !l.claimed && Array.isArray(l.touches) && !busy.some((f) => overlap(l.touches, f)));
+  // A leaf whose files are unknown overlaps all work, so it is picked only when nothing is in progress (§4).
+  const pick = leaves.find((l) => l.ready && !l.claimed && (l.touches ? !busy.some((f) => overlap(l.touches, f)) : busy.length === 0));
 
   // Blockers of open leaves (#607): unknown numbers, and pull requests closed unmerged.
   for (const l of data.leaves) {
@@ -177,15 +190,16 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   if (outCount > 3) things.push(owe('needs-shape', { key: 'needs-shape:grouped' }, `Shape the ${outCount} issues of yours marked needs-shape (${outside.slice(0, 3).map((n) => `#${n}`).join(', ')} and ${outCount - 3} more), each in a fresh session with /log-feature #n.`));
   else for (const n of outside) things.push(owe('needs-shape', { key: `needs-shape:${n}` }, `Shape #${n} in a fresh session with /log-feature #${n}. It reshapes #${n} in place and asks you its open questions.`));
 
-  const allDone = data.items.length > 0 && data.items.every((i) => i.found && !i.unplannable) && data.leaves.length > 0 && data.leaves.every((l) => l.status !== 'open');
+  const allDone = data.items.length > 0 && data.items.every((i) => i.found && !i.unplannable && !i.elsewhere) && data.leaves.length > 0 && data.leaves.every((l) => l.status !== 'open');
   return { leaves, inProgress, pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
 }
 
 // What an owed row of an item waits on (#706): the item issue's open Blocked by numbers when GitHub was read, else unknown.
-export function itemWaits(gh, issue) {
+// `elsewhere`: the item's issue is in another repository, which the read does not cover.
+export function itemWaits(gh, issue, elsewhere = false) {
   if (gh?.state !== 'read') return WAIT_UNKNOWN;
-  const i = gh.data.items.find((x) => x.issue === issue);
-  if (!i?.found) return WAIT_UNKNOWN;
+  const i = elsewhere ? null : gh.data.items.find((x) => x.issue === issue);
+  if (!i?.found) return WAIT_UNREAD_ISSUE;
   const open = i.blockers.filter((b) => !CLEARS.has(b.status)).map((b) => b.n);
   return open.length ? numberList(open) : null;
 }
