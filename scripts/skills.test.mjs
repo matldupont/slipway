@@ -891,6 +891,8 @@ test('process/intake.md → Deferred check: a sub-issue with a deferred check st
   const d = (section(intake, 'Deferred check', 2) ?? '').replace(/\s+/g, ' ');
   assert.match(d, /also when the deferred check is a line of that sub-issue's own Acceptance: the section then says which Acceptance line moved to the item's issue/, 'a sub-issue whose own Acceptance defers a check is still closed, and the section names the moved line');
   assert.match(d, /its instruction to the owner names `#\{n\}`, the issue in the item's marker, as the place for the run's comment, never a sub-issue/, 'the owner is told to comment on the item\'s issue, never a sub-issue');
+  assert.match(d, /never a sub-issue; when the `Owed:` line names `→ #\{m\}`, it names `#\{m\}` instead/, 'a line with → sends the run comment to the issue it names, for a sub-issue\'s pull request too');
+  assert.match(d, /the `Ran:` line keeps the `Owed:` line's `· by: you` and `· → #\{n\}` parts, not `· after`/, 'a Ran: line drops what the check waited on');
   assert.match(d, /When `\/log-feature` or `\/log-followup` splits an item into sub-issues, a check that needs the deployed default branch goes in the item's issue Acceptance, never a sub-issue's/, 'the split rule lives in Deferred check');
   const flat = (t) => (t ?? '').replace(/\s+/g, ' ');
   assert.match(flat(section(read(skillPath('log-feature')), 'Phase 6 — Split (when it is too big)', 2)), /a check that needs the deployed default branch stays in the parent's: `process\/intake\.md` → Deferred check/, '/log-feature must cite the split rule where it files sub-issues');

@@ -307,9 +307,9 @@ verified" line included.
 - **The PR** has `## Owed after merge`, listing each check and its environment, and never carries a closing
   line for the item's issue: it links `Part of #n`. A PR for a sub-issue closes its sub-issue as usual
   (`Closes #sub · Part of #parent`), also when the deferred check is a line of that sub-issue's own Acceptance:
-  the section then says which Acceptance line moved to the item's issue, and its instruction to the owner names,
-  as the place for the run's comment, the issue after the `Owed:` line's `→` when it has one, and otherwise
-  `#{n}`, the issue in the item's marker, never a sub-issue. The body
+  the section then says which Acceptance line moved to the item's issue, and its instruction to the owner names
+  `#{n}`, the issue in the item's marker, as the place for the run's comment, never a sub-issue; when the `Owed:`
+  line names `→ #{m}`, it names `#{m}` instead. The body
   says the PR "leaves #n open": a closing word (close, fix or
   resolve, in any form) straight before the number closes the issue on merge, negated or not, in the body or
   in a commit message.
