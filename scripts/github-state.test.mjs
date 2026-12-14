@@ -223,7 +223,9 @@ test('a pull request whose closing issues are not all read with a readable Touch
 });
 
 test('a Touches line cut at 500 characters is unknown only when the cut falls inside it, for a leaf and a closing issue (#774)', () => {
-  const inside = `${Array.from({ length: 20 }, (_, k) => `lib/a-long-folder-name/file-${k}.mjs`).join(', ')}, ci/b.mjs`;
+  // The cut falls inside a path, so what is left of the line still reads as a list: only the cut mark makes it unknown.
+  const inside = `${Array.from({ length: 20 }, (_, k) => `lib/a-long-folders/file-${k}.mjs`).join(', ')}, ci/b.mjs`;
+  assert.match(`Part of: #9 · Blocked by: none · Touches: ${inside}`.slice(0, 500), /[a-z]$/);
   const after = (t) => `${t} · Note: ${'x'.repeat(600)}`;
   const closing = (touches) => {
     const w = world({ mine: [pr(20, { isDraft: true, closes: [30], files: ['src/x.mjs'] })] });
