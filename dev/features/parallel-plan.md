@@ -710,10 +710,13 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - An owed row with `after #m` or `after deploy` keeps waiting until the part is removed: the GitHub read does not
   check it. Offline, the other owed rows wait on an unknown issue.
 - An open pull request's files are its changed paths only: §2's union with its issue's `Touches:` is not built, so a
-  ticket can be offered beside a draft whose diff has not reached those files yet.
-- A milestone item whose issue is in another repository is left out before the read, so it does not hold the close row:
-  Next can say every issue is closed while that one is open.
-- Local branches are read after the child, outside its 5-second budget.
+  ticket can be offered beside a draft whose diff has not reached those files yet (#774).
+- §4's close row says "no item issue … in another repository", and that half is not built: status never reads such an
+  item and still offers close, so Next can say every issue is closed while that one is open (#772; the words, #771).
+- Local branches are read after the child, outside its 5-second budget (#771).
+- The 0.7 review's other text findings (AR-3, AR-6 to AR-9) stand until #771 moves the version.
+- The timed run with an active milestone and sub-issues was made on a project on slipway, inside the budget; its figures
+  stay out of this repository (#761).
 
 ## Acceptance
 
@@ -978,3 +981,4 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   example's words (AR-13), the child's 4,900 ms (AR-14), `Verified against:` (AR-15), the `after` wait (AR-16) and the
   offline owed-checks row (#755's cold review). Declined here: AR-4's `[]` files for the Wait and Clear rows, since it
   changes what status does (follow-up #771); Known limitations records the effect. #764
+  The 0.7 review's AR-11 and limitations are applied; its text findings are #771, its behaviour ones #772 and #774.

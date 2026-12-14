@@ -1430,6 +1430,8 @@ Declined: a cache of GitHub's answer (a stale list reads as current); trusting c
 - **A review owed again goes first** in Needs attention, and that section moves above In parallel: the one exception to
   "ranking Needs attention" under Declined. Built in #671. The owner, 2026-12-14: "Yes, record it (Second opinion's
   pick)".
+- **Local branches** are read only after GitHub was read (F-17 §5): offline there is no ticket for one to claim. As
+  built in #541; it narrows "read with git, always" above and is not the owner's words.
 
 What brings the bot case back is detected, not remembered: "No prose triggers I have to remember" (the owner,
 2026-10-25). Status counts open pull requests from this repository's own branches whose author is not the owner's
