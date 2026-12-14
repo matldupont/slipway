@@ -1706,8 +1706,8 @@ its exact tree had a green result, even one that had changed nothing. A session 
 
 - **This loosens a gate, inside that bound.** A state that ran the gate, and could block on a missing install or a
   cached red result, now passes. Any commit, and any change `git status` reports, still runs the gate.
-  A gate file that counts as changed is held instead: the turn is blocked and nothing runs.
-  A package with dependencies and no `node_modules` stops at the install check, so the gate does not run.
+  A gate file that counts as changed is held instead: the first stop of a turn is blocked and nothing runs, unless the owner has trusted it.
+  Once an app exists, a package with dependencies and no `node_modules` stops at the install check, so the gate does not run.
 - **The pin decides, never a ref.** The guard compares `HEAD` with the commit the session pinned at its start. A pin
   that is missing or cannot be used never reaches this exit.
 - **What still runs.** `STATE.md` is refreshed (#374). No check leaves `pnpm verify` or CI.
