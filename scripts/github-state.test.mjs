@@ -336,7 +336,7 @@ test("an item's own issue left open over closed sub-issues keeps the milestone f
   const open = { ...all, issues: all.issues.map((i) => (i.number === 11 ? { ...i, state: 'OPEN', stateReason: null } : i)) };
   const r = run(open);
   assert.match(r.stdout, /GitHub: read/);
-  assert.doesNotMatch(r.next, /\/close-milestone/);
+  assert.match(r.next, /^Clear what holds M2's open issues\./);
   assert.equal(run(all).next, 'Run /close-milestone for M2. Every issue of it is closed. You, an afternoon.');
 });
 
