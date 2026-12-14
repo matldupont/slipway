@@ -152,13 +152,15 @@ test('a sentinel planted wherever GitHub text reaches the read appears nowhere i
   const a = 'a'.repeat(40);
   const w = world({
     issues: world().issues.map((i) => (i.number === 16 ? { ...i, title: 'SENTINEL title', body: body({ touches: 'ci/b.mjs, SENTINEL/x', blockedBy: '#10 SENTINEL' }) } : i)),
-    mine: [pr(20, { isDraft: true, body: 'Closes #13 SENTINEL', files: [doc, rev, 'src/SENTINEL.mjs'] })],
+    // Ready and green, so its merge line prints beside the review-owed line: both are built from its number only.
+    mine: [pr(20, { body: 'Closes #13 SENTINEL', files: [doc, rev, 'src/SENTINEL.mjs'] })],
     refs: [{ name: 'i13-SENTINEL', date: iso(Date.now()) }],
     others: [{ login: 'SENTINEL' }],
     blobs: { [`${a}:${doc}`]: '# F-9 SENTINEL\n\nVersion: 0.2 SENTINEL\n', [`${a}:${rev}`]: '# SENTINEL\n\nReviewed: SENTINEL @ x\nVersion line: SENTINEL\n' },
   });
   const r = run(w);
   assert.match(r.stdout, /GitHub: read/);
+  assert.match(r.stdout, /Merge #20 yourself/);
   assert.doesNotMatch(r.stdout, /SENTINEL/);
   assert.doesNotMatch(r.state, /SENTINEL/);
   assert.match(r.state, /GitHub: read/);
