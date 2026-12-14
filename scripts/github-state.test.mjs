@@ -191,6 +191,46 @@ test('Next names the next ready issue, skipping one whose files an open pull req
   assert.deepEqual(nextFormBreaks(r.next), []);
 });
 
+test("an open pull request holds its closing issue's Touches as well as its changed paths, and no more (#774)", () => {
+  // #30 is outside the milestone. The draft changes only #16's file, so #13 is held by #30's Touches alone, and #15 is free.
+  const w = world({ mine: [pr(20, { isDraft: true, closes: [30], files: ['ci/b.mjs'] })] });
+  w.issues.push(issue(30, { touches: 'ci/c/x.mjs' }));
+  assert.match(run(w).next, /^Start #15 /);
+  // An issue closed in another repository adds nothing: #15 is still free.
+  assert.match(run({ ...w, mine: [pr(20, { isDraft: true, closes: [30, { number: 31, repo: 'other/repo' }], files: ['ci/b.mjs'] })] }).next, /^Start #15 /);
+  // A closing issue that is a leaf of the milestone holds its Touches too: #13's files hold #16.
+  w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, body: body({ touches: 'ci/c/y.mjs' }) } : i));
+  assert.match(run({ ...w, mine: [pr(20, { isDraft: true, closes: [13], files: ['ci/a/x.mjs'] })] }).next, /^Finish the open work on M2 \(#13\)\./);
+});
+
+test('a pull request whose closing issues are not all read with a readable Touches holds every file (#774)', () => {
+  const cases = [
+    ['no Touches line', {}, {}],
+    ['an unreadable Touches line', { touches: 'the docs (note)' }, {}],
+    ['a closing issue past the 20 read', { touches: 'ci/z.mjs' }, { closesTotal: 21 }],
+  ];
+  for (const [name, closing, f] of cases) {
+    const w = world({ mine: [pr(20, { isDraft: true, closes: [30], files: ['src/x.mjs'], ...f })] });
+    w.issues.push(issue(30, closing));
+    const r = run(w);
+    assert.equal(r.next, 'Finish the open work on M2 (#20). No other issue of M2 can start beside it yet. Agent, one issue per session.', name);
+    assert.doesNotMatch(r.stdout, /Start #1[356]/, name);
+  }
+});
+
+test("a red check is held by its closing issue's Touches too (#774)", () => {
+  // #13 makes the row block the milestone, so it may run beside the main step; #30 is outside it.
+  const mine = [pr(20, { rollup: 'FAILURE', closes: [13, 30], files: ['src/x.mjs'] }), pr(21, { isDraft: true, files: ['lib/y.mjs'] })];
+  const beside = (touches) => {
+    const w = world({ mine });
+    w.issues.push(issue(30, { touches }));
+    const par = run(w).stdout.split('**In parallel:**')[1]?.split('## Where')[0] ?? '';
+    return par.includes('Look at the red check on #20');
+  };
+  assert.equal(beside('docs/z.md'), true);
+  assert.equal(beside('lib/y.mjs'), false);
+});
+
 test("claims: a fresh remote claim and a stale local one hold their issues, and only the stale one gets a line", () => {
   const dir = root({ branches: [{ name: 'feat/i16-y', daysAgo: 3 }] });
   const r = run(world({ refs: [{ name: 'i15-x', date: iso(Date.now()) }] }), { dir });
