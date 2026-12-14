@@ -57,7 +57,7 @@ const CONTENTS = ['1. Finished slice (F-01) · #10', '2. Slice with steps (F-02)
 
 // A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo, claim }], each with its
 // claim commit by t@t unless `claim` is false; origin/main at the base unless `origin` is false. A branch with `tracks`
-// has origin's branch of its name as upstream.
+// is the session's own: origin's branch of its name is its upstream, and user.email is its claim commit's author.
 function root({ contents = CONTENTS, branches = [], origin = true } = {}) {
   const d = tmp('gh-root-');
   cpSync(join(FIX, 'root'), d, { recursive: true });
@@ -68,7 +68,10 @@ function root({ contents = CONTENTS, branches = [], origin = true } = {}) {
     git(['init', '-q', '-b', 'main']);
     git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base']);
     if (origin) git(['update-ref', 'refs/remotes/origin/main', 'main']);
-    if (branches.some((b) => b.tracks)) git(['remote', 'add', 'origin', 'https://example.invalid/r.git']);
+    if (branches.some((b) => b.tracks)) {
+      git(['remote', 'add', 'origin', 'https://example.invalid/r.git']);
+      git(['config', 'user.email', 't@t']);
+    }
     for (const b of branches) {
       const date = iso(now - b.daysAgo * DAY);
       git(['switch', '-q', '-c', b.name, 'main']);
@@ -434,7 +437,7 @@ test("Next names only your open pull requests: a remote claim and your own local
   const theirs = run({ ...w, refs: [{ name: 'i15-x', date: iso(Date.now()) }] });
   assert.equal(theirs.next, wait);
   assert.deepEqual(nextFormBreaks(theirs.next), []);
-  // A local branch for #15 that tracks origin and holds its claim commit, and nothing else in progress.
+  // A local branch for #15 that is the session's own and holds its claim commit, and nothing else in progress.
   const own = run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, tracks: true }] }) });
   assert.equal(own.next, wait);
   assert.doesNotMatch(own.next, /#15/);
