@@ -172,11 +172,11 @@ test('the calls of a file are counted once: 10,000 one-line calls take under 2 s
   assert.ok(seconds < 2, `newTests took ${seconds.toFixed(1)} s`);
 });
 
-// A filter over every base call for each held call takes over 20 s on this input, so the limit has a wide margin (#758).
+// A filter over every base call for each held call takes about 20 s on this input, so the limit has a wide margin (#758).
 test('the calls of a base file are counted once: 2,000 held calls against 2,000 are relieved in under 5 s (#758)', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mt1-held-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const body = '  expect(add(1, 2)).toBe(3);\n'.repeat(20);
+  const body = '  expect(add(1, 2)).toBe(3);\n'.repeat(60);
   const texts = Array.from({ length: 2000 }, (_, i) => `it('dead ${i}', () => {\n${body}})`);
   const file = 'pkgs/app/src/cart.test.ts';
   const at = join(dir, file);
