@@ -11,7 +11,7 @@ import { spans } from './mutants.mjs';
 import { esc, listTests, placed, runFile, Stop } from './mutation-calls.mjs';
 import { holdMade, writeTree } from './mutation-git.mjs';
 import { lastLines } from './mutation-processes.mjs';
-import { bare, newTests, safely } from './mutation-tests.mjs';
+import { newTests, safely } from './mutation-tests.mjs';
 
 /**
  * Runs `fn` with the base's tracked files in the copy, and the head's back after it. What the head's install and setup
@@ -78,9 +78,10 @@ export async function outAtBase(ctx, held, listedAtBase) {
       if (!read.unreadable) {
         const reported = newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text);
         if (reported.groups.every((g) => g.read)) {
+          // `once`: one call of the base's file has this text, whitespace aside (#727, #758).
+          const deadOnce = new Map(reported.unreported.filter((c) => c.once).map((c) => [c.text, c]));
           for (const h of calls) {
-            const same = read.tests.filter((c) => bare(text.slice(c.start, c.end)) === bare(h.text));
-            const dead = same.length === 1 ? reported.unreported.find((c) => c.text === h.text) : undefined;
+            const dead = deadOnce.get(h.text);
             if (dead && !dead.skip) found.set(h, dead.line);
           }
         }

@@ -4,8 +4,12 @@
 // before this pull request: `out-at-base`, a warning, never a finding, and never what makes nothing-judged. A text two
 // calls share, on either side, relieves nothing (#726's review). Inert stand-in fixtures, judged by MT1 --run.
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { spans } from '../../ci/checks/lib/mutants.mjs';
+import { outAtBase } from '../../ci/checks/lib/mutation-base.mjs';
 import { newTests } from '../../ci/checks/lib/mutation-tests.mjs';
 import { CART, project, testFile } from '../mutation/project.mjs';
 import { CHANGED, FILE, mt1, removeAll } from './run.part.mjs';
@@ -166,4 +170,30 @@ test('the calls of a file are counted once: 10,000 one-line calls take under 2 s
   const seconds = (performance.now() - start) / 1000;
   assert.deepEqual([unreported.length, unreported.filter((c) => c.once).map((c) => c.line)], [10002, [10001]]);
   assert.ok(seconds < 2, `newTests took ${seconds.toFixed(1)} s`);
+});
+
+// A filter over every base call for each held call takes about 20 s on this input, so the limit has a wide margin (#758).
+test('the calls of a base file are counted once: 2,000 held calls against 2,000 are relieved in under 5 s (#758)', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mt1-held-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const body = '  expect(add(1, 2)).toBe(3);\n'.repeat(60);
+  const texts = Array.from({ length: 2000 }, (_, i) => `it('dead ${i}', () => {\n${body}})`);
+  const file = 'pkgs/app/src/cart.test.ts';
+  const at = join(dir, file);
+  mkdirSync(dirname(at), { recursive: true });
+  writeFileSync(at, texts.map((text) => `if (process.env.NOT_SET) ${text};\n`).join(''));
+  // The runner stands in: its report loads the file and places no test in it.
+  const run = async (argv) => {
+    const out = argv.find((a) => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+    writeFileSync(out, JSON.stringify({ testResults: [{ name: at, status: 'passed', assertionResults: [] }] }));
+    return { timedOut: false };
+  };
+  const ctx = { dir, copy: dir, env: {}, groups: { run }, callLimit: () => 1000, checkpoint: () => {} };
+  const unit = { argv: [], pkg: { dir: 'pkgs/app', name: 'app' }, version: '5.0.3', call: { args: [] } };
+  const held = texts.map((text, i) => ({ unit, file, from: file, line: i + 1, text, entry: { file, why: 'narrowed' } }));
+  const start = performance.now();
+  const out = await outAtBase(ctx, held, async () => new Set([file]));
+  const seconds = (performance.now() - start) / 1000;
+  assert.deepEqual([out.length, out.filter((e) => e.why === 'out-at-base').length], [2000, 2000]);
+  assert.ok(seconds < 5, `outAtBase took ${seconds.toFixed(1)} s`);
 });
