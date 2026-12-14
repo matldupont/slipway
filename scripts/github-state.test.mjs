@@ -332,9 +332,6 @@ test("Next's online rows: a ready leaf with unknown files when nothing is in pro
   assert.match(run(one).next, /^Start #16 /);
   // With your draft pull request open and naming no leaf, that leaf's unknown files overlap it: the open work is named.
   assert.equal(run({ ...one, mine: [pr(20, { isDraft: true })] }).next, 'Finish the open work on M2 (#20). No other issue of M2 can start beside it yet. Agent, one issue per session.');
-  // A Touches line of `*` reads as unknown.
-  const star = { ...one, issues: one.issues.map((i) => (i.number === 16 ? { ...i, body: body({ touches: '*' }) } : i)), mine: [pr(20, { isDraft: true, files: ['src/x.mjs'] })] };
-  assert.doesNotMatch(run(star).next, /^Start #16/);
   // Every issue closed.
   const all = world();
   all.issues = all.issues.map((i) => ({ ...i, ...shut, subIssues: i.subIssues?.map((s) => ({ ...s, ...shut })) }));
@@ -354,8 +351,11 @@ test('shaping is offered beside an online pick with one ready issue', () => {
 });
 
 test('an owed row waits on an unknown issue when GitHub was read but could not read its issue', () => {
-  const contents = ['1. Shipped slice (F-01) · other/repo#16', '   Owed: journey "book a walk" — local', '2. Lost slice (F-02) · #17', '   Owed: journey "pay" — local'];
-  const r = run(world(), { dir: root({ contents }) });
+  // #16 of another repository shares its number with this repository's #16, which waits on #13.
+  const contents = ['1. Shipped slice (F-01) · other/repo#16', '   Owed: journey "book a walk" — local', '2. Lost slice (F-02) · #17', '   Owed: journey "pay" — local', '3. Single slice (F-03) · #16'];
+  const w = world();
+  w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, body: body({ blockedBy: '#13', touches: 'ci/b.mjs' }) } : i));
+  const r = run(w, { dir: root({ contents }) });
   assert.match(r.stdout, /GitHub: read/);
   assert.equal(r.lines.filter((l) => l.includes('It waits on an unknown issue, since status could not read its issue.')).length, 2, r.stdout);
   assert.doesNotMatch(r.stdout, /since status did not read GitHub/);
@@ -365,7 +365,10 @@ test('a ready leaf is not offered when its Blocked by line is unreadable or its 
   const w = world();
   w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 13 ? { ...s, body: body({ blockedBy: 'after the spike', touches: 'ci/c/**' }) } : s));
   assert.match(run(w).next, /^Start #15 /);
-  const owes = run(world(), { dir: root({ contents: ['1. Slice with steps (F-02) · #11', '2. Single slice (F-03) · #16', '   Owed: journey "x" — local'] }) });
+  const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  const only16 = world();
+  only16.issues = only16.issues.map((i) => (i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => ({ ...s, ...shut })) } : i));
+  const owes = run(only16, { dir: root({ contents: ['1. Slice with steps (F-02) · #11', '2. Single slice (F-03) · #16', '   Owed: journey "x" — local'] }) });
   assert.match(owes.stdout, /GitHub: read/);
   assert.doesNotMatch(owes.stdout, /Start #16/);
 });

@@ -95,8 +95,6 @@ export function holdsClaim(root, name, n) {
 // An owed thing of `kind` saying `text`, as status builds its own.
 const owe = (kind, f, text) => thing(kind, { ...f, text });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-// A Touches list the overlap test can use: an entry whose key is empty (`*`, `**`) overlaps everything, so it is unknown.
-const knownFiles = (t) => (Array.isArray(t) && !t.some((e) => e.split('*')[0] === '') ? t : null);
 
 // The GitHub line under Where things stand.
 export function githubLine(gh, why) {
@@ -139,13 +137,13 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   const inPr = (n) => named.has(n);
   const leaves = data.leaves.map((l) => ({
     n: l.n,
-    touches: knownFiles(l.touches),
+    touches: Array.isArray(l.touches) ? l.touches : null,
     claimed: claimed.has(l.n) || inPr(l.n),
     ready: l.status === 'open' && !l.unfiled && !owes.has(l.n) && l.blockers.every((b) => CLEARS.has(b.status)),
   }));
   const inProgress = [
     ...data.prs.map((p) => ({ key: `pr:${p.n}`, files: p.files })),
-    ...data.leaves.filter((l) => claimed.has(l.n) && !inPr(l.n)).map((l) => ({ key: `leaf:${l.n}`, files: knownFiles(l.touches) })),
+    ...data.leaves.filter((l) => claimed.has(l.n) && !inPr(l.n)).map((l) => ({ key: `leaf:${l.n}`, files: l.touches })),
   ];
   // The open work Next names: leaves claimed or in a pull request, then the owner's pull requests that name no open leaf.
   const wipLeaves = data.leaves.filter((l) => l.status === 'open' && (claimed.has(l.n) || inPr(l.n))).map((l) => l.n);
