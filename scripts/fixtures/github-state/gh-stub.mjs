@@ -1,0 +1,91 @@
+// A stub `gh` for scripts/github-state*.test.mjs: it answers the three GraphQL calls of F-17 §5 from a world, a JSON file
+// named by GH_WORLD, and never reaches GitHub. With GH_LOG set it appends each call's arguments there, one JSON line each.
+//
+// A world: { viewer, mine: [pull request], others: [{ isCrossRepository, login }], othersTotal, shaped: [n], shapedCount,
+// shapeAll, issues: [issue], pulls: [{ number, state }], refs: [{ name, date }], refsTotal, blobs: { "oid:path": text },
+// sleepMs, fail: { call: 1 | 2 | 3, exit, stderr, stdout } }. An issue: { number, state, stateReason, body, linked,
+// subIssues: [issue], subTotal }. A pull request: { number, isDraft, mergeable, reviewDecision, head, base, body,
+// closes: [n], closesTotal, files: [path], filesTotal, rollup }.
+
+import { appendFileSync, readFileSync } from 'node:fs';
+
+const vars = (args) => {
+  const v = {};
+  for (let k = 0; k < args.length; k++) if (args[k] === '-f' || args[k] === '-F') {
+    const [key, ...rest] = args[k + 1].split('=');
+    v[key] = args[k] === '-F' ? Number(rest.join('=')) : rest.join('=');
+  }
+  return v;
+};
+
+const leaf = (i) => ({ number: i.number, state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null, body: i.body ?? '', closedByPullRequestsReferences: { totalCount: i.linked ?? 0 } });
+const pr = (p) => ({
+  number: p.number,
+  isDraft: p.isDraft ?? false,
+  mergeable: p.mergeable ?? 'MERGEABLE',
+  reviewDecision: p.reviewDecision ?? null,
+  headRefOid: p.head ?? 'a'.repeat(40),
+  baseRefOid: p.base ?? 'b'.repeat(40),
+  body: p.body ?? '',
+  closingIssuesReferences: { totalCount: p.closesTotal ?? (p.closes ?? []).length, nodes: (p.closes ?? []).map((number) => ({ number })) },
+  files: { totalCount: p.filesTotal ?? (p.files ?? []).length, nodes: (p.files ?? []).map((path) => ({ path })) },
+  commits: { nodes: [{ commit: { statusCheckRollup: p.rollup ? { state: p.rollup } : null } }] },
+});
+
+// The answer to one call: { stdout, exit, stderr }.
+export function answer(w, args) {
+  const q = args.find((a) => a.startsWith('query=')) ?? '';
+  const v = vars(args);
+  const call = q.includes('viewer{') ? 1 : q.includes('issueOrPullRequest') ? 2 : 3;
+  if (w.fail && w.fail.call === call) return { stdout: w.fail.stdout ?? '', exit: w.fail.exit ?? 1, stderr: w.fail.stderr ?? 'error' };
+  const all = (w.issues ?? []).flatMap((i) => [i, ...(i.subIssues ?? [])]);
+  const repository = {};
+  const errors = [...(w.extraErrors?.[call] ?? [])];
+  if (call === 1) {
+    const mine = w.mine ?? [];
+    Object.assign(repository, {
+      pullRequests: { totalCount: w.othersTotal ?? mine.length + (w.others ?? []).length, nodes: [...mine.map(() => ({ isCrossRepository: false, author: { login: w.viewer ?? 'owner' } })), ...(w.others ?? []).map((o) => ({ isCrossRepository: o.isCrossRepository ?? false, author: { login: o.login ?? 'someone' } }))].slice(0, 100) },
+      issues: { totalCount: w.shapeAll ?? (w.shaped ?? []).length },
+      refs: { totalCount: w.refsTotal ?? (w.refs ?? []).length, nodes: (w.refs ?? []).slice(0, 100).map((b) => ({ name: b.name, target: { committedDate: b.date } })) },
+    });
+    for (const [k, n] of Object.entries(v).filter(([k]) => /^i\d+$/.test(k))) {
+      const i = all.find((x) => x.number === n);
+      repository[k] = i ? { ...leaf(i), subIssues: { totalCount: i.subTotal ?? (i.subIssues ?? []).length, nodes: (i.subIssues ?? []).map(leaf) } } : null;
+      if (!i) errors.push({ type: 'NOT_FOUND', path: ['repository', k], message: `Could not resolve to an Issue with the number of ${n}.` });
+    }
+    const data = {
+      viewer: { login: w.viewer ?? 'owner' },
+      mine: { issueCount: w.mineCount ?? (w.mine ?? []).length, nodes: (w.mine ?? []).slice(0, 100).map(pr) },
+      shaped: { issueCount: w.shapedCount ?? (w.shaped ?? []).length, nodes: (w.shaped ?? []).slice(0, 100).map((number) => ({ number })) },
+      repository,
+    };
+    return done({ data, ...(errors.length ? { errors } : {}) });
+  }
+  if (call === 2) {
+    for (const [k, n] of Object.entries(v).filter(([k]) => /^p\d+$/.test(k))) {
+      const i = all.find((x) => x.number === n);
+      const p = (w.pulls ?? []).find((x) => x.number === n);
+      repository[k] = i ? { __typename: 'Issue', state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null } : p ? { __typename: 'PullRequest', state: p.state } : null;
+      if (!i && !p) errors.push({ type: 'NOT_FOUND', path: ['repository', k], message: `Could not resolve to an issue or pull request with the number of ${n}.` });
+    }
+    return done({ data: { repository }, ...(errors.length ? { errors } : {}) });
+  }
+  for (const [k, e] of Object.entries(v).filter(([k]) => /^b\d+$/.test(k))) repository[k] = typeof w.blobs?.[e] === 'string' ? { text: w.blobs[e] } : null;
+  return done({ data: { repository }, ...(errors.length ? { errors } : {}) });
+}
+const done = (r) => ({ stdout: JSON.stringify(r), exit: r.errors ? 1 : 0, stderr: r.errors ? 'gh: GraphQL error' : '' });
+
+// The executable's body: GH_WORLD names the world.
+export function main() {
+  if (process.env.GH_LOG) appendFileSync(process.env.GH_LOG, `${JSON.stringify(process.argv.slice(2))}\n`);
+  const w = process.env.GH_WORLD ? JSON.parse(readFileSync(process.env.GH_WORLD, 'utf8')) : {};
+  if (w.sleepMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, w.sleepMs);
+  if (w.exit4) {
+    process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\n');
+    process.exit(4);
+  }
+  const r = answer(w, process.argv.slice(2));
+  process.stdout.write(r.stdout);
+  process.stderr.write(r.stderr);
+  process.exit(r.exit);
+}

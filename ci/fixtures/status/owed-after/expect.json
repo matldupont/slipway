@@ -6,7 +6,7 @@
   "attention": [
     "Owed checks (docs/milestones/M2-booking.md): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
     "(you or an agent) #13 · item 1 · 1 owed. It blocks the active milestone closing. It waits on #12.",
-    "(you or an agent) #13 · item 1 · 1 owed. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing.",
+    "(you or an agent) #13 · item 1 · 1 owed. It blocks the active milestone closing. It waits on an unknown issue, since status did not read GitHub.",
     "(you or an agent) #14 · item 2 · 1 owed. It blocks the active milestone closing. It waits on a deploy."
   ]
 }
