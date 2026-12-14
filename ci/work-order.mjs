@@ -30,7 +30,7 @@ const PICKS = 3;
 
 class Stop extends Error {}
 
-function settings(root) {
+export function settings(root) {
   const own = existsSync(join(root, 'dev', 'skill-configuration.md')) && !existsSync(join(root, '.slipway', 'manifest.json'));
   const file = own ? join('dev', 'skill-configuration.md') : 'AGENT.md';
   const repo = agentRow(root, 'Issue repo', 'Skill Configuration', file);
@@ -82,14 +82,14 @@ const issues = (gh, repo, numbers, shape) => byAlias(gh, repo, numbers, 'i', (n)
 // A Blocked by line may name a pull request on purpose, to hold a ticket until it merges (#607).
 const issuesOrPulls = (gh, repo, numbers) => byAlias(gh, repo, numbers, 'p', (n) => `issueOrPullRequest(number:${n}){__typename ... on Issue{state stateReason} ... on PullRequest{state}}`);
 
-const statusOf = (i) => (i.state === 'CLOSED' ? (i.stateReason === 'NOT_PLANNED' || i.stateReason === 'DUPLICATE' ? 'dropped' : 'done') : 'open');
+export const statusOf = (i) => (i.state === 'CLOSED' ? (i.stateReason === 'NOT_PLANNED' || i.stateReason === 'DUPLICATE' ? 'dropped' : 'done') : 'open');
 // A blocker read by issuesOrPulls: an issue as statusOf has it, a pull request by its state, nothing as unknown.
-const blockerOf = (x) => {
+export const blockerOf = (x) => {
   if (x?.__typename === 'Issue') return statusOf(x);
   if (x?.__typename === 'PullRequest') return x.state === 'MERGED' ? 'pr-merged' : x.state === 'CLOSED' ? 'pr-closed' : 'pr-open';
   return 'unknown';
 };
-const CLEARS = new Set(['done', 'dropped', 'pr-merged']);
+export const CLEARS = new Set(['done', 'dropped', 'pr-merged']);
 // "#a, #b, #c and 2 more": the first three numbers, then how many are left.
 const numberList = (ns) => `${ns.slice(0, 3).map((n) => `#${n}`).join(', ')}${ns.length > 3 ? ` and ${ns.length - 3} more` : ''}`;
 // What an open leaf's blockers ask of the owner (F-07 0.3): its unknown numbers in one finding, and each pull request
