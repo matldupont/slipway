@@ -627,15 +627,16 @@ paths). Against that:
 - **The milestone's issues are read whoever opened them,** as F-07 reads them today: each leaf's title and body, for
   its `Touches:`, `Blocked by:` and designation (AR-5 of the 0.2 review). A leaf's author can edit its body and so
   steer that leaf's place in the plan: hold it back, or make its files unknown. That is the owner's call, since the
-  owner linked the issue to the milestone. Nothing of a leaf's text but validated numbers and paths for the overlap
+  owner linked the issue to the milestone. An item issue's `Blocked by:` numbers are read the same way and set what
+  an owed check waits on (§2). Nothing of a leaf's text but validated numbers and paths for the overlap
   test reaches status's plan, and nothing of it is printed.
 - **What status prints from GitHub** is numbers, validated ids, fixed words and the reason words; paths feed the
   overlap test only (§7). The sentinel test of §9 plants text everywhere it flows, a leaf's title and body included,
   and holds it.
 - **Other people's work cannot steer the plan** beyond their own leaf. Their pull requests are counted, never in
   progress, and their number never switches the read off, so a stranger can neither hide a ticket nor turn GitHub off
-  (AR-8). A linked pull request of theirs only keeps a quiet claim from being called stale, which is a reminder, not a
-  ticket. Their `needs-shape` issues are counted, never listed (AR-3). Only an account with write access can push a
+  (AR-8). A pull request of theirs linked by a closing keyword only keeps a quiet claim from being called stale, which is a
+  reminder, not a ticket. Their `needs-shape` issues are counted, never listed (AR-3). Only an account with write access can push a
   claiming branch.
 - **No line points an agent at another person's work,** and `merge` tells the agent to ask the owner and never merge.
 - **No injection.** `gh` runs with a fixed argument array and no shell, on the trusted PATH, from outside the
@@ -682,7 +683,8 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - Needs attention keeps today's kind order, bar a review owed again (§4); only In parallel is ranked.
 - A local branch made by hand with no claim commit claims its ticket only once pushed (§5).
 - A ticket the owner is building with no pull request yet is held but not named in Next (§4).
-- On the Wait and Clear rows of §4 the main step's files are unknown, so online In parallel is then empty.
+- On the Wait and Clear rows of §4 the main step's files are unknown, so online In parallel then offers nothing that
+  writes a file.
 - A quiet claim counts only pull requests linked by a closing keyword, so a collaborator's `Part of #n` or stacked
   pull request does not keep it from being called stale (#761).
 - An owed row with `after #m` or `after deploy` keeps waiting until the part is removed: the GitHub read does not
