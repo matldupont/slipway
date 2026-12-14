@@ -1427,6 +1427,9 @@ Declined: a cache of GitHub's answer (a stale list reads as current); trusting c
   commit, for local branches (Second opinion's pick)".
 - **Next names the owner's pull requests only.** The owner, 2026-12-14: "Only what is surely yours (Second opinion's
   pick)", then "Yes, name only my pull requests (Second opinion's pick)".
+- **A review owed again goes first** in Needs attention, and that section moves above In parallel: the one exception to
+  "ranking Needs attention" under Declined. Built in #671. The owner, 2026-12-14: "Yes, record it (Second opinion's
+  pick)".
 
 What brings the bot case back is detected, not remembered: "No prose triggers I have to remember" (the owner,
 2026-10-25). Status counts open pull requests from this repository's own branches whose author is not the owner's
