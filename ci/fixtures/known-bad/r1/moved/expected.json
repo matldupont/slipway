@@ -19,7 +19,8 @@
     "docs/reviews/m-old.md#provenance/target-missing",
     "docs/reviews/n-old.md#provenance/target-missing",
     "docs/reviews/o-old.md#provenance/target-missing",
-    "docs/reviews/p-old.md#provenance/target-missing"
+    "docs/reviews/p-old.md#provenance/target-missing",
+    "docs/specs/c.md#review/owed"
   ],
   "details": {
     "docs/reviews/b-old.md#provenance/target-missing": "does not exist: if the document moved, review it at its new path (/review-doc) and name this file in that review's Supersedes: line; a review is not edited or deleted without the owner's yes",

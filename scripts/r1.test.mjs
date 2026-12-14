@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -285,8 +285,8 @@ test('R1 and `pnpm status` count the same reviews of the PRD: one that quotes it
   const two = '# Acme\n\nVersion: 0.3.0\nStatus: approved\n\nBody.\n\nVersion: 0.2.0\n';
   const cases = [
     { prd: PRD, reviewed: true, wheres: [] },
-    { prd: moved, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'] },
-    { prd: longer, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'] },
+    { prd: moved, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/PRD.md#review/owed', 'docs/reviews/r.md#provenance/stale'] },
+    { prd: longer, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/PRD.md#review/owed', 'docs/reviews/r.md#provenance/stale'] },
     { prd: two, reviewed: false, wheres: ['docs/PRD.md#document/version-lines', 'docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'] },
   ];
   for (const { prd, reviewed, wheres } of cases) {
@@ -309,7 +309,7 @@ test('a review that does not quote the PRD version line is no review of it, what
     for (const quoted of ['Version: 0.3.0', 'Acme']) {
       const dir = project({ 'docs/PRD.md': prd, 'docs/reviews/r.md': review('docs/PRD.md', quoted) });
       try {
-        assert.deepEqual(r1(dir).findings.map((f) => f.where).sort(), ['docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'], JSON.stringify([brk, quoted]));
+        assert.deepEqual(r1(dir).findings.map((f) => f.where).sort(), ['docs/PRD.md#review/missing', 'docs/PRD.md#review/owed', 'docs/reviews/r.md#provenance/stale'], JSON.stringify([brk, quoted]));
         assert.match(statusOf(dir), /review: none for this version/, JSON.stringify([brk, quoted]));
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -492,4 +492,163 @@ test('the readers agree with the patterns they replace on every ordinary line', 
 test('where the readers differ from the old patterns: a `Reviewed:` line with nothing before its ` @ ` names no path', () => {
   assert.deepEqual(WAS.reviewed('Reviewed:  @ b'), { path: '', ref: 'b' });
   assert.equal(reviewedOf('Reviewed:  @ b'), null);
+});
+
+// --- a version move leaves reviews stale (#671) ---
+
+const movedSpec = {
+  'docs/features/a.md': '# Spec\n\nVersion: 0.4\n',
+  'docs/reviews/1.md': review('docs/features/a.md', 'Version: 0.1'),
+  'docs/reviews/2.md': review('docs/other.md', 'Version: 0.1'),
+  'docs/reviews/3.md': review('docs/features/a.md', 'Version: 0.2'),
+  'docs/reviews/4.md': review('docs/features/a.md', 'Version: 0.3'),
+  'docs/other.md': '# Other\n\nVersion: 0.2\n',
+};
+
+test("R1 leads each moved document's stale lines with one review/owed finding that counts them", () => {
+  const dir = project(movedSpec);
+  try {
+    const r = r1(dir);
+    assert.equal(r.status, 1, r.out);
+    assert.deepEqual(r.findings.map((f) => f.where), [
+      'docs/features/a.md#review/owed',
+      ...[1, 3, 4].map((n) => `docs/reviews/${n}.md#provenance/stale`),
+      'docs/other.md#review/owed',
+      'docs/reviews/2.md#provenance/stale',
+    ]);
+    assert.equal(r.findings[0].detail, 'docs/features/a.md has no review of its version 0.4, so a review of it is owed.');
+    assert.equal(r.findings[0].fix, 'Run /review-doc docs/features/a.md and name each of the 3 reviews below in its own `Supersedes:` line to clear them.');
+    assert.equal(r.findings[4].fix, 'Run /review-doc docs/other.md and name the review below in a `Supersedes:` line to clear it.');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the fix R1 gives clears every stale line, and a current review that names none leaves no review/owed', () => {
+  const current = review('docs/features/a.md', 'Version: 0.4');
+  const naming = `${current}${[1, 3, 4].map((n) => `Supersedes: docs/reviews/${n}.md\n`).join('')}`;
+  const one = Object.fromEntries(Object.entries(movedSpec).filter(([p]) => p !== 'docs/other.md' && p !== 'docs/reviews/2.md'));
+  const fixed = project({ ...one, 'docs/reviews/5.md': naming });
+  const unnamed = project({ ...one, 'docs/reviews/5.md': current });
+  try {
+    assert.equal(r1(fixed).status, 0);
+    assert.deepEqual(r1(unnamed).findings.map((f) => f.where), [1, 3, 4].map((n) => `docs/reviews/${n}.md#provenance/stale`));
+    const out = statusOf(unnamed);
+    assert.match(out, /^\*\*Next:\*\* /m);
+    assert.doesNotMatch(out, /Review owed/);
+  } finally {
+    rmSync(fixed, { recursive: true, force: true });
+    rmSync(unnamed, { recursive: true, force: true });
+  }
+});
+
+test('`pnpm status` puts the owed review first in Needs attention, ahead of In parallel, once per document', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'r1-test-'));
+  try {
+    cpSync(join(dirname(R1), '..', '..', 'fixtures', 'status', 'feature-review-owed'), dir, { recursive: true });
+    const out = statusOf(dir);
+    const lines = out.split('\n');
+    const at = lines.indexOf('## Needs attention');
+    assert.ok(lines[at + 2].startsWith('- (fresh session) Review owed: docs/features/walks.md has no review of version 0.2. Fix: run /review-doc docs/features/walks.md in a fresh session, naming the earlier review in a Supersedes: line. '), lines[at + 2]);
+    assert.match(lines[at + 2], /It blocks the feature's build tickets\./);
+    assert.ok(out.indexOf('**In parallel:**') > out.indexOf('Review owed:'), out);
+    assert.doesNotMatch(out, /Run \/review-doc docs\/features\/walks\.md in a fresh session\. F-/);
+    assert.equal(out.split('## Needs attention').length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a long or unusual path never goes into the command, and every new sentence stays within 160 characters', () => {
+  const long = 'docs/features/offline-first-synchronisation-and-conflict-handling-for-shared-lists.md';
+  const odd = 'docs/features/a && touch x.md';
+  const doc = '# S\n\nVersion: 0.2\n';
+  const old = (path) => review(path, 'Version: 0.1');
+  const dir = project({ [long]: doc, [odd]: doc, 'docs/reviews/1.md': old(long), 'docs/reviews/2.md': old(odd) });
+  try {
+    const owed = r1(dir).findings.filter((f) => f.where.endsWith('#review/owed'));
+    assert.equal(owed.length, 2);
+    for (const f of owed) {
+      assert.equal(f.fix, 'Run /review-doc on the document named above and name the review below in a `Supersedes:` line to clear it.');
+      assert.ok(f.detail.length <= 160 && f.fix.length <= 160, f.detail);
+    }
+    const lines = statusOf(dir).split('\n').filter((l) => l.includes('Review owed:'));
+    assert.equal(lines.length, 2);
+    for (const l of lines) {
+      assert.match(l, /Fix: run \/review-doc on it in a fresh session, naming the earlier review/);
+      assert.doesNotMatch(l, /touch x/);
+      for (const s of l.slice(l.indexOf('Review owed:')).split(/(?<=\.) (?=[A-Z])/)) assert.ok(s.length <= 160, s);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the owed line covers the PRD and any other reviewed document, keeps an unusual feature doc\'s id, and names no version it cannot read', () => {
+  const dir = project({
+    'docs/PRD.md': '# Acme\n\nVersion: 0.4.0\nStatus: draft\n\nBody.\n',
+    'docs/features/My Feature.md': '# F-7 — Mine\n\nVersion: 1.0-rc2\n',
+    'docs/specs/x.md': '# S\n\nVersion: 0.2\n',
+    'docs/specs/none.md': '# No version\n',
+    'docs/reviews/p.md': review('docs/PRD.md', 'Version: 0.3.0'),
+    'docs/reviews/f.md': review('docs/features/My Feature.md', 'Version: 0.9'),
+    'docs/reviews/x.md': review('docs/specs/x.md', 'Version: 0.1'),
+    'docs/reviews/n.md': review('docs/specs/none.md', 'Version: 0.1'),
+  });
+  try {
+    const out = statusOf(dir);
+    const owed = out.split('\n').filter((l) => l.includes('Review owed:'));
+    assert.equal(owed.length, 3, out);
+    assert.ok(owed.some((l) => l.includes('Review owed: docs/PRD.md has no review of version 0.4.0.')), out);
+    assert.ok(owed.some((l) => l.includes('the doc for F-7 (a file with an unusual name) has no review of its current Version: line.')), out);
+    assert.ok(owed.some((l) => l.includes('Review owed: docs/specs/x.md has no review of version 0.2.') && l.endsWith('It blocks nothing status tracks. It waits on nothing.')), out);
+    assert.doesNotMatch(out, /Run \/review-doc docs\/PRD\.md in a fresh session\. PRD/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status survives a Needs attention list too long for one call while a review is owed again', () => {
+  const dir = project({
+    'docs/specs/x.md': '# S\n\nVersion: 0.2\n',
+    'docs/reviews/x.md': review('docs/specs/x.md', 'Version: 0.1'),
+    'docs/q.md': '[NEEDS CLARIFICATION: q]\n'.repeat(140_000),
+  });
+  try {
+    const r = spawnSync(process.execPath, [STATUS, dir], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    assert.equal(r.status, 0, r.stderr.slice(0, 500));
+    assert.match(r.stdout, /Review owed: docs\/specs\/x\.md/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the longest detail stays within 160 characters, says when it left characters out, and cuts no suffixed version', () => {
+  const long = `docs/specs/${'a'.repeat(80)}.md`;
+  const hidden = `docs/specs/x${String.fromCodePoint(0x200b)}.md`;
+  const dir = project({
+    [long]: '# S\n\nVersion: 1234.1234.1234.1234\n',
+    [hidden]: '# S\n\nVersion: 1.0-rc2\n',
+    'docs/reviews/1.md': review(long, 'Version: 0.1'),
+    'docs/reviews/2.md': review(hidden, 'Version: 0.1'),
+  });
+  try {
+    const owed = r1(dir).findings.filter((f) => f.where.endsWith('#review/owed'));
+    assert.equal(owed.length, 2);
+    for (const f of owed) assert.ok(f.detail.length <= 160, `${f.detail.length}: ${f.detail}`);
+    assert.ok(owed.some((f) => f.detail.includes('[hidden characters left out] has no review of its current Version: line,')), JSON.stringify(owed));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status reads no reviewed document inside git\'s folder, however its case is written', () => {
+  const dir = project({ '.GIT/x.md': '# S\n\nVersion: 7.7\n', 'docs/reviews/1.md': review('.GIT/x.md', 'Version: 0.1') });
+  try {
+    const out = statusOf(dir);
+    assert.match(out, /^\*\*Next:\*\* /m);
+    assert.doesNotMatch(out, /Review owed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -12,6 +12,10 @@
     "docs/reviews/i-new.md#provenance/stale",
     "docs/reviews/i-old.md#provenance/stale",
     "docs/reviews/j-empty.md#provenance/no-version-line",
-    "docs/reviews/outside.md#provenance/target-missing"
+    "docs/reviews/outside.md#provenance/target-missing",
+    "docs/specs/b.md#review/owed",
+    "docs/specs/c.md#review/owed",
+    "docs/specs/d.md#review/owed",
+    "docs/specs/i.md#review/owed"
   ]
 }

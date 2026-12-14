@@ -160,7 +160,9 @@ for (const name of cases) {
   }
   if (expect.attention) {
     const from = out.indexOf('## Needs attention');
-    const got = from < 0 ? [] : out.slice(from + 1).filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
+    // The section ends at the next heading or at In parallel: it stands above both when a review is owed again (#671).
+    const end = out.findIndex((l, i) => i > from && (l.startsWith('## ') || l === '**In parallel:**'));
+    const got = from < 0 ? [] : out.slice(from + 1, end < 0 ? undefined : end).filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
     if (JSON.stringify(got) !== JSON.stringify(expect.attention)) {
       findings.push({ where: `${name}#attention`, detail: `expected ${JSON.stringify(expect.attention)} · got ${JSON.stringify(got)}` });
     }

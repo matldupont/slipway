@@ -12,7 +12,9 @@
 //                               (plainlyGone), which no review retires
 //   provenance/stale            the version line is not the reviewed document's `Version:` line — the
 //                               document moved on, or the line was written from memory
-//   document/version-lines      a reviewed document, or the PRD, has more than one line starting `Version:`:
+//   review/owed                 a document with a `Version:` line that no review of it is current on: one
+//                               finding ahead of its stale lines, naming the one review that clears them
+//   document/version-lines     a reviewed document, or the PRD, has more than one line starting `Version:`:
 //                               nothing says which is its version line, so no review of it is current
 //   provenance/supersedes-invalid  a `Supersedes:` line names something other than a review of the
 //                               same document, or sits in a review that quotes no whole line of it
@@ -185,7 +187,7 @@ for (const f of files) {
   // `Version:` line, a word that is merely somewhere in it ("#", "Spec") keeps this review from being stale, as
   // it always has, and no more: such a document's lines are split as they always were, so nothing about it changes.
   const wholeLine = (versions.length ? docLines(doc) : doc.split(/\r?\n/)).some((l) => readings(l).includes(want));
-  reviews.push({ rel, want, targetRel, doc: posix.normalize(targetRel), stale: quoted !== 'current', quoted, versions: versions.length, wholeLine, supersedes });
+  reviews.push({ rel, want, targetRel, doc: posix.normalize(targetRel), stale: quoted !== 'current', quoted, versions: versions.length, versionLine: versions[0], wholeLine, supersedes });
 }
 
 // Two spellings of one path that do not normalise alike read as two documents: nothing retires.
@@ -219,9 +221,30 @@ const REMEDY = "review the current version (/review-doc) and name this file in t
 const staleDetail = (r) => (r.quoted === 'unreadable'
   ? `${shown(r.targetRel)} has ${r.versions} lines starting \`Version:\` (see its document/version-lines finding), so "${shown(r.want)}" is not compared with any of them: this review is read again once the document has one`
   : `"${shown(r.want)}" is not ${r.versions === 1 ? 'the Version: line of' : 'in'} ${shown(r.targetRel)} — the document moved on, or the line was written from memory: ${REMEDY}`);
+// The stale lines of one document stand together. When no review of it is current, one review/owed finding leads
+// them: a `Supersedes:` line retires only the file it names, so the new review names each one.
+const byDoc = new Map();
 for (const r of reviews) {
-  if (!r.stale || retired.has(r.rel)) continue;
-  findings.push({ where: `${r.rel}#provenance/stale`, detail: staleDetail(r) });
+  if (!byDoc.has(r.doc)) byDoc.set(r.doc, []);
+  byDoc.get(r.doc).push(r);
+}
+for (const [doc, ofDoc] of byDoc) {
+  const stale = ofDoc.filter((r) => r.stale && !retired.has(r.rel));
+  if (stale.length && ofDoc.every((r) => r.stale) && stale[0].versions === 1) {
+    const version = stale[0].versionLine.match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.-])/)?.[1];
+    const each = stale.length === 1 ? 'the review below in a `Supersedes:` line to clear it' : `each of the ${stale.length} reviews below in its own \`Supersedes:\` line to clear them`;
+    // The command holds a path only in a plain shape (no spaces or other text a reader could take for more of the
+    // command) and short enough for a 160-character sentence.
+    const command = PLAIN_PATH.test(doc) && doc.length <= 60 ? `/review-doc ${doc}` : '/review-doc on the document named above';
+    // 83 leaves room in 160 for the words around the path and the longest version, the hidden-character note included.
+    const note = UNSAFE.test(doc) ? ' [hidden characters left out]' : '';
+    findings.push({
+      where: `${shown(doc)}#review/owed`,
+      detail: `${excerpt(doc, 83 - note.length)}${note} has no review of ${version ? `its version ${version}` : 'its current Version: line'}, so a review of it is owed.`,
+      fix: `Run ${command} and name ${each}.`,
+    });
+  }
+  for (const r of stale) findings.push({ where: `${r.rel}#provenance/stale`, detail: staleDetail(r) });
 }
 if (prd && versionLines(prd).length > 1) severalVersions.set('docs/PRD.md', versionLines(prd).length);
 for (const [doc, count] of severalVersions) {
