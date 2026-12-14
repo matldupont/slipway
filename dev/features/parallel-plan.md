@@ -709,6 +709,11 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   pull request does not keep it from being called stale (#761).
 - An owed row with `after #m` or `after deploy` keeps waiting until the part is removed: the GitHub read does not
   check it. Offline, the other owed rows wait on an unknown issue.
+- An open pull request's files are its changed paths only: §2's union with its issue's `Touches:` is not built, so a
+  ticket can be offered beside a draft whose diff has not reached those files yet.
+- A milestone item whose issue is in another repository is left out before the read, so it does not hold the close row:
+  Next can say every issue is closed while that one is open.
+- Local branches are read after the child, outside its 5-second budget.
 
 ## Acceptance
 
@@ -884,9 +889,9 @@ at session start, since the hook passes `--hook`. Steps 1 and 3 share no file an
    `dev/features/work-order.md` amended with its one-round review. Blocked by step 4. ~300 lines.
 
 **From the 0.2 review, wording that rides a step** (the owner, 2026-10-25: "Wording-only findings ride the build steps
-they touch"). Both are applied in 0.7. Step 1: §1's who list gains `yours`, and §1 says the main step's who comes "from §4's table, which takes
+they touch"). Step 4's waits column was applied in 0.6, and step 1's wording in 0.7. Step 1: §1's who list gains `yours`, and §1 says the main step's who comes "from §4's table, which takes
 `STEPS` for the cases it does not list" (AR-13). Step 4: §6's table gains a waits column (each of its kinds waits on
-nothing), and Verify's timed run is worded as above (AR-13). The doc's text is corrected in the step that touches it.
+nothing), and Verify's timed run is worded as above (AR-13).
 
 ## Out of scope
 
@@ -965,6 +970,7 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   `path` (AR-2); the comparison run is one where the number is an open issue (AR-3); lines for open leaves only (AR-4),
   one per leaf and kind (AR-5); who `you`, rank 5's cost stated, a `When` added (AR-6); `__typename` read, and a
   `Verified against:` line (AR-7). The owner chose this 0.5, past 0.3's "never a 0.4", for #607 (2026-11-04). #607
+- 2026-12-14 · MODIFIED · 0.6, as built: the `Owed:` parts in §2 and §4 (#706), a review owed again first in Needs attention (#671), and §4's Next rows, §5 Claims, §6's waits column and the claim cases in §9 and Acceptance (#541). #755
 - 2026-12-14 · MODIFIED · 0.7, from the 0.6 review (`docs/reviews/2026-12-14-parallel-plan-0.6.md`), in Contract and
   Acceptance: `self` and `inProgress` (AR-1), the reasons table (AR-2), the claim, own-pull-request and review-owed rules recorded (AR-3, §8), §1's
   who (AR-5), the owed-checks row (AR-6), `github-lines.mjs` (AR-7), when local branches are read (AR-8), the linked
@@ -972,4 +978,3 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   example's words (AR-13), the child's 4,900 ms (AR-14), `Verified against:` (AR-15), the `after` wait (AR-16) and the
   offline owed-checks row (#755's cold review). Declined here: AR-4's `[]` files for the Wait and Clear rows, since it
   changes what status does (follow-up #771); Known limitations records the effect. #764
-- 2026-12-14 · MODIFIED · 0.6, as built: the `Owed:` parts in §2 and §4 (#706), a review owed again first in Needs attention (#671), and §4's Next rows, §5 Claims, §6's waits column and the claim cases in §9 and Acceptance (#541). #755
