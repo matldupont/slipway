@@ -4,14 +4,14 @@
 // numbers, validated ids and fixed words: no text GitHub returns is printed (§7).
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLEARS, numberList } from '../../work-order.mjs';
 import { BUDGET_MS, REASONS } from './github-state.mjs';
 import { overlap } from './issue-body.mjs';
 import { thing } from './owed.mjs';
-import { trustedGit } from './manifest.mjs';
+import { diskTop, trustedGit } from './manifest.mjs';
 import { WHOLE } from './plan.mjs';
 
 const CHILD = join(dirname(fileURLToPath(import.meta.url)), 'github-state.mjs');
@@ -66,8 +66,7 @@ export function localBranches(root) {
     return inCheckout(root) ? null : [];
   }
 }
-// Whether `dir` or a folder above it holds a .git, as git finds its checkout: from the real path. Read from the disk,
-// since git just failed.
+// Whether `dir` or a folder above it holds a .git, as git finds its checkout: from the real path.
 function inCheckout(dir) {
   let start;
   try {
@@ -75,10 +74,7 @@ function inCheckout(dir) {
   } catch {
     start = resolve(dir);
   }
-  for (let d = start; ; d = dirname(d)) {
-    if (existsSync(join(d, '.git'))) return true;
-    if (dirname(d) === d) return false;
-  }
+  return diskTop(start) !== null;
 }
 const claimRe = (n) => new RegExp(`(^|/)i${n}-`);
 
@@ -87,21 +83,18 @@ const claimRe = (n) => new RegExp(`(^|/)i${n}-`);
 // nothing. The base is origin/HEAD, else origin/main. A read that fails, no base, or the bound reached first: it claims,
 // since a false claim is the safe mistake.
 const LOG_BOUND = 500;
-const baseOf = (root) =>
-  ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'].find((ref) => {
-    try {
-      trustedGit(root, ['rev-parse', '--verify', '--quiet', ref]);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-const above = (root, base, name, format) => trustedGit(root, ['log', `--max-count=${LOG_BOUND}`, `--format=${format}`, `${base}..refs/heads/${name}`, '--']).split('\n').filter(Boolean);
 export function holdsClaim(root, name, n) {
   try {
-    const base = baseOf(root);
+    const base = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'].find((ref) => {
+      try {
+        trustedGit(root, ['rev-parse', '--verify', '--quiet', ref]);
+        return true;
+      } catch {
+        return false;
+      }
+    });
     if (!base) return true;
-    const subjects = above(root, base, name, '%s');
+    const subjects = trustedGit(root, ['log', `--max-count=${LOG_BOUND}`, '--format=%s', `${base}..refs/heads/${name}`, '--']).split('\n').filter(Boolean);
     return subjects.length >= LOG_BOUND || subjects.includes(`claim #${n}`);
   } catch {
     return true;

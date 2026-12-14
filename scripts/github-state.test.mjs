@@ -56,9 +56,9 @@ const world = (w = {}) => ({
 const CONTENTS = ['1. Finished slice (F-01) · #10', '2. Slice with steps (F-02) · #11', '3. Single slice (F-03) · #16'];
 
 // A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo, claim }], each with its
-// claim commit by t@t unless `claim` is false; origin/main at the base unless `origin` is false, and user.email set to
-// `email` when given.
-function root({ contents = CONTENTS, branches = [], origin = true, email } = {}) {
+// claim commit by t@t unless `claim` is false; origin/main at the base unless `origin` is false. A branch with `tracks`
+// has origin's branch of its name as upstream.
+function root({ contents = CONTENTS, branches = [], origin = true } = {}) {
   const d = tmp('gh-root-');
   cpSync(join(FIX, 'root'), d, { recursive: true });
   const now = Date.now();
@@ -68,11 +68,15 @@ function root({ contents = CONTENTS, branches = [], origin = true, email } = {})
     git(['init', '-q', '-b', 'main']);
     git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base']);
     if (origin) git(['update-ref', 'refs/remotes/origin/main', 'main']);
-    if (email) git(['config', 'user.email', email]);
+    if (branches.some((b) => b.tracks)) git(['remote', 'add', 'origin', 'https://example.invalid/r.git']);
     for (const b of branches) {
       const date = iso(now - b.daysAgo * DAY);
       git(['switch', '-q', '-c', b.name, 'main']);
       git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', b.claim === false ? 'review notes' : `claim #${b.name.match(/i(\d+)-/)?.[1]}`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+      if (b.tracks) {
+        git(['update-ref', `refs/remotes/origin/${b.name}`, b.name]);
+        git(['branch', `--set-upstream-to=origin/${b.name}`, b.name]);
+      }
       git(['switch', '-q', 'main']);
     }
   }
@@ -430,8 +434,8 @@ test("Next names only your open pull requests: a remote claim and your own local
   const theirs = run({ ...w, refs: [{ name: 'i15-x', date: iso(Date.now()) }] });
   assert.equal(theirs.next, wait);
   assert.deepEqual(nextFormBreaks(theirs.next), []);
-  // A local branch for #15 with its claim commit under the session's own email, and nothing else in progress.
-  const own = run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0 }], email: 't@t' }) });
+  // A local branch for #15 that tracks origin and holds its claim commit, and nothing else in progress.
+  const own = run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, tracks: true }] }) });
   assert.equal(own.next, wait);
   assert.doesNotMatch(own.next, /#15/);
   // Your open pull request naming #15 is named.
