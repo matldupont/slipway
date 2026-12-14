@@ -892,7 +892,7 @@ at session start, since the hook passes `--hook`. Steps 1 and 3 share no file an
    `dev/features/work-order.md` amended with its one-round review. Blocked by step 4. ~300 lines.
 
 **From the 0.2 review, wording that rides a step** (the owner, 2026-10-25: "Wording-only findings ride the build steps
-they touch"). Step 4's waits column was applied in 0.6, and step 1's wording in 0.7. Step 1: §1's who list gains `yours`, and §1 says the main step's who comes "from §4's table, which takes
+they touch"). Step 4's waits column was applied in 0.6, and step 1's wording in 0.7, `yours` in §1's person rule rather than the who list. Step 1: §1's who list gains `yours`, and §1 says the main step's who comes "from §4's table, which takes
 `STEPS` for the cases it does not list" (AR-13). Step 4: §6's table gains a waits column (each of its kinds waits on
 nothing), and Verify's timed run is worded as above (AR-13).
 
@@ -981,4 +981,4 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   example's words (AR-13), the child's 4,900 ms (AR-14), `Verified against:` (AR-15), the `after` wait (AR-16) and the
   offline owed-checks row (#755's cold review). Declined here: AR-4's `[]` files for the Wait and Clear rows, since it
   changes what status does (follow-up #771); Known limitations records the effect. #764
-  The 0.7 review's AR-11 and limitations are applied; its text findings are #771, its behaviour ones #772 and #774.
+  The 0.7 review's AR-11 and limitations are applied; the text findings left are #771, the behaviour ones #772 and #774.

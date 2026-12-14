@@ -1420,10 +1420,11 @@ PR #533's body, and each is written into `dev/features/parallel-plan.md`.
 Declined: a cache of GitHub's answer (a stale list reads as current); trusting collaborators' or a bot's pull requests
 (counted only); ranking Needs attention; a JSON output (the plan is data a pane imports).
 
-2026-12-14 (#764) — rules built after this entry, which F-17 §8 names:
+2026-12-14 (#764) — rules built after this entry; F-17 §8 names the first three:
 
 - **Claims.** This replaces "a local or remote branch of that name claims the ticket" above: a local branch claims a
-  ticket only with its claim commit, and a remote branch still claims by its name. The owner, 2026-12-13: "Claim
+  ticket only with its claim commit (F-17 §5 has the cases that claim without it), and a remote branch still claims by
+  its name. The owner, 2026-12-13: "Claim
   commit, for local branches (Second opinion's pick)".
 - **Next names the owner's pull requests only.** The owner, 2026-12-14: "Only what is surely yours (Second opinion's
   pick)", then "Yes, name only my pull requests (Second opinion's pick)".
