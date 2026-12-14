@@ -624,6 +624,8 @@ function next() {
         }
       }
       if (!item && online?.allDone) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
+      // No issue of it ready: what holds them comes first, whatever else is open (the owner, 2026-12-14: "Clear row").
+      if (!item && online && !online.anyReady) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, null);
       if (!item && online?.wip.length) {
         const w = online.wip;
         const files = online.inProgress.map((x) => x.files);

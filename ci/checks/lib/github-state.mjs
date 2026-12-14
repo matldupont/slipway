@@ -80,7 +80,7 @@ function graphql(gh, query, vars) {
 }
 
 const LEAF = 'number state stateReason body closedByPullRequestsReferences(includeClosedPrs:false){totalCount}';
-const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}`;
+const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number repository{nameWithOwner}}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}`;
 
 function call1(gh, repo, items) {
   const [owner, name] = repo.split('/');
@@ -111,17 +111,19 @@ function call3(gh, repo, expressions) {
   return expressions.map((_, k) => (typeof r[`b${k}`]?.text === 'string' ? r[`b${k}`].text : null));
 }
 
+const here = (x, repo) => typeof x?.repository?.nameWithOwner === 'string' && x.repository.nameWithOwner.toLowerCase() === repo.toLowerCase();
 const blobOk = (oid, path) => OID.test(oid) && SAFE_PATH.test(path) && !path.split('/').some((s) => s === '..' || s === '.') && (SPEC_PATH.test(path) || REVIEW_PATH.test(path));
 const refsIn = (body) => [...cut(body).matchAll(/\b(?:closes|fixes|resolves|part of)\s+#(\d{1,9})(?!\d)/gi)].map((m) => Number(m[1]));
 const fidOf = (doc) => cut(doc).match(F_ID)?.[1] ?? null;
 const versionOf = (lines) => (lines.length === 1 ? cut(lines[0]).match(VERSION)?.[1] ?? null : null);
 
-// A pull request of the owner's, as status may hold it.
-function prOf(p) {
+// A pull request of the owner's, as status may hold it. An issue it closes in another repository is held back, as a
+// sub-issue there is: its number would read as this repository's #n.
+function prOf(p, repo) {
   const files = p.files?.totalCount > 100 || !Array.isArray(p.files?.nodes) ? null : p.files.nodes.map((f) => f?.path);
   const safe = files && files.every((f) => typeof f === 'string' && SAFE_PATH.test(f)) ? files : null;
   const rollup = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
-  const closes = (p.closingIssuesReferences?.nodes ?? []).map((x) => x?.number).filter(WHOLE);
+  const closes = (p.closingIssuesReferences?.nodes ?? []).filter((x) => here(x, repo)).map((x) => x?.number).filter(WHOLE);
   return {
     n: p.number,
     draft: p.isDraft === true,
@@ -196,7 +198,7 @@ export function readGitHub(root, gh, items = [], local = []) {
   // Counts are printed, so each must be a whole number, as every other value printed is.
   if (![mine.issueCount, r.pullRequests.totalCount, r.issues.totalCount, r.refs.totalCount, d.shaped.issueCount].every(COUNT)) throw new Fail('error');
   if (mine.issueCount > 100) throw new Fail('too-many-prs');
-  const prs = mine.nodes.filter((p) => WHOLE(p?.number)).map(prOf);
+  const prs = mine.nodes.filter((p) => WHOLE(p?.number)).map((p) => prOf(p, repo));
 
   // The active milestone's issues and their sub-issues, as work-order reads them (F-07).
   const known = new Map();
@@ -205,8 +207,7 @@ export function readGitHub(root, gh, items = [], local = []) {
     if (!top) return { issue: n, found: false, leaves: [] };
     // A sub-issue in another repository is held back: its number would read as this repository's #n.
     const all = top.subIssues?.nodes ?? [];
-    const here = (x) => typeof x?.repository?.nameWithOwner === 'string' && x.repository.nameWithOwner.toLowerCase() === repo.toLowerCase();
-    const subs = all.filter(here);
+    const subs = all.filter((x) => here(x, repo));
     for (const x of [top, ...subs]) if (WHOLE(x?.number)) known.set(x.number, x);
     const unplannable = (top.subIssues?.totalCount ?? 0) > 50;
     return { issue: n, found: true, status: statusOf(top), blockers: blockers(cut(top.body)).numbers, unplannable, elsewhere: all.length - subs.length, leaves: unplannable ? [] : (all.length ? subs : [top]).filter((x) => WHOLE(x?.number)).map((x) => x.number) };

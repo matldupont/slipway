@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLEARS, numberList } from '../../work-order.mjs';
 import { BUDGET_MS, REASONS } from './github-state.mjs';
@@ -63,7 +63,14 @@ export function localBranches(root) {
       .filter(Boolean)
       .map((m) => ({ date: m[1], name: m[2] }));
   } catch {
-    return existsSync(join(root, '.git')) ? null : [];
+    return inCheckout(root) ? null : [];
+  }
+}
+// Whether `dir` or a folder above it holds a .git, as git finds its checkout. Read from the disk, since git just failed.
+function inCheckout(dir) {
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    if (existsSync(join(d, '.git'))) return true;
+    if (dirname(d) === d) return false;
   }
 }
 const claimRe = (n) => new RegExp(`(^|/)i${n}-`);
@@ -94,11 +101,12 @@ export function holdsClaim(root, name, n) {
   }
 }
 
-// Whether local branch `name`'s claim of #n is surely the owner's: its `claim #n` commit has `git config user.email` as
-// its author (/work-ticket step 10's test). Only such a claim is named as the owner's open work (the owner, 2026-12-14:
+// Whether local branch `name`'s claim of #n is surely the owner's: the branch tracks origin, and its `claim #n` commit has
+// `git config user.email` as its author. Only such a claim is named as the owner's open work (the owner, 2026-12-14:
 // "Only what is surely yours"). Any doubt, a failed read among them, is not surely: the claim still holds, unnamed.
 export function ownClaim(root, name, n) {
   try {
+    if (trustedGit(root, ['config', '--get', `branch.${name}.remote`]).trim() !== 'origin') return false;
     const email = trustedGit(root, ['config', 'user.email']).trim();
     const base = baseOf(root);
     if (!email || !base) return false;
@@ -209,7 +217,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   else for (const n of outside) things.push(owe('needs-shape', { key: `needs-shape:${n}` }, `Shape #${n} in a fresh session with /log-feature #${n}. It reshapes #${n} in place and asks you its open questions.`));
 
   const allDone = data.items.length > 0 && data.items.every((i) => i.found && !i.unplannable && !i.elsewhere) && data.leaves.length > 0 && data.leaves.every((l) => l.status !== 'open');
-  return { leaves, inProgress, pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
+  return { leaves, inProgress, anyReady: leaves.some((l) => l.ready), pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
 }
 
 // What an owed row of an item waits on (#706): the item issue's open Blocked by numbers when GitHub was read, else unknown.

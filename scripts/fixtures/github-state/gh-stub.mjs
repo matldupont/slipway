@@ -5,7 +5,7 @@
 // shapeAll, issues: [issue], pulls: [{ number, state }], refs: [{ name, date }], refsTotal, blobs: { "oid:path": text },
 // sleepMs, fail: { call: 1 | 2 | 3, exit, stderr, stdout } }. An issue: { number, state, stateReason, body, linked,
 // subIssues: [issue], subTotal }. A pull request: { number, isDraft, mergeable, reviewDecision, head, base, body,
-// closes: [n], closesTotal, files: [path], filesTotal, rollup }.
+// closes: [n | { number, repo }], closesTotal, files: [path], filesTotal, rollup }.
 
 import { appendFileSync, readFileSync } from 'node:fs';
 
@@ -28,7 +28,7 @@ const pr = (p) => ({
   headRefOid: p.head ?? 'a'.repeat(40),
   baseRefOid: p.base ?? 'b'.repeat(40),
   body: p.body ?? '',
-  closingIssuesReferences: { totalCount: p.closesTotal ?? (p.closes ?? []).length, nodes: (p.closes ?? []).map((number) => ({ number })) },
+  closingIssuesReferences: { totalCount: p.closesTotal ?? (p.closes ?? []).length, nodes: (p.closes ?? []).map((c) => (typeof c === 'number' ? { number: c, repository: { nameWithOwner: 'acme/harbour' } } : { number: c.number, repository: { nameWithOwner: c.repo } })) },
   files: { totalCount: p.filesTotal ?? (p.files ?? []).length, nodes: (p.files ?? []).map((path) => ({ path })) },
   commits: { nodes: [{ commit: { statusCheckRollup: p.rollup ? { state: p.rollup } : null } }] },
 });

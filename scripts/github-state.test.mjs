@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { localBranches } from '../ci/checks/lib/github-lines.mjs';
 import { nextFormBreaks } from '../ci/checks/lib/next-form.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,6 +24,8 @@ const tmp = (p) => {
 after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 const DAY = 86_400_000;
+// The test's own git calls: no GIT_* variable a hook may export, and no personal or system config.
+const GIT_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const iso = (ms) => new Date(ms).toISOString();
 const ymd = (ms) => iso(ms).slice(0, 10);
 
@@ -53,15 +56,15 @@ const world = (w = {}) => ({
 const CONTENTS = ['1. Finished slice (F-01) · #10', '2. Slice with steps (F-02) · #11', '3. Single slice (F-03) · #16'];
 
 // A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo, claim }], each with its
-// claim commit by t@t unless `claim` is false, origin/main at the base unless `origin` is false, and user.email set to
-// `email` when given.
+// claim commit by t@t unless `claim` is false, tracking `remote` when given; origin/main at the base unless `origin` is
+// false, and user.email set to `email` when given.
 function root({ contents = CONTENTS, branches = [], origin = true, email } = {}) {
   const d = tmp('gh-root-');
   cpSync(join(FIX, 'root'), d, { recursive: true });
   const now = Date.now();
   writeFileSync(join(d, 'docs', 'milestones', 'M2-booking.md'), `---\nid: M2\nstatus: active\nkind: mvp\nappetite: ${ymd(now - 5 * DAY)}..${ymd(now + 20 * DAY)}\n---\n\n# Booking\n\n## Contents\n\n${contents.join('\n')}\n`);
   if (branches.length) {
-    const git = (args, env = {}) => execFileSync('git', args, { cwd: d, env: { ...process.env, ...env }, stdio: 'ignore' });
+    const git = (args, env = {}) => execFileSync('git', args, { cwd: d, env: { ...GIT_ENV, ...env }, stdio: 'ignore' });
     git(['init', '-q', '-b', 'main']);
     git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base']);
     if (origin) git(['update-ref', 'refs/remotes/origin/main', 'main']);
@@ -70,6 +73,7 @@ function root({ contents = CONTENTS, branches = [], origin = true, email } = {})
       const date = iso(now - b.daysAgo * DAY);
       git(['switch', '-q', '-c', b.name, 'main']);
       git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', b.claim === false ? 'review notes' : `claim #${b.name.match(/i(\d+)-/)?.[1]}`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+      if (b.remote) git(['config', `branch.${b.name}.remote`, b.remote]);
       git(['switch', '-q', 'main']);
     }
   }
@@ -259,9 +263,10 @@ test('a milestone item whose issue GitHub does not hold is held: its run matches
   const rest = (r) => r.lines.filter((l) => !l.includes('#17') && !/^- \(you\) Check item 4/.test(l) && l !== '- nothing');
   assert.deepEqual(rest(lost), rest(held));
   // Open, #17 would be offered: the case the lost one must never match.
-  const open = run(world({ mine, issues: [...world().issues, issue(17, { touches: 'ci/e/**' })] }), { dir: root({ contents: ['4. Lost slice (F-04) · #17'] }) });
+  // With nothing in progress, an open #17 with no sub-issues would be offered even with unknown files.
+  const open = run(world({ issues: [...world().issues, issue(17)] }), { dir: root({ contents: ['4. Lost slice (F-04) · #17'] }) });
   assert.match(open.next, /^Start #17 /);
-  const lostAlone = run(world({ mine }), { dir: root({ contents: ['4. Lost slice (F-04) · #17'] }) });
+  const lostAlone = run(world(), { dir: root({ contents: ['4. Lost slice (F-04) · #17'] }) });
   assert.doesNotMatch(lostAlone.next, /^Start #17 /);
   assert.doesNotMatch(lost.stdout, /Start #17/);
   assert.match(lost.stdout, /Merge #20 yourself/);
@@ -324,6 +329,10 @@ test('local branches git cannot list claim every open leaf', () => {
   const r = run(world(), { dir });
   assert.match(r.stdout, /GitHub: read/);
   assert.doesNotMatch(r.next, /^Start #/);
+  // From a folder below the checkout's top too; a folder in no checkout has no branches.
+  mkdirSync(join(dir, 'docs', 'deep'));
+  assert.equal(localBranches(join(dir, 'docs', 'deep')), null);
+  assert.deepEqual(localBranches(tmp('gh-plain-')), []);
 });
 
 test("Next's online rows: a ready leaf with unknown files when nothing is in progress, your own pull request as open work, every issue closed, and none ready", () => {
@@ -385,7 +394,7 @@ test('the stale line needs a dated claim, and an open pull request naming the le
 test('AR-3: a branch past 500 commits claims, whatever its subjects', () => {
   const dir = root({ branches: [{ name: 'owner/i13-review', daysAgo: 0, claim: false }] });
   const marks = Array.from({ length: 500 }, (_, k) => `commit refs/heads/owner/i13-review\ncommitter t <t@t> 1700000000 +0000\ndata 3\nc${String(k).padStart(2, '0').slice(-2)}\n${k === 0 ? 'from refs/heads/owner/i13-review^0\n' : ''}`).join('\n');
-  execFileSync('git', ['fast-import', '--quiet'], { cwd: dir, input: marks, stdio: ['pipe', 'ignore', 'ignore'] });
+  execFileSync('git', ['fast-import', '--quiet'], { cwd: dir, input: marks, env: GIT_ENV, stdio: ['pipe', 'ignore', 'ignore'] });
   assert.doesNotMatch(run(world(), { dir }).next, /^Start #13 /);
 });
 
@@ -418,7 +427,32 @@ test("Next names only what is surely yours: a collaborator's remote claim holds 
   assert.equal(theirs.next, 'Wait for the open work on M2. Every ready issue of it is claimed or shares files with work in progress. You.');
   assert.deepEqual(nextFormBreaks(theirs.next), []);
   assert.doesNotMatch(theirs.next, /#15/);
-  // A local claim commit by someone other than user.email holds #15, unnamed; one by user.email is named.
-  assert.match(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0 }], email: 'owner@example.com' }) }).next, /^Wait for the open work on M2\./);
-  assert.equal(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0 }], email: 't@t' }) }).next, 'Finish the open work on M2 (#15). No other issue of M2 can start beside it yet. Agent, one issue per session.');
+  // A local claim commit by someone other than user.email holds #15, unnamed, and so does a branch tracking another
+  // remote; one by user.email on a branch tracking origin is named.
+  assert.match(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, remote: 'origin' }], email: 'owner@example.com' }) }).next, /^Wait for the open work on M2\./);
+  assert.match(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, remote: 'fork' }], email: 't@t' }) }).next, /^Wait for the open work on M2\./);
+  assert.equal(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0, remote: 'origin' }], email: 't@t' }) }).next, 'Finish the open work on M2 (#15). No other issue of M2 can start beside it yet. Agent, one issue per session.');
+});
+
+test('a count GitHub gives that is not a whole number fails the read', () => {
+  for (const bad of [1.5, '3']) {
+    const r = run(world({ othersTotal: bad }));
+    assert.ok(r.lines.includes('- GitHub: not read (GitHub answered with an error)'), `${bad}\n${r.stdout}`);
+  }
+});
+
+test('an issue your pull request closes in another repository is not taken for this one', () => {
+  const r = run(world({ mine: [pr(20, { isDraft: true, closes: [{ number: 13, repo: 'other/repo' }], files: ['src/x.mjs'] })] }));
+  assert.match(r.next, /^Start #13 /);
+});
+
+test('no ready issue gives the Clear row, whatever else is open', () => {
+  const held = world();
+  held.issues = held.issues.map((i) => (i.number === 16 ? { ...i, body: body({ blockedBy: '#99', touches: 'ci/b.mjs' }) } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => (s.number === 12 ? s : { ...s, body: body({ blockedBy: '#99', touches: 'ci/c/**' }) })) } : i));
+  held.pulls = [{ number: 99, state: 'OPEN' }];
+  const clear = "Clear what holds M2's open issues. None is ready, and the lines below say what each waits on. Agent, one issue per session.";
+  // Your own pull request that names none of them.
+  assert.equal(run({ ...held, mine: [pr(50, { isDraft: true, files: ['README.md'] })] }).next, clear);
+  // Only another person's claim.
+  assert.equal(run({ ...held, refs: [{ name: 'i15-x', date: iso(Date.now()) }] }).next, clear);
 });
