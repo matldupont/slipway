@@ -514,8 +514,8 @@ none
 
 ## Changes
 
-- 2026-12-14 · MODIFIED · 0.3: §1 says which parts a `Ran:` line keeps and that status never checks or clears
-  `· after`; §4 no longer says MS1's header omits the `→` part. #770
+- 2026-12-14 · MODIFIED · 0.3: §1 says which parts a `Ran:` line keeps. It says status never checks or clears
+  `· after`. §4 no longer says the `pnpm meta` header omits the `→` part. #770
 - 2026-12-13 · MODIFIED · 0.2: §1–§3 say what #682 (PR #745) and #706 (PR #748) built: who runs a check, the Next
   line, and the three optional parts of a check line, `→ #n` resting on D-062. #749
 - 2026-12-13 · CHANGED · built (#706): an `Owed:` or `Ran:` line with `→ #n` records its result on #n (D-062). §1
