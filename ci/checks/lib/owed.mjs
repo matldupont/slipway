@@ -60,6 +60,11 @@ export const KINDS = {
   'review-owed': { who: 'fresh session', rank: 3, words: 'a pull request going ready, which the pull-request check holds', files: DOCS_REVIEWS },
   'red-check': { who: 'you or an agent', rank: 5, words: NOTHING },
   'needs-shape': { who: 'you and an agent', rank: 3, words: "the issue's build", files: ['docs/features/**', 'dev/features/**', 'docs/milestones/**', 'decisions.md'] },
+  // #607: a milestone item whose issue GitHub does not hold, and a leaf's Blocked by line naming a number it does not
+  // hold or a pull request closed unmerged. Each is the owner's to correct; a leaf's line says which leaf it holds back.
+  'item-not-found': { who: 'you', rank: 1, words: CLOSING, files: ['docs/milestones/**'] },
+  'blocker-unknown': { who: 'you', rank: 5, words: NOTHING, files: [] },
+  'blocker-closed': { who: 'you', rank: 5, words: NOTHING, files: [] },
 };
 
 export const KIND_ORDER = Object.keys(KINDS);

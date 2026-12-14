@@ -7,7 +7,9 @@
 // main        the main step: { who, files, issue?, kind? }; `kind: 'shape'` when the main step shapes an item
 // owed        owed things (owed.mjs), in Needs attention order
 // leaves      the active milestone's leaves, ready or not: { n, title?, ready, claimed, touches }; empty offline
-// inProgress  the files of each piece of work in progress: an array of file sets (an array, or null for unknown); empty offline
+// inProgress  the files of each piece of work in progress: an array of file sets (an array, or null for unknown), or of
+//             { key, files }; empty offline. A thing whose `self` is that key acts on that work itself (a red check on a
+//             pull request, a review it owes), so it is never tested against that work's own files (AR-5 of #541)
 // shape       the first unstarted Contents item: { id, n, files? }, or null
 // online      whether GitHub was read
 //
@@ -25,7 +27,7 @@ export const OFFLINE = 'Status did not read open pull requests, so check them fo
 // A leaf's number and a milestone id go into commands a session runs, so only whole numbers and `M<n>` ids are used.
 // The limit is wider than status's itemNumber (four digits), which guards a Contents item's number: a caller passes shape.n
 // through it. A leaf's number is an issue number, and a repository's run past 9999.
-const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999;
+export const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999;
 const MID = new RegExp(`^${MILESTONE_ID}$`);
 
 // A file set is an array of paths, or unknown (null): anything else is unknown, since overlap() would throw on it (F-17 §3 rule 2).
@@ -74,7 +76,8 @@ export function plan({ main, owed = [], leaves = [], inProgress = [], shape = nu
   const busy = ownerBusy(main.who);
   const taken = [];
   // Work in progress that cannot be read as a list is unknown, which meets everything.
-  const used = [known(main.files), ...(Array.isArray(inProgress) ? inProgress.map(known) : [null])];
+  const work = Array.isArray(inProgress) ? inProgress.map((w) => (w !== null && typeof w === 'object' && !Array.isArray(w) ? { key: w.key, files: known(w.files) } : { key: null, files: known(w) })) : [{ key: null, files: null }];
+  const used = [{ key: null, files: known(main.files) }, ...work];
   let owner = false;
   for (const { t, role } of candidates) {
     if (1 + taken.length >= CAP) break;
@@ -82,10 +85,10 @@ export function plan({ main, owed = [], leaves = [], inProgress = [], shape = nu
     const files = known(t.files);
     if (!clear(t) || files === null) continue;
     // [] overlaps nothing, even beside unknown files (§3 rule 3).
-    if (files.length > 0 && used.some((f) => overlap(files, f))) continue;
+    if (files.length > 0 && used.some((u) => (t.self === undefined || u.key !== t.self) && overlap(files, u.files))) continue;
     if (ownerWork(t.who) && (busy || owner)) continue;
     taken.push({ t, role });
-    used.push(files);
+    used.push({ key: null, files });
     if (ownerWork(t.who)) owner = true;
   }
 

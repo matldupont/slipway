@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // status — where the project is, and the next step on the slipway path (SLIPWAY.md). Deterministic: read
-// from the repository, no model, no network. Agents believe whatever state they are handed,
+// from the repository, no model. On --hook and --online it also reads the owner's GitHub work once, with their gh login,
+// within 5 seconds (F-17 §5, D-050); never under CI or a fixed test clock. Agents believe whatever state they are handed,
 // so the state is computed, never hand-maintained — a hand-kept plan reads "in progress"
 // long after the work finished.
 //
 //   node ci/status.mjs [root]            print
 //   node ci/status.mjs --write [root]    also write STATE.md (gitignored)
-//   node ci/status.mjs --hook [root]     SessionStart hook output: the same text as context, and STATE.md rewritten
+//   node ci/status.mjs --hook [root]     SessionStart hook output: the same text as context, and STATE.md rewritten; reads GitHub
+//   node ci/status.mjs --online [root]   print, reading GitHub as the hook does (pnpm status)
 //   node ci/status.mjs --refresh [root]  the Stop hook's call: rewrite STATE.md, print nothing, cut off after 20 s
 //
 // Free text a document carries (a risk's assumption and a decision's title in a line, a Contents item, a [NEEDS CLARIFICATION] or
@@ -27,6 +29,7 @@ import { readDecisions, testStart } from './checks/lib/decisions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
+import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
 import { dueDate, latestReviews, readLessonReviews, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
 import { MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
 import { commentLines, replaceComments, section } from './checks/lib/markdown.mjs';
@@ -429,6 +432,20 @@ const CHECK_DOES = {
 // says which of the same label it is, by count only (never project text).
 const curContents = cur ? contents(cur.md) : [];
 const checkItems = curContents.map((item) => ({ item, owes: owing(item) })).filter((c) => c.owes.length);
+// The GitHub read (F-17 §5, D-050): once, on --hook and --online, for the plan only; never under CI, a fixed test clock or
+// the turn-end refresh. Its model holds numbers, validated ids and paths, and nothing it holds is printed but those.
+const ghWhen = shouldRead(args);
+const curItems = curContents.map((i) => ({ i, m: marker(i.text) })).filter(({ i, m }) => m && !m.repo && !i.text.trim().startsWith('<'));
+const gh = ghWhen.read && cur ? readOnline(root, curItems.map(({ m }) => m.issue)) : ghWhen.read ? readOnline(root, []) : { state: 'offline' };
+const online = gh.state === 'read'
+  ? fromGitHub(gh.data, {
+    cur: cur && MID.test(String(cur.id)) ? { id: cur.id } : null,
+    itemOf: new Map(curItems.map(({ i, m }) => [m.issue, itemNumber(i) ?? 'number unreadable'])),
+    owes: new Set(checkItems.map((c) => marker(c.item.text)).filter((m) => m && !m.repo).map((m) => m.issue)),
+    local: localBranches(root),
+    holds: (name, n) => holdsClaim(root, name, n),
+  })
+  : null;
 // An item whose issue is in another repository prints a fixed token, never a bare #n that reads as this one's.
 const checkLabel = (item) => {
   const m = marker(item.text);
@@ -458,7 +475,9 @@ for (const { item, owes } of checkItems) {
     checkShort.set(key, short);
     // An owed check in staging or production is the owner's to run; any other environment stays you or an agent (#682).
     const who = by || (kind === 'owed-check' && envs(cs).length) ? 'you' : undefined;
-    const waits = after === undefined ? {} : { waits: after === 'deploy' ? 'a deploy' : `#${after}${elsewhere}` };
+    // With no wait of its own, an owed row waits on what its item's issue is blocked by: unknown when GitHub was not read (#706).
+    const blockedBy = kind !== 'owed-check' || issue === undefined ? null : itemWaits(gh, issue, Boolean(elsewhere));
+    const waits = after !== undefined ? { waits: after === 'deploy' ? 'a deploy' : `#${after}${elsewhere}` } : blockedBy ? { waits: blockedBy } : {};
     return owe(kind, { key, who, ...waits, files: [`docs/milestones/${cur.file}`] }, `${does}: ${short}.`);
   };
   // One row per set of parts, so a row never says a wait, a person or an issue that only some of its checks have.
@@ -575,7 +594,13 @@ function next() {
     // skill accepts (process/intake.md → Milestone item): this line enters every session through the hook.
     const items = curContents.filter((i) => !i.text.trim().startsWith('<'));
     if (items.length && MID.test(String(cur.id))) {
+      // Online, a ready issue that shares no file with work in progress comes first (F-17 §4).
       const item = items.find((i) => !started(i.text) && !moved(i.text));
+      // Shaping is offered beside an online pick while the owner is free (§3).
+      if (online?.pick) {
+        if (item && itemNumber(item) !== null) shapeItem = { id: cur.id, n: itemNumber(item) };
+        return main(`Start #${online.pick} in a fresh session with /work-ticket ${online.pick}. It is ready, and it shares no file with work in progress. ${whoLine(5)}`, STEPS[5].who, online.pickFiles, { issue: online.pick });
+      }
       if (item && itemNumber(item) === null) return main(`Pick the next slice from ${cur.id}'s Contents. Its next item's number is too long to read. ${whoLine(stepN)}`, STEPS[stepN].who, null);
       if (!item) {
         // Every started item owes only `Owed:` lines, or has nothing left: the checks are what is left, so Next names them (#682).
@@ -597,6 +622,17 @@ function next() {
           return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Run each once its code has merged${over}, comment the result ${where}, and change Owed to Ran. Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
         }
       }
+      if (!item && online?.allDone) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
+      // No issue of it ready: what holds them comes first, whatever else is open (the owner, 2026-12-14: "Clear row").
+      if (!item && online && !online.anyReady) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, null);
+      if (!item && online?.wip.length) {
+        const w = online.wip;
+        const files = online.inProgress.map((x) => x.files);
+        return main(`Finish the open work on ${cur.id} (${w.slice(0, 2).map((n) => `#${n}`).join(', ')}${w.length > 2 ? ` and ${w.length - 2} more` : ''}). No other issue of ${cur.id} can start beside it yet. ${whoLine(5)}`, STEPS[5].who, files.every(Array.isArray) ? files.flat() : null);
+      }
+      // Work in progress that is not surely the owner's is never named: nothing here for an agent to act on (the owner, 2026-12-14).
+      if (!item && online?.inProgress.length) return main(`Wait for the open work on ${cur.id}. Every ready issue of it is claimed or shares files with work in progress. You.`, 'you', null);
+      if (!item && online) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, null);
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);
       shapeItem = { id: cur.id, n: itemNumber(item) };
       return main(`Start item ${item.n} of ${cur.id} in a fresh session with /log-feature ${cur.id}#${item.n}. It reads "${excerpt(item.text)}". You and an agent, ${STEPS[5].time}.`, 'you and an agent', KINDS.shape.files, { kind: 'shape' });
@@ -644,12 +680,15 @@ const owed = [
   ...owed_,
   ...parked_,
   ...dueSoon,
+  // What the GitHub read found (§5, §6), or the one line saying it failed; an offline run adds nothing.
+  ...(online ? online.things : []),
+  ...(gh.state === 'unread' ? [notReadThing(gh)] : []),
 ];
 // The owed-again items are not planned: they lead Needs attention, never beside the main step.
 const keyOf = (path) => (path === 'docs/PRD.md' ? 'prd-review' : `feature-review:${path}`);
 const againKeys = new Set([...owedAgain.keys()].map(keyOf));
 const again = owed.filter((t) => againKeys.has(t.key));
-const { parallel, rest } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: false });
+const { parallel, rest } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: Boolean(online), leaves: online?.leaves ?? [], inProgress: online?.inProgress ?? [] });
 const lead = [
   ...again.map((t) => printed({ ...t, startable: !owed.some((o) => o.key === t.waits) })),
   ...[...owedAgain.keys()].filter((path) => !again.some((t) => t.key === keyOf(path))).map((path) => `(fresh session) ${againText(path)} It blocks nothing status tracks. It waits on nothing.`),
@@ -688,6 +727,7 @@ if (cur) {
   // The title is project text: quoted through excerpt(), like a Contents item.
   L.push(`- Active milestone: ${quoted(cur.title) || milestoneRef(cur, 'one with an unusual id')} (${cur.kind ? word(cur.kind, MILESTONE_KINDS, 'an unusual kind') : 'no kind'}) · ${clock}`);
 } else L.push('- Active milestone: none');
+L.push(githubLine(gh, ghWhen.why));
 L.push('');
 if (ms.length) {
   L.push('## Milestones', '', '| id | status | kind | appetite | file |', '|---|---|---|---|---|');

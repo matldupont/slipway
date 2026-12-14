@@ -8,6 +8,6 @@
     "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
     "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing.",
     "Owed checks (docs/milestones/M1-walking-skeleton.md): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
-    "(you) #12 · item number unreadable · 1 owed · staging. It can start now, after the steps above. It blocks the active milestone closing. It waits on nothing."
+    "(you) #12 · item number unreadable · 1 owed · staging. It blocks the active milestone closing. It waits on an unknown issue, since status did not read GitHub."
   ]
 }
