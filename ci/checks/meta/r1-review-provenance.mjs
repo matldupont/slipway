@@ -231,12 +231,15 @@ for (const r of reviews) {
 for (const [doc, ofDoc] of byDoc) {
   const stale = ofDoc.filter((r) => r.stale && !retired.has(r.rel));
   if (stale.length && ofDoc.every((r) => r.stale) && stale[0].versions === 1) {
-    const version = stale[0].versionLine.match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.])/)?.[1];
+    const version = stale[0].versionLine.match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.-])/)?.[1];
     const each = stale.length === 1 ? 'the review below in a `Supersedes:` line to clear it' : `each of the ${stale.length} reviews below in its own \`Supersedes:\` line to clear them`;
+    // The command holds a path only in a plain shape (no spaces or other text a reader could take for more of the
+    // command) and short enough for a 160-character sentence.
+    const command = PLAIN_PATH.test(doc) && doc.length <= 60 ? `/review-doc ${doc}` : '/review-doc on the document named above';
     findings.push({
       where: `${shown(doc)}#review/owed`,
-      detail: `${shown(doc)} has no review of ${version ? `its version ${version}` : 'its current Version: line'}, so a review of it is owed.`,
-      fix: `Run /review-doc ${shown(doc)} and name ${each}.`,
+      detail: `${excerpt(doc, 90)} has no review of ${version ? `its version ${version}` : 'its current Version: line'}, so a review of it is owed.`,
+      fix: `Run ${command} and name ${each}.`,
     });
   }
   for (const r of stale) findings.push({ where: `${r.rel}#provenance/stale`, detail: staleDetail(r) });

@@ -300,7 +300,9 @@ milestone; step 2, `riskBlocks`'s words; step 3, a milestone going active; step 
 active milestone closing; steps 6 and 7 print `each milestone. {Who}.` and nothing more. Waits: step 5 `waiting` on
 the value risks' results; else nothing. A `done` step prints `done.` only.
 
-**Needs attention** keeps today's kind order, so a list reads as before with its facts added.
+**Needs attention** keeps today's kind order, so a list reads as before with its facts added. One exception (#671):
+a review owed again (every review of a document is of an older `Version:`) is the first line, is never offered In
+parallel, and the whole section then prints above In parallel.
 
 What every line prints: ids only in the shapes status validates today (`M<n>`, `RISK-n`, `F-n`, decision ids),
 issue and pull request numbers, file paths from the tree through `named()`, fixed words, dates. Lines from GitHub
