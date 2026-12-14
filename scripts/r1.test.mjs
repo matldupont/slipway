@@ -560,7 +560,7 @@ test('`pnpm status` puts the owed review first in Needs attention, ahead of In p
 });
 
 test('a long or unusual path never goes into the command, and every new sentence stays within 160 characters', () => {
-  const long = 'docs/features/offline-first-synchronisation-and-conflict-handling.md';
+  const long = 'docs/features/offline-first-synchronisation-and-conflict-handling-for-shared-lists.md';
   const odd = 'docs/features/a && touch x.md';
   const doc = '# S\n\nVersion: 0.2\n';
   const old = (path) => review(path, 'Version: 0.1');
