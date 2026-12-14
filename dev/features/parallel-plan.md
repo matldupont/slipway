@@ -653,17 +653,19 @@ paths). Against that:
 - **What status prints from GitHub** is numbers, validated ids, fixed words and the reason words; paths feed the
   overlap test only (§7). The sentinel test of §9 plants text everywhere it flows, a leaf's title and body included,
   and holds it.
-- **Other people's work cannot steer the plan** beyond their own leaf. Their pull requests are counted, never in
-  progress, and their number never switches the read off, so a stranger can neither hide a ticket nor turn GitHub off
-  (AR-8). A pull request of theirs linked by a closing keyword only keeps a quiet claim from being called stale, which is a
-  reminder, not a ticket. Their `needs-shape` issues are counted, never listed (AR-3). Only an account with write access can push a
-  claiming branch.
+- **Other people's work cannot steer the plan beyond their own leaf, or an issue the owner's open pull request closes.**
+  The `Touches:` of an issue the owner's open pull request closes count too, whoever opened it. Its author can widen
+  what that pull request holds, or make it hold every file, never narrow it; closing it was the owner's call. Other
+  people's pull requests are counted, never in progress, and their number never switches the read off, so a stranger can
+  neither hide a ticket nor turn GitHub off (AR-8). A pull request of theirs linked by a closing keyword only keeps a
+  quiet claim from being called stale, which is a reminder, not a ticket. Their `needs-shape` issues are counted, never
+  listed (AR-3). Only an account with write access can push a claiming branch.
 - **No line points an agent at another person's work,** and `merge` tells the agent to ask the owner and never merge.
 - **No injection.** `gh` runs with a fixed argument array and no shell, on the trusted PATH, from outside the
   repository; the GraphQL query takes every value as a variable; a blob expression is a 40-hex commit id and a path
   that passes a safe-character pattern and `SPEC_PATH` or the review path pattern.
 - **Bounded.** One 5-second budget, a killed child, at most three calls, 100 of the owner's pull requests, 100 files
-  and 20 blobs each, 100 of everyone's pull requests for two fields, 100 remote branches, lines cut at 500 characters
+  and 20 blobs each, the bodies of 20 closing issues each, 100 of everyone's pull requests for two fields, 100 remote branches, lines cut at 500 characters
   before any pattern, every pattern anchored or bounded. A slow or hostile answer costs the session five seconds and the GitHub lines, never the hook.
 - **No gate reads it.** The read never starts under `CI`, a fixed test clock or `--refresh`, and the offline test of §9
   holds that, so nothing on GitHub can turn a gate green.
