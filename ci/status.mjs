@@ -36,7 +36,7 @@ import { plan } from './checks/lib/plan.mjs';
 import { readRegister, milestonesNamed } from './checks/lib/register.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
 import { isPrdPath, MISSING, notPlainFile, notPlainFolder, quotedVersion, readPlain, reviewProvenance, versionLines } from './checks/lib/review-header.mjs';
-import { owedReviews } from './checks/lib/spec-review.mjs';
+import { owedReviews, readReviews } from './checks/lib/spec-review.mjs';
 import { readDeadlines, readRisks, settled, TRACKER } from './checks/lib/risks.mjs';
 import { stepLines, STEPS, whoLine } from './checks/lib/steps.mjs';
 import { discoverWorkspace } from './checks/lib/workspace.mjs';
@@ -188,6 +188,24 @@ const featureVersion = (md) => {
   const v = lines[0].match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.])/)?.[1];
   return v ? `at ${v} has no review of that version` : 'has no review of its current Version: line';
 };
+// A document with reviews and none of them of its current `Version:` line (#671), as R1's review/owed finding says.
+// Its line goes first in Needs attention, above In parallel. The PRD and feature docs keep their planner item, with
+// this text; any other document has no item, so its line is printed as it is.
+const quotes = new Map();
+for (const r of readReviews(root)) {
+  if (r.path.startsWith('..') || r.path.split('/').includes('.git')) continue;
+  if (!quotes.has(r.path)) quotes.set(r.path, []);
+  quotes.get(r.path).push(r.version);
+}
+const owedAgain = new Map([...quotes].flatMap(([path, versions]) => {
+  const doc = readPlain(root, path);
+  if (doc === null) return [];
+  const lines = versionLines(doc);
+  if (lines.length !== 1 || versions.some((q) => quotedVersion(doc, q, lines) === 'current')) return [];
+  const v = lines[0].match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.])/)?.[1];
+  const each = versions.length === 1 ? 'the earlier review in a Supersedes: line' : `each of its ${versions.length} earlier reviews in its own Supersedes: line`;
+  return [[path, `Review owed: ${named(path)} has no review of ${v ? `version ${v}` : 'its current Version: line'}. Fix: run /review-doc ${named(path)} in a fresh session, naming ${each}.`]];
+}));
 // What the decisions record still owes (F-15 §6): ids, event words and paths only.
 const owedDecisions = decisionThings(readDecisions(root), today);
 const featureLines = owedReviews(root).map((f) => {
@@ -196,7 +214,7 @@ const featureLines = owedReviews(root).map((f) => {
   // The review waits on the decision citation for its feature, when one is listed.
   const citation = citationFor(owedDecisions, f.ns);
   const waits = citation ? { waits: citation.key, waitsWords: 'the decision citation that status lists in this report' } : {};
-  return owe('feature-review', { key: `feature-review:${f.path}`, ...waits }, `Run /review-doc ${doc} in a fresh session. ${ids} ${featureVersion(f.md)}.`);
+  return owe('feature-review', { key: `feature-review:${f.path}`, ...waits }, owedAgain.get(f.path) ?? `Run /review-doc ${doc} in a fresh session. ${ids} ${featureVersion(f.md)}.`);
 });
 const decisions = read('decisions.md') ?? '';
 // Marker text, quoted through excerpt(); empty when nothing printable is left (or no text, or a cap `max` is given).
@@ -601,7 +619,7 @@ if (frame === 'framed' && !cur && skeletonShaping && untestedValue.length) {
 
 // Every owed thing, in the order status prints the kinds (§2); the plan takes some beside the main step and leaves the rest.
 const owed = [
-  ...(prd && !prdReviews.length && (frame === 'framed' || prdStatus !== 'draft') ? [owe('prd-review', {}, `Run /review-doc docs/PRD.md in a fresh session. PRD ${prdAt('', '')} has no adversarial review, and it needs one before it leaves draft.`)] : []),
+  ...(prd && !prdReviews.length && (owedAgain.has('docs/PRD.md') || frame === 'framed' || prdStatus !== 'draft') ? [owe('prd-review', {}, owedAgain.get('docs/PRD.md') ?? `Run /review-doc docs/PRD.md in a fresh session. PRD ${prdAt('', '')} has no adversarial review, and it needs one before it leaves draft.`)] : []),
   // While no milestone is active or closed the step 3 line is the Next line (next() above); with one, the approval is still owed.
   ...(prdStatus === 'draft' && prdReviews.length && (cur || ms.some((m) => m.status === 'closed')) ? [owe('prd-approve', {}, `Resolve the review's findings in docs/PRD.md, then set Status: approved. PRD ${prdAt('', '')} is reviewed (${prdReviews.map(named).join(', ')}) and still a draft.`)] : []),
   ...(!bootstrapped && !step0 ? [owe('agent-rows', {}, `Fill each unfilled AGENT.md row: ${placeholders.join(', ')}. The skills read them${placeholders.includes('Timezone') ? ', and Timezone also sets when a deadline day ends' : ''}.`)] : []),
@@ -621,11 +639,21 @@ const owed = [
   ...parked_,
   ...dueSoon,
 ];
-const { parallel, rest } = plan({ main: mainStep, owed, shape: shapeItem, online: false });
+// The owed-again items are not planned: they lead Needs attention, never beside the main step.
+const keyOf = (path) => (path === 'docs/PRD.md' ? 'prd-review' : `feature-review:${path}`);
+const againKeys = new Set([...owedAgain.keys()].map(keyOf));
+const again = owed.filter((t) => againKeys.has(t.key));
+const { parallel, rest } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: false });
+const lead = [
+  ...again.map((t) => printed({ ...t, startable: !owed.some((o) => o.key === t.waits) })),
+  ...[...owedAgain].filter(([path]) => !again.some((t) => t.key === keyOf(path))).map(([, text]) => `(fresh session) ${text}`),
+];
 
 const L = [];
 L.push(`# STATE — generated by \`pnpm status\` on ${today}. Do not edit; regenerate.`, '');
 L.push(`**Next:** ${mainStep.text}`, '');
+// Needs attention moves up here, ahead of In parallel, when a review is owed again.
+const attentionAt = L.length;
 if (parallel.length) L.push('**In parallel:**', ...parallel.map((a) => `- ${printed(a)}`), '');
 
 L.push('## Where things stand', '');
@@ -666,7 +694,9 @@ if (ms.length) {
 }
 // Needs attention: what the plan left, in the order status prints the kinds. A header stands over each kind of check row,
 // once, and the row under it is the short one; beside the main step the row says what to do itself.
+const sectionAt = L.length;
 L.push('## Needs attention', '');
+for (const a of lead) L.push(`- ${a}`);
 const heads = new Set();
 const lines = rest.flatMap((t) => {
   const head = checkHead[t.kind];
@@ -676,8 +706,9 @@ const lines = rest.flatMap((t) => {
   return first ? [head, printed(row)] : [printed(row)];
 });
 // One at a time: a list spread into one call overflows the stack when it is long enough.
-for (const a of lines.length ? lines : ['nothing']) L.push(`- ${a}`);
+for (const a of lines.length || lead.length ? lines : ['nothing']) L.push(`- ${a}`);
 L.push('');
+if (lead.length) L.splice(attentionAt, 0, ...L.splice(sectionAt));
 // Every field above is shaped or quoted; each line is still escaped on its own, as a last guard, so a line break or a
 // control character a value might carry is shown as \u000a and never starts a line (a forged Next:, a CI log
 // command), here and in the hook's context.

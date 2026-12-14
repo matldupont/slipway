@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -285,8 +285,8 @@ test('R1 and `pnpm status` count the same reviews of the PRD: one that quotes it
   const two = '# Acme\n\nVersion: 0.3.0\nStatus: approved\n\nBody.\n\nVersion: 0.2.0\n';
   const cases = [
     { prd: PRD, reviewed: true, wheres: [] },
-    { prd: moved, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'] },
-    { prd: longer, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'] },
+    { prd: moved, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/PRD.md#review/owed', 'docs/reviews/r.md#provenance/stale'] },
+    { prd: longer, reviewed: false, wheres: ['docs/PRD.md#review/missing', 'docs/PRD.md#review/owed', 'docs/reviews/r.md#provenance/stale'] },
     { prd: two, reviewed: false, wheres: ['docs/PRD.md#document/version-lines', 'docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'] },
   ];
   for (const { prd, reviewed, wheres } of cases) {
@@ -309,7 +309,7 @@ test('a review that does not quote the PRD version line is no review of it, what
     for (const quoted of ['Version: 0.3.0', 'Acme']) {
       const dir = project({ 'docs/PRD.md': prd, 'docs/reviews/r.md': review('docs/PRD.md', quoted) });
       try {
-        assert.deepEqual(r1(dir).findings.map((f) => f.where).sort(), ['docs/PRD.md#review/missing', 'docs/reviews/r.md#provenance/stale'], JSON.stringify([brk, quoted]));
+        assert.deepEqual(r1(dir).findings.map((f) => f.where).sort(), ['docs/PRD.md#review/missing', 'docs/PRD.md#review/owed', 'docs/reviews/r.md#provenance/stale'], JSON.stringify([brk, quoted]));
         assert.match(statusOf(dir), /review: none for this version/, JSON.stringify([brk, quoted]));
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -492,4 +492,67 @@ test('the readers agree with the patterns they replace on every ordinary line', 
 test('where the readers differ from the old patterns: a `Reviewed:` line with nothing before its ` @ ` names no path', () => {
   assert.deepEqual(WAS.reviewed('Reviewed:  @ b'), { path: '', ref: 'b' });
   assert.equal(reviewedOf('Reviewed:  @ b'), null);
+});
+
+// --- a version move leaves reviews stale (#671) ---
+
+const movedSpec = {
+  'docs/features/a.md': '# Spec\n\nVersion: 0.4\n',
+  'docs/reviews/1.md': review('docs/features/a.md', 'Version: 0.1'),
+  'docs/reviews/2.md': review('docs/other.md', 'Version: 0.1'),
+  'docs/reviews/3.md': review('docs/features/a.md', 'Version: 0.2'),
+  'docs/reviews/4.md': review('docs/features/a.md', 'Version: 0.3'),
+  'docs/other.md': '# Other\n\nVersion: 0.2\n',
+};
+
+test("R1 leads each moved document's stale lines with one review/owed finding that counts them", () => {
+  const dir = project(movedSpec);
+  try {
+    const r = r1(dir);
+    assert.equal(r.status, 1, r.out);
+    assert.deepEqual(r.findings.map((f) => f.where), [
+      'docs/features/a.md#review/owed',
+      ...[1, 3, 4].map((n) => `docs/reviews/${n}.md#provenance/stale`),
+      'docs/other.md#review/owed',
+      'docs/reviews/2.md#provenance/stale',
+    ]);
+    assert.equal(r.findings[0].detail, 'docs/features/a.md has no review of its version 0.4, so a review of it is owed.');
+    assert.equal(r.findings[0].fix, 'Run /review-doc docs/features/a.md and name each of the 3 reviews below in its own `Supersedes:` line to clear them.');
+    assert.equal(r.findings[4].fix, 'Run /review-doc docs/other.md and name the review below in a `Supersedes:` line to clear it.');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the fix R1 gives clears every stale line, and a current review that names none leaves no review/owed', () => {
+  const current = review('docs/features/a.md', 'Version: 0.4');
+  const naming = `${current}${[1, 3, 4].map((n) => `Supersedes: docs/reviews/${n}.md\n`).join('')}`;
+  const one = Object.fromEntries(Object.entries(movedSpec).filter(([p]) => p !== 'docs/other.md' && p !== 'docs/reviews/2.md'));
+  const fixed = project({ ...one, 'docs/reviews/5.md': naming });
+  const unnamed = project({ ...one, 'docs/reviews/5.md': current });
+  try {
+    assert.equal(r1(fixed).status, 0);
+    assert.deepEqual(r1(unnamed).findings.map((f) => f.where), [1, 3, 4].map((n) => `docs/reviews/${n}.md#provenance/stale`));
+    assert.doesNotMatch(statusOf(unnamed), /Review owed/);
+  } finally {
+    rmSync(fixed, { recursive: true, force: true });
+    rmSync(unnamed, { recursive: true, force: true });
+  }
+});
+
+test('`pnpm status` puts the owed review first in Needs attention, ahead of In parallel, once per document', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'r1-test-'));
+  try {
+    cpSync(join(dirname(R1), '..', '..', 'fixtures', 'status', 'feature-review-owed'), dir, { recursive: true });
+    const out = statusOf(dir);
+    const lines = out.split('\n');
+    const at = lines.indexOf('## Needs attention');
+    assert.ok(lines[at + 2].startsWith('- (fresh session) Review owed: docs/features/walks.md has no review of version 0.2. Fix: run /review-doc docs/features/walks.md in a fresh session, naming the earlier review in a Supersedes: line. '), lines[at + 2]);
+    assert.match(lines[at + 2], /It blocks the feature's build tickets\./);
+    assert.ok(out.indexOf('**In parallel:**') > out.indexOf('Review owed:'), out);
+    assert.doesNotMatch(out, /Run \/review-doc docs\/features\/walks\.md in a fresh session\. F-/);
+    assert.equal(out.split('## Needs attention').length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

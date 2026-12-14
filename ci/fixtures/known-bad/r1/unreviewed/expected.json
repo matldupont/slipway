@@ -3,6 +3,7 @@
   "exit": 1,
   "findings": [
     "docs/PRD.md#review/missing",
+    "docs/PRD.md#review/owed",
     "docs/reviews/old-version.md#provenance/stale"
   ]
 }
