@@ -504,6 +504,10 @@ which carries a dated line pointing at D-050. It carries `Amends: F-17, F-07`: t
 #535 closes`, the issue that builds the `other-account` line (§5) in place of a prose trigger. Status reads that
 condition at the pull request that closes #535 (F-15 §3), and the line is the trigger after that.
 
+A line dated 2026-12-14 under D-050 records three later rules (#764): a local branch claims only with its claim commit
+(§5) and Next names only the owner's pull requests (§4), each in the owner's words; and a review owed again goes first
+in Needs attention (§4), as built by #671, the owner not quoted on it.
+
 ### §9 Fixtures and tests
 
 **Status fixtures** under `ci/fixtures/status/`, each the smallest copy of an existing root:
@@ -962,7 +966,7 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   one per leaf and kind (AR-5); who `you`, rank 5's cost stated, a `When` added (AR-6); `__typename` read, and a
   `Verified against:` line (AR-7). The owner chose this 0.5, past 0.3's "never a 0.4", for #607 (2026-11-04). #607
 - 2026-12-14 · MODIFIED · 0.7, from the 0.6 review (`docs/reviews/2026-12-14-parallel-plan-0.6.md`), in Contract and
-  Acceptance: `self` and `inProgress` (AR-1), the reasons table (AR-2), the three owner rules recorded (AR-3, §8), §1's
+  Acceptance: `self` and `inProgress` (AR-1), the reasons table (AR-2), the claim, own-pull-request and review-owed rules recorded (AR-3, §8), §1's
   who (AR-5), the owed-checks row (AR-6), `github-lines.mjs` (AR-7), when local branches are read (AR-8), the linked
   count (AR-9), other-repository issues (AR-10), a shipped doc owed again (AR-11), the missing cases (AR-12), the
   example's words (AR-13), the child's 4,900 ms (AR-14), `Verified against:` (AR-15), the `after` wait (AR-16) and the
