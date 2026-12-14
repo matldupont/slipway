@@ -622,3 +622,33 @@ test('status survives a Needs attention list too long for one call while a revie
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the longest detail stays within 160 characters, says when it left characters out, and cuts no suffixed version', () => {
+  const long = `docs/specs/${'a'.repeat(80)}.md`;
+  const hidden = `docs/specs/x${String.fromCodePoint(0x200b)}.md`;
+  const dir = project({
+    [long]: '# S\n\nVersion: 1234.1234.1234.1234\n',
+    [hidden]: '# S\n\nVersion: 1.0-rc2\n',
+    'docs/reviews/1.md': review(long, 'Version: 0.1'),
+    'docs/reviews/2.md': review(hidden, 'Version: 0.1'),
+  });
+  try {
+    const owed = r1(dir).findings.filter((f) => f.where.endsWith('#review/owed'));
+    assert.equal(owed.length, 2);
+    for (const f of owed) assert.ok(f.detail.length <= 160, `${f.detail.length}: ${f.detail}`);
+    assert.ok(owed.some((f) => f.detail.includes('[hidden characters left out] has no review of its current Version: line,')), JSON.stringify(owed));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('status reads no reviewed document inside git\'s folder, however its case is written', () => {
+  const dir = project({ '.GIT/x.md': '# S\n\nVersion: 7.7\n', 'docs/reviews/1.md': review('.GIT/x.md', 'Version: 0.1') });
+  try {
+    const out = statusOf(dir);
+    assert.match(out, /^\*\*Next:\*\* /m);
+    assert.doesNotMatch(out, /Review owed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -236,9 +236,11 @@ for (const [doc, ofDoc] of byDoc) {
     // The command holds a path only in a plain shape (no spaces or other text a reader could take for more of the
     // command) and short enough for a 160-character sentence.
     const command = PLAIN_PATH.test(doc) && doc.length <= 60 ? `/review-doc ${doc}` : '/review-doc on the document named above';
+    // 83 leaves room in 160 for the words around the path and the longest version, the hidden-character note included.
+    const note = UNSAFE.test(doc) ? ' [hidden characters left out]' : '';
     findings.push({
       where: `${shown(doc)}#review/owed`,
-      detail: `${excerpt(doc, 90)} has no review of ${version ? `its version ${version}` : 'its current Version: line'}, so a review of it is owed.`,
+      detail: `${excerpt(doc, 83 - note.length)}${note} has no review of ${version ? `its version ${version}` : 'its current Version: line'}, so a review of it is owed.`,
       fix: `Run ${command} and name ${each}.`,
     });
   }

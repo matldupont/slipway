@@ -185,7 +185,7 @@ const registers = prdReviews.map((f) => {
 const featureVersion = (md) => {
   const lines = versionLines(md);
   if (lines.length !== 1) return lines.length ? 'has several Version: lines, so no review can name one' : 'has no Version: line, so no review can name its version: add Version: 0.1 first';
-  const v = lines[0].match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.])/)?.[1];
+  const v = lines[0].match(/^Version:\s*(\d{1,4}(?:\.\d{1,4}){0,3})(?![\w.-])/)?.[1];
   return v ? `at ${v} has no review of that version` : 'has no review of its current Version: line';
 };
 // A document with reviews and none of them of its current `Version:` line (#671), as R1's review/owed finding says.
