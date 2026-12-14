@@ -709,8 +709,9 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   pull request does not keep it from being called stale (#761).
 - An owed row with `after #m` or `after deploy` keeps waiting until the part is removed: the GitHub read does not
   check it. Offline, the other owed rows wait on an unknown issue.
-- An open pull request's files are its changed paths only: §2's union with its issue's `Touches:` is not built, so a
-  ticket can be offered beside a draft whose diff has not reached those files yet (#774).
+- An open pull request that closes an issue with no readable `Touches:`, or more issues than the 20 read, holds every
+  file; adding a `Touches:` line to the issue frees the rest. A `Part of #n` pull request closes nothing, so it holds
+  its changed paths only (#774).
 - §4's close row says "no item issue … in another repository", and that half is not built: status never reads such an
   item and still offers close, so Next can say every issue is closed while that one is open (#772; the words, #771).
 - Local branches are read after the child, outside its 5-second budget (#771).
