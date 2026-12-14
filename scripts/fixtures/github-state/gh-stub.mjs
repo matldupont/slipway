@@ -23,7 +23,7 @@ const leaf = (i) => ({ number: i.number, title: i.title ?? '', state: i.state ??
 // A closing issue's body is the world's issue's (or the entry's own), and only when the query asks for it.
 const closingNode = (c, all, asked) => {
   const n = typeof c === 'number' ? c : c.number;
-  return { number: n, repository: { nameWithOwner: c.repo ?? 'acme/harbour' }, ...(asked ? { body: c.body ?? all.find((i) => i.number === n)?.body ?? '' } : {}) };
+  return { number: n, title: all.find((i) => i.number === n)?.title ?? '', repository: { nameWithOwner: c.repo ?? 'acme/harbour' }, ...(asked ? { body: c.body ?? all.find((i) => i.number === n)?.body ?? '' } : {}) };
 };
 const pr = (p, all, asked) => ({
   number: p.number,

@@ -39,7 +39,10 @@ class Fail extends Error {
 }
 
 const CAP_LINE = 500;
-const cut = (t) => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => l.slice(0, CAP_LINE)).join('\n') : '');
+const cut = (t, mark = '') => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => (l.length > CAP_LINE ? l.slice(0, CAP_LINE) + mark : l)).join('\n') : '');
+// `Touches:` from a cut body. A cut line ends in a mark no path holds, so a cut inside the Touches part reads as
+// unknown, never as a shorter list; a cut after that part changes nothing.
+const touchesOf = (body) => touches(cut(body, '…'));
 const COUNT = (n) => Number.isSafeInteger(n) && n >= 0;
 const OID = /^[0-9a-f]{40}$/;
 const SAFE_PATH = /^[A-Za-z0-9._/-]{1,200}$/;
@@ -132,7 +135,7 @@ function prOf(p, repo) {
   const total = p.closingIssuesReferences?.totalCount ?? 0;
   const elsewhere = nodes.filter((x) => typeof x?.repository?.nameWithOwner === 'string' && !here(x, repo)).length;
   const unread = total > closes.length + elsewhere;
-  const named = closing.map((x) => touches(cut(x.body)));
+  const named = closing.map((x) => touchesOf(x.body));
   const held = safe && !unread && named.every((t) => t !== null) ? [...new Set([...safe, ...named.flat()])] : null;
   return {
     n: p.number,
@@ -231,7 +234,7 @@ export function readGitHub(root, gh, items = [], local = []) {
   const leaves = leafNumbers.map((n) => {
     const x = known.get(n);
     const b = parsed.get(n);
-    return { n, status: statusOf(x), touches: touches(cut(x.body)), blockers: b.numbers.map((m) => ({ n: m, status: state(m) })), unfiled: b.unfiled, linked: x.closedByPullRequestsReferences?.totalCount ?? 0 };
+    return { n, status: statusOf(x), touches: touchesOf(x.body), blockers: b.numbers.map((m) => ({ n: m, status: state(m) })), unfiled: b.unfiled, linked: x.closedByPullRequestsReferences?.totalCount ?? 0 };
   });
   for (const i of itemsOut) if (i.found) i.blockers = i.blockers.map((m) => ({ n: m, status: state(m) }));
 
