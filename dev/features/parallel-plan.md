@@ -89,7 +89,7 @@ Numbers:
   issues marked `needs-shape`) and the "and N more" counts are computed once, in `ci/checks/lib/github-state.mjs`;
   status and the page print them.
 - The cap (3, the main step included) is one constant in `ci/checks/lib/plan.mjs`; work-order's `PICKS` becomes it.
-- The 2 days after which a quiet claiming branch is named stale is one constant in `ci/checks/lib/github-state.mjs`.
+- The 2 days after which a quiet claiming branch is named stale is one constant in `ci/checks/lib/github-lines.mjs`.
 - The count of open pull requests from this repository's own branches by another account (#535) is computed once, in
   `ci/checks/lib/github-state.mjs`.
 
@@ -677,11 +677,16 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   `main` (AR-11 of the 0.2 review).
 - The ticket pick needs an active milestone. Slipway itself runs under an epic with no milestone, so its own status
   names no ticket (F-07's epic deferral).
-- The 5-second budget has no measurement yet. Build map step 4 times one run in a repository with an active milestone
-  and sub-issues before its pull request is marked ready.
+- One timed run of slipway itself took 1.7 s of the 5-second budget (#761). It has no active milestone, so that run
+  picked no ticket.
 - Needs attention keeps today's kind order, bar a review owed again (§4); only In parallel is ranked.
 - A local branch made by hand with no claim commit claims its ticket only once pushed (§5).
 - A ticket the owner is building with no pull request yet is held but not named in Next (§4).
+- On the Wait and Clear rows of §4 the main step's files are unknown, so online In parallel is then empty.
+- A quiet claim counts only pull requests linked by a closing keyword, so a collaborator's `Part of #n` or stacked
+  pull request does not keep it from being called stale (#761).
+- An owed row with `after #m` or `after deploy` keeps waiting until the part is removed: the GitHub read does not
+  check it. Offline, the other owed rows wait on an unknown issue.
 
 ## Acceptance
 
@@ -853,7 +858,7 @@ nothing), and Verify's timed run is worded as above (AR-13). The doc's text is c
 - Trusting pull requests by collaborators or by a bot account (the owner, AR-8; Known limitations). Saying when there
   are any is #535.
 - Reading comments or review threads, or any owner question but `needs-shape`.
-- Ranking Needs attention.
+- Ranking Needs attention, bar a review owed again (§4).
 
 ## Open questions
 
@@ -920,4 +925,4 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   `path` (AR-2); the comparison run is one where the number is an open issue (AR-3); lines for open leaves only (AR-4),
   one per leaf and kind (AR-5); who `you`, rank 5's cost stated, a `When` added (AR-6); `__typename` read, and a
   `Verified against:` line (AR-7). The owner chose this 0.5, past 0.3's "never a 0.4", for #607 (2026-11-04). #607
-- 2026-12-14 · MODIFIED · 0.6, as built: the `Owed:` parts in §2 and §4 (#706), a review owed again first in Needs attention (#671), and §4's Next rows, §5 Claims, §6's waits column and §9's claim cases (#541). #755
+- 2026-12-14 · MODIFIED · 0.6, as built: the `Owed:` parts in §2 and §4 (#706), a review owed again first in Needs attention (#671), and §4's Next rows, §5 Claims, §6's waits column and the claim cases in §9 and Acceptance (#541). #755
