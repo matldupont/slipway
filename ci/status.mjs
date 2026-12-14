@@ -29,7 +29,7 @@ import { readDecisions, testStart } from './checks/lib/decisions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
-import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
+import { fromGitHub, githubLine, holdsClaim, itemWaits, ownClaim, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
 import { dueDate, latestReviews, readLessonReviews, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
 import { MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
 import { commentLines, replaceComments, section } from './checks/lib/markdown.mjs';
@@ -444,6 +444,7 @@ const online = gh.state === 'read'
     owes: new Set(checkItems.map((c) => marker(c.item.text)).filter((m) => m && !m.repo).map((m) => m.issue)),
     local: localBranches(root),
     holds: (name, n) => holdsClaim(root, name, n),
+    mine: (name, n) => ownClaim(root, name, n),
   })
   : null;
 // An item whose issue is in another repository prints a fixed token, never a bare #n that reads as this one's.
@@ -628,6 +629,8 @@ function next() {
         const files = online.inProgress.map((x) => x.files);
         return main(`Finish the open work on ${cur.id} (${w.slice(0, 2).map((n) => `#${n}`).join(', ')}${w.length > 2 ? ` and ${w.length - 2} more` : ''}). No other issue of ${cur.id} can start beside it yet. ${whoLine(5)}`, STEPS[5].who, files.every(Array.isArray) ? files.flat() : null);
       }
+      // Work in progress that is not surely the owner's is never named: nothing here for an agent to act on (the owner, 2026-12-14).
+      if (!item && online?.inProgress.length) return main(`Wait for the open work on ${cur.id}. Every ready issue of it is claimed or shares files with work in progress. You.`, 'you', null);
       if (!item && online) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, null);
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);
       shapeItem = { id: cur.id, n: itemNumber(item) };

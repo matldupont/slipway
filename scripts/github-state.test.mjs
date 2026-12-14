@@ -53,8 +53,9 @@ const world = (w = {}) => ({
 const CONTENTS = ['1. Finished slice (F-01) · #10', '2. Slice with steps (F-02) · #11', '3. Single slice (F-03) · #16'];
 
 // A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo, claim }], each with its
-// claim commit unless `claim` is false, and origin/main at the base unless `origin` is false.
-function root({ contents = CONTENTS, branches = [], origin = true } = {}) {
+// claim commit by t@t unless `claim` is false, origin/main at the base unless `origin` is false, and user.email set to
+// `email` when given.
+function root({ contents = CONTENTS, branches = [], origin = true, email } = {}) {
   const d = tmp('gh-root-');
   cpSync(join(FIX, 'root'), d, { recursive: true });
   const now = Date.now();
@@ -64,6 +65,7 @@ function root({ contents = CONTENTS, branches = [], origin = true } = {}) {
     git(['init', '-q', '-b', 'main']);
     git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base']);
     if (origin) git(['update-ref', 'refs/remotes/origin/main', 'main']);
+    if (email) git(['config', 'user.email', email]);
     for (const b of branches) {
       const date = iso(now - b.daysAgo * DAY);
       git(['switch', '-q', '-c', b.name, 'main']);
@@ -405,4 +407,18 @@ test('no review-owed line when the Version line did not move, or a review in the
   const local = run(world({ mine: [pr(20, { isDraft: true, files: [doc], head: a, base: b })], blobs: { [`${a}:${doc}`]: '# F-9 — Thing\n\nVersion: 0.2 (2026-12-01)\n', [`${b}:${doc}`]: '# F-9 — Thing\n\nVersion: 0.1 (2026-11-01)\n' } }), { dir });
   assert.match(local.stdout, /GitHub: read/);
   assert.doesNotMatch(local.stdout, /review-doc in a fresh session on #20/);
+});
+
+test("Next names only what is surely yours: a collaborator's remote claim holds its issue, unnamed, and your own claim commit is named", () => {
+  const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  // Only #15 is ready.
+  const w = world();
+  w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, ...shut } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => (s.number === 15 ? s : { ...s, ...shut })) } : i));
+  const theirs = run({ ...w, refs: [{ name: 'i15-x', date: iso(Date.now()) }] });
+  assert.equal(theirs.next, 'Wait for the open work on M2. Every ready issue of it is claimed or shares files with work in progress. You.');
+  assert.deepEqual(nextFormBreaks(theirs.next), []);
+  assert.doesNotMatch(theirs.next, /#15/);
+  // A local claim commit by someone other than user.email holds #15, unnamed; one by user.email is named.
+  assert.match(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0 }], email: 'owner@example.com' }) }).next, /^Wait for the open work on M2\./);
+  assert.equal(run(w, { dir: root({ branches: [{ name: 'feat/i15-y', daysAgo: 0 }], email: 't@t' }) }).next, 'Finish the open work on M2 (#15). No other issue of M2 can start beside it yet. Agent, one issue per session.');
 });
