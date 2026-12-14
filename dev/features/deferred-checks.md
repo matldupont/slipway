@@ -5,7 +5,7 @@ status: draft
 
 # F-09 — Deferred checks: a check moved to after merge stays owed until its result is recorded
 
-Version: 0.2 (2026-12-13)
+Version: 0.3 (2026-12-14)
 
 ## Problem
 
@@ -97,14 +97,14 @@ A Contents item in a milestone doc may carry child lines, indented like any cont
 - **Three optional parts.** An `Owed:` line may end with up to 3 parts, each at most once, in this order, as
   `docs/milestones/TEMPLATE.md` documents:
   `Owed: {check} — {environment} · after #{n} · by: you · → #{n}`.
-  1. `· after #{n}` or `· after deploy`: what the check waits on. Status does not check that until it reads GitHub,
-     so the part is removed once the wait is over.
+  1. `· after #{n}` or `· after deploy`: what the check waits on. Status never checks or clears this part, so
+     it is removed once the wait is over.
   2. `· by: you`: the owner runs it.
   3. `· → #{n}`: the issue that records the result (D-062). A `Ran:` line with this part reads only with a link to
      a comment on #{n}; a comment on the item's issue does not count for it, unless #{n} is that issue.
 
-  Each `#{n}` is an issue in the same repository as the item's issue. A `Ran:` line takes the same parts before
-  its date.
+  Each `#{n}` is an issue in the same repository as the item's issue. A `Ran:` line keeps `· by: you` and `· → #{n}`
+  before its date, not `· after`.
 - **A part that is nearly right is unreadable, and unreadable is owed.** That covers a ` · ` segment after the
   environment that is not one of the three, or one out of order or repeated; `·`, `→`, `->`, `by:`, `by you`,
   `after #` or `after deploy` left in the environment; and `· after #`, `· after deploy`, `· by:` or `· →` before
@@ -224,7 +224,7 @@ check lines (an address, one split by an invisible character, an instruction-sha
 
 ### 4. `pnpm meta` — MS1
 
-Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header (which does not yet name the `→` part):
+Two findings in `ci/checks/meta/ms1-milestones.mjs`, documented in its header:
 
 - `checks/owed:<id>#<n>`: a milestone with `status: closed` whose item `n` still owes a check (§2's `owing`).
   A killed milestone is exempt: its work stopped.
@@ -514,6 +514,8 @@ none
 
 ## Changes
 
+- 2026-12-14 · MODIFIED · 0.3: §1 says which parts a `Ran:` line keeps and that status never checks or clears
+  `· after`; §4 no longer says MS1's header omits the `→` part. #770
 - 2026-12-13 · MODIFIED · 0.2: §1–§3 say what #682 (PR #745) and #706 (PR #748) built: who runs a check, the Next
   line, and the three optional parts of a check line, `→ #n` resting on D-062. #749
 - 2026-12-13 · CHANGED · built (#706): an `Owed:` or `Ran:` line with `→ #n` records its result on #n (D-062). §1

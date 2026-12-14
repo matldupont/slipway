@@ -41,8 +41,9 @@
 //                          {environment} {yyyy-mm-dd} pass|fail {URL of a comment on the item's
 //                          issue}` (the wrong case, a bullet, no indent, a pull request's comment,
 //                          another issue's), or any check line under an item with no ` · #n` marker.
-//                          After {environment} each may carry ` · after #n` or ` · after deploy`, ` · by: you` and
-//                          ` · → #n`, in that order; with → the URL is a comment on #n.
+//                          After {environment} an Owed: line may carry ` · after #n` or ` · after deploy`,
+//                          ` · by: you` and ` · → #n`, in that order; a Ran: line keeps the last two, not
+//                          · after. With → the URL is a comment on #n.
 //                          A line nothing can read is owed, never a pass
 //
 // Warnings — printed, never red:
@@ -131,7 +132,7 @@ for (const { file: f, md, fm } of milestones) {
   for (const item of contents(md)) {
     const at = marker(item.text);
     for (const c of item.checks.filter((c) => c.kind === 'unreadable')) {
-      add(`checks/unreadable:${fm.id}#${item.n}`, `"${excerpt(c.line, 120)}" is not a check line anything can read: ${at ? `write it, indented under its item (500 characters at most when it has a part), as "Owed: {check} — {environment}[ · after #n| · after deploy][ · by: you][ · → #n]" or "Ran: {check} — {environment}, the same parts, {yyyy-mm-dd} pass|fail {link to the comment on ${at.repo ? "the item's issue, which is in another repository" : `#${at.issue}`}, or, with a → #n part, on #n in that item's repository}"` : moved(item.text) ? `item ${item.n} was moved to another milestone, so it owes nothing here: move this line, indented under its item, to the item it moved to, which keeps the same issue marker, so a Ran: link still reads`  : `item ${item.n} has no issue yet (its line does not end with · #n), so nothing can owe a check for it`}`);
+      add(`checks/unreadable:${fm.id}#${item.n}`, `"${excerpt(c.line, 120)}" is not a check line anything can read: ${at ? `write it, indented under its item (500 characters at most when it has a part), as "Owed: {check} — {environment}[ · after #n| · after deploy][ · by: you][ · → #n]" or "Ran: {check} — {environment}[ · by: you][ · → #n] {yyyy-mm-dd} pass|fail {link to the comment on ${at.repo ? "the item's issue, which is in another repository" : `#${at.issue}`}, or, with a → #n part, on #n in that item's repository}"` : moved(item.text) ? `item ${item.n} was moved to another milestone, so it owes nothing here: move this line, indented under its item, to the item it moved to, which keeps the same issue marker, so a Ran: link still reads`  : `item ${item.n} has no issue yet (its line does not end with · #n), so nothing can owe a check for it`}`);
     }
     const owes = owing(item).filter((c) => c.kind !== 'unreadable');
     if (fm.status === 'closed' && owes.length) {

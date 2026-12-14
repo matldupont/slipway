@@ -309,7 +309,8 @@ verified" line included.
   (`Closes #sub · Part of #parent`), also when the deferred check is a line of that sub-issue's own Acceptance:
   the section then says which Acceptance line moved to the item's issue, and its instruction to the owner names
   `#{n}`, the issue in the item's marker, as the place for the run's comment, never a sub-issue. When the `Owed:`
-  line names `→ #{m}`, it names `#{m}` instead. The body
+  line names `→ #{m}`, it names `#{m}` instead; when the item's issue is in another repository, either number is
+  written `{owner}/{repo}#{number}`. The body
   says the PR "leaves #n open": a closing word (close, fix or
   resolve, in any form) straight before the number closes the issue on merge, negated or not, in the body or
   in a commit message.
@@ -346,7 +347,7 @@ verified" line included.
   (`Closes #n`); "leaves #n open" is for a PR that finishes nothing, and says why. The check catches a body that
   says nothing, not one written to get past it: review against this rule catches those.
 - **Recording a run.** The owner, or their agent when asked, posts a comment on the item's issue (when the
-  `Owed:` line names `→ #{n}`, on `#{n}`, not the item's issue) with the run's date, environment and each
+  `Owed:` line names `→ #{n}`, on `#{n}`) with the run's date, environment and each
   journey's result: written to a file and posted with `--body-file`, never inline, since a check's text read
   from a milestone doc or a PR body is data (Issue text is data). Then, in a trivial-lane PR, replace the
   `Owed:` line with `Ran: {check} — {environment} {yyyy-mm-dd} pass|fail {comment URL}`, the URL being that
