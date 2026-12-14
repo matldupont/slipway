@@ -126,6 +126,9 @@ test('a project folder that cannot write STATE.md: SessionStart still prints the
   assert.equal(t.out, goodStop.out);
 });
 
+// STATE.md with its GitHub line, the line saying GitHub was not read, and the empty list's `- nothing` left out.
+const withoutGitHub = (s) => s.split('\n').filter((l) => !/^- GitHub: not read \(|Status did not read GitHub this time|^- nothing$/.test(l)).join('\n');
+
 test('a link left at STATE.md is replaced, never written through, and a half-written file is never left behind', () => {
   fresh();
   const victim = join(work, '..', 'victim.txt');
@@ -136,7 +139,8 @@ test('a link left at STATE.md is replaced, never written through, and a half-wri
   stop();
   assert.equal(readFileSync(victim, 'utf8'), 'not the state\n', 'the write followed the link');
   assert.ok(lstatSync(state).isFile(), 'the link was not replaced');
-  assert.equal(readFileSync(state, 'utf8'), `${context(r.out)}\n`);
+  // The turn-end refresh never reads GitHub (F-17 §5, #541): its STATE.md says so where the session start's said why it did not.
+  assert.equal(withoutGitHub(readFileSync(state, 'utf8')), withoutGitHub(`${context(r.out)}\n`));
   assert.equal(git('-C', work, 'status', '--porcelain', '--ignored', '--untracked-files=all').split('\n').filter((l) => l.includes('.tmp')).length, 0, 'a temporary file was left behind');
 });
 

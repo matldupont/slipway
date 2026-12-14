@@ -52,8 +52,9 @@ const world = (w = {}) => ({
 });
 const CONTENTS = ['1. Finished slice (F-01) · #10', '2. Slice with steps (F-02) · #11', '3. Single slice (F-03) · #16'];
 
-// A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo }].
-function root({ contents = CONTENTS, branches = [] } = {}) {
+// A root with M2 active around today, optionally a git checkout with branches: [{ name, daysAgo, claim }], each with its
+// claim commit unless `claim` is false, and origin/main at the base unless `origin` is false.
+function root({ contents = CONTENTS, branches = [], origin = true } = {}) {
   const d = tmp('gh-root-');
   cpSync(join(FIX, 'root'), d, { recursive: true });
   const now = Date.now();
@@ -62,10 +63,11 @@ function root({ contents = CONTENTS, branches = [] } = {}) {
     const git = (args, env = {}) => execFileSync('git', args, { cwd: d, env: { ...process.env, ...env }, stdio: 'ignore' });
     git(['init', '-q', '-b', 'main']);
     git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base']);
+    if (origin) git(['update-ref', 'refs/remotes/origin/main', 'main']);
     for (const b of branches) {
       const date = iso(now - b.daysAgo * DAY);
       git(['switch', '-q', '-c', b.name, 'main']);
-      git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', `claim #${b.name.match(/i(\d+)-/)?.[1]}`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+      git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', b.claim === false ? 'review notes' : `claim #${b.name.match(/i(\d+)-/)?.[1]}`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
       git(['switch', '-q', 'main']);
     }
   }
@@ -265,4 +267,14 @@ test('caps: more than 100 branches, 50 sub-issues, 100 changed files or 20 blobs
   assert.match(big.stdout, /Check by hand that #21's feature doc has a current review/);
   const closes = run(world({ mine: [pr(22, { closes: [16], closesTotal: 21 })] }));
   assert.match(closes.stdout, /Merge #22 yourself\..* It blocks the active milestone closing, and more\./);
+});
+
+test('AR-3: a local branch named for a ticket claims it only with its claim commit; with no base to read, it claims', () => {
+  const review = { name: 'owner/i13-review', daysAgo: 3, claim: false };
+  const r = run(world(), { dir: root({ branches: [review] }) });
+  assert.match(r.next, /^Start #13 /);
+  assert.doesNotMatch(r.stdout, /stale branch/);
+  const closed = run(world(), { dir: root({ branches: [review], origin: false }) });
+  assert.doesNotMatch(closed.next, /^Start #13 /);
+  assert.match(closed.stdout, /A stale branch holds #13/);
 });

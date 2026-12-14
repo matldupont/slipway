@@ -62,6 +62,30 @@ export function localBranches(root) {
 }
 const claimRe = (n) => new RegExp(`(^|/)i${n}-`);
 
+// Whether local branch `name` claims #n (AR-3, the owner, 2026-12-13: "Claim commit, for local branches"): only when a
+// commit above the base has the subject `claim #n`, so a review or question session's branch named for a ticket claims
+// nothing. The base is origin/HEAD, else origin/main. A read that fails, no base, or the bound reached first: it claims,
+// since a false claim is the safe mistake.
+const LOG_BOUND = 500;
+export function holdsClaim(root, name, n) {
+  try {
+    const has = (ref) => {
+      try {
+        trustedGit(root, ['rev-parse', '--verify', '--quiet', ref]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const base = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'].find(has);
+    if (!base) return true;
+    const subjects = trustedGit(root, ['log', `--max-count=${LOG_BOUND}`, '--format=%s', `${base}..refs/heads/${name}`, '--']).split('\n').filter(Boolean);
+    return subjects.length >= LOG_BOUND || subjects.includes(`claim #${n}`);
+  } catch {
+    return true;
+  }
+}
+
 // An owed thing of `kind` saying `text`, as status builds its own.
 const owe = (kind, f, text) => thing(kind, { ...f, text });
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -77,8 +101,9 @@ export function githubLine(gh, why) {
 }
 
 // The plan's inputs and the lines from a read. `cur` is the active milestone { id, file }; `itemOf` maps an item issue to
-// its Contents number; `owes` holds the item issues whose check lines still owe something; `now` is a Date.
-export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), local = [], now = new Date() }) {
+// its Contents number; `owes` holds the item issues whose check lines still owe something; `holds(name, n)` says whether
+// a local branch holds #n's claim commit (holdsClaim); `now` is a Date.
+export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), local = [], holds = () => true, now = new Date() }) {
   const id = cur?.id ?? 'the active milestone';
   const leafSet = new Set(data.leaves.map((l) => l.n));
   const openLeaf = new Set(data.leaves.filter((l) => l.status === 'open').map((l) => l.n));
@@ -89,7 +114,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   const claimed = new Map();
   for (const l of data.leaves) {
     if (l.status !== 'open') continue;
-    const dates = [...local.filter((b) => claimRe(l.n).test(b.name)).map((b) => Date.parse(b.date)), ...(data.remote[l.n] ? [Date.parse(data.remote[l.n])] : [])].filter(Number.isFinite);
+    const dates = [...local.filter((b) => claimRe(l.n).test(b.name) && holds(b.name, l.n)).map((b) => Date.parse(b.date)), ...(data.remote[l.n] ? [Date.parse(data.remote[l.n])] : [])].filter(Number.isFinite);
     if (dates.length || data.branchesMore) claimed.set(l.n, dates.length ? Math.max(...dates) : null);
   }
   for (const [n, last] of claimed) {
