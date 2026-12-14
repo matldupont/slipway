@@ -33,7 +33,7 @@ With a test failing, run the Stop hook twice without changing anything (#484). T
 
 The base guard, in a session Claude Code started here (it needs that session's pin, so run it from the session's
 own terminal, where `CLAUDE_CODE_SESSION_ID` is set). With a gate file changed (add a line to `ci/verify.mjs`) it
-must print `"decision":"block"` naming the file and run nothing; restored, at the session's pinned commit
+must print `"decision":"block"` naming the file and run nothing. Restored, at the session's pinned commit
 with nothing in `git status`, it must print nothing and run no gate. Restored with another change left, it must run
 the Stop hook as above:
 
