@@ -67,6 +67,8 @@ export const KINDS = {
   // #607: a milestone item whose issue GitHub does not hold, and a leaf's Blocked by line naming a number it does not
   // hold or a pull request closed unmerged. Each is the owner's to correct; a leaf's line says which leaf it holds back.
   'item-not-found': { who: 'you', rank: 1, words: CLOSING, files: ['docs/milestones/**'], backstop: "follow-up: #791 (only status's close row holds it)" },
+  // #787: an item the close row skips, and the line that says why: its issue or a sub-issue is in another repository, an open pull request of yours names it, or it waits behind an item that owes a check.
+  'item-held': { who: 'you', rank: 1, words: CLOSING, files: null, backstop: 'none needed: status reads it from the milestone file and GitHub on every online run' },
   'blocker-unknown': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
   'blocker-closed': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
 };

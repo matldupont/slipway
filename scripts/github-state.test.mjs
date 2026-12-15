@@ -637,3 +637,61 @@ test('an item whose issue is in another repository keeps the milestone from read
   // Moved on, it is another milestone's.
   assert.match(run(all, { dir: root({ contents: [...CONTENTS, '4. Away slice (F-05) · other/repo#7 · moved to M3#1'] }) }).next, /^Run \/close-milestone/);
 });
+
+// #787: the lines that say why the close row is held. Each needs no open leaf, so the Clear row or the owed-check row stands as Next.
+const heldLines = (r) => r.lines.filter((l) => /^- \(you\) (Check item|Check #|Close #|Finish #)/.test(l));
+const away = (n = 4) => `${n}. Away slice (F-05) · other/repo#7`;
+const reopened = (i) => ({ ...i, state: 'OPEN', stateReason: null, subIssues: [issue(12, { issue: { state: 'CLOSED', stateReason: 'COMPLETED' } })] });
+const closed = (w) => ({ ...w, issues: w.issues.map((i) => (i.number === 11 ? { ...i, state: 'CLOSED', stateReason: 'COMPLETED' } : i)) });
+
+test('an item whose issue is in another repository is named in Needs attention once every issue here is closed (#787)', () => {
+  const r = run(closed(openItem()), { dir: root({ contents: [...CONTENTS, away()] }) });
+  assert.match(r.next, /^Clear what holds M2's open issues\./);
+  const held = heldLines(r);
+  assert.equal(held.length, 1, r.stdout);
+  assert.match(held[0], /Check item 4 of M2: its issue is in another repository, which status does not read\. Close it there, then run \/close-milestone\. .*It blocks the active milestone closing/);
+  // Moved on, it is another milestone's and holds nothing.
+  assert.deepEqual(heldLines(run(closed(openItem()), { dir: root({ contents: [...CONTENTS, `${away()} · moved to M3#1`] }) })), []);
+  // With a leaf still open, the other repository is not what holds the milestone yet.
+  assert.deepEqual(heldLines(run(world(), { dir: root({ contents: [...CONTENTS, away()] }) })), []);
+});
+
+test('an open pull request of yours naming an open item issue is named beside the Clear row (#787)', () => {
+  const r = run({ ...openItem(), mine: [pr(20, { isDraft: true, body: 'Part of #11' })] });
+  assert.match(r.next, /^Clear what holds M2's open issues\./);
+  const held = heldLines(r);
+  assert.equal(held.length, 1, r.stdout);
+  assert.match(held[0], /Finish #20, which names #11 \(item 2 of M2\)\. Then close #11, or file what is left on it as a sub-issue\./);
+});
+
+test('a sub-issue in another repository names the item that has it (#787)', () => {
+  const w = openItem();
+  w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 15 ? { ...s, repo: 'other/repo' } : s));
+  const held = heldLines(run(w));
+  assert.equal(held.length, 1);
+  assert.match(held[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository, which status does not read\. Close that one, then close #11\./);
+});
+
+test('an owed check on one open item issue is named beside a line for the other items that hold the close (#787)', () => {
+  // #11 owes a check; #16 is open with none, and item 4 is in another repository.
+  const two = openItem();
+  two.issues = two.issues.map((i) => (i.number === 16 ? reopened(i) : i));
+  const r = run(two, { dir: root({ contents: [CONTENTS[0], CONTENTS[1], OWED, CONTENTS[2], away()] }) });
+  assert.match(r.next, /^Run the 1 owed check on #11\. /);
+  const held = heldLines(r);
+  assert.equal(held.length, 2, r.stdout);
+  assert.ok(held.some((l) => /Check item 4 of M2: its issue is in another repository/.test(l)), r.stdout);
+  assert.ok(held.some((l) => /Close #16 \(item 3 of M2\), or file what is left on it as a sub-issue\. Every sub-issue of it is closed; do it once the owed checks have run\./.test(l)), r.stdout);
+  // The issue that owes the check has the owed-check line, and no line of its own.
+  assert.ok(!held.some((l) => /#11/.test(l)));
+});
+
+test('the item the Close row names gets no line of its own, and the next one does (#787)', () => {
+  const two = openItem();
+  two.issues = two.issues.map((i) => (i.number === 16 ? reopened(i) : i));
+  const r = run(two);
+  assert.equal(r.next, CLOSE_11);
+  const held = heldLines(r);
+  assert.equal(held.length, 1, r.stdout);
+  assert.match(held[0], /^- \(you\) Close #16 \(item 3 of M2\), or file what is left on it as a sub-issue\. Every sub-issue of it is closed\. /);
+});

@@ -434,6 +434,8 @@ const online = gh.state === 'read'
     cur: cur && MID.test(String(cur.id)) ? { id: cur.id } : null,
     itemOf: new Map(curItems.map(({ i, m }) => [m.issue, itemNumber(i) ?? 'number unreadable'])),
     owes: owingIssues,
+    // Live items whose issue is in another repository (#787): never read, and each holds the close row.
+    away: curContents.filter((i) => !i.text.trim().startsWith('<') && marker(i.text)?.repo).map((i) => itemNumber(i) ?? 'number unreadable'),
     local: localBranches(root),
     holds: (name, n) => holdsClaim(root, name, n),
   })
