@@ -97,3 +97,21 @@ test('docFiles: every docs/**/*.md but TEMPLATE.md, through no link, regular fil
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('K1 reads a linked FRAME.md for its parked questions, as its other rules read it (#612)', async () => {
+  const { mkdtempSync, cpSync, renameSync, symlinkSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'k1-link-'));
+  try {
+    cpSync('ci/fixtures/known-bad/k1/past-skeleton', join(dir, 'p'), { recursive: true });
+    const frame = join(dir, 'p', 'docs', 'product', 'FRAME.md');
+    renameSync(frame, join(dir, 'FRAME.md'));
+    symlinkSync(join(dir, 'FRAME.md'), frame);
+    const r = spawnSync(process.execPath, ['ci/checks/meta/k1-frame.mjs', join(dir, 'p')], { encoding: 'utf8' });
+    assert.match(r.stdout, /docs\/product\/FRAME\.md:19#parked\/deadline/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

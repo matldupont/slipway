@@ -134,7 +134,9 @@ const statusOf = new Map();
 for (const m of milestones) if (milestoneId(m.fm?.id)) statusOf.set(milestoneId(m.fm.id), [...(statusOf.get(milestoneId(m.fm.id)) ?? []), m.fm.status]);
 const ended = (id) => ['closed', 'killed'].find((s) => statusOf.get(id).includes(s));
 const BY = new RegExp(`^by\\s+(${MILESTONE_ID})$`, 'i');
+// FRAME.md is read as every other K1 rule reads it, a link included: docFiles() follows none, and its questions are never skipped.
 const docs = docFiles(root);
+if (!docs.some((f) => relative(root, f).split(sep).join('/') === rel)) docs.unshift(path);
 for (const file of docs) {
   const relFile = relative(root, file).split(sep).join('/');
   // One line at a time, as status reads them: a marker left open on one line never takes in the next one.
@@ -150,7 +152,7 @@ for (const file of docs) {
     ].filter(Boolean);
     if (missing.length) add(`${relFile === rel ? 'FRAME.md' : at}#parked/incomplete`, `parked question ${shown} is missing ${missing.join(', ')}`);
     // The question is the first part; a later part that starts with `by` is its deadline.
-    const bys = body.split('·').slice(1).map((p) => p.trim()).filter((p) => /^by\b/i.test(p));
+    const bys = body.split('·').slice(1).map((p) => p.trim()).filter((p) => /^by\s/i.test(p));
     const by = bys.length === 1 ? BY.exec(bys[0])?.[1] : undefined;
     const id = by && milestoneId(by);
     const why = bys.length > 1
@@ -160,7 +162,7 @@ for (const file of docs) {
         : !closedAny
           ? null
           : !id
-            ? 'names no milestone it must be answered by, and a milestone has closed: add a by M<n> part naming a milestone that is not closed'
+            ? 'names no milestone it must be answered by, and a milestone has closed: ask the owner which milestone it is due by, and add it as a by M<n> part'
             : !statusOf.has(id)
               ? `is due by ${id}, which no file in docs/milestones has: name a milestone that exists`
               : ended(id)
