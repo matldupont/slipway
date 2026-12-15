@@ -99,3 +99,7 @@ After `status: shipped`, behaviour changes are recorded here as deltas instead o
 the Contract, so the doc stays true without losing its history. One line each:
 
 - <date> · ADDED | MODIFIED | REMOVED · what changed · #PR
+
+A section that shipped with its check still open on an issue gets an `OWED` line instead (D-063), and moves no `Version:`:
+
+- <date> · OWED · <section> still owes <check> · #<issue>

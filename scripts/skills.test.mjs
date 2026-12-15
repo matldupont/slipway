@@ -849,6 +849,23 @@ test('/close-milestone §4 step 3 with no GitHub milestone shows each open issue
   assert.match(step, /With no GitHub milestone, show each open issue by number and title and ask: "Which of these open issues belong to \{milestone id\}\?" Each one that does gets the same three choices/, 'with no GitHub milestone the owner is asked which open issues belong');
 });
 
+test('/close-milestone §4 step 2 marks a doc shipped when a section still owes a check, names it, and moves no Version for it (D-063)', () => {
+  const step = (section(read('.claude/skills/close-milestone/SKILL.md'), '4. Update the record', 2) ?? '').replace(/\s+/g, ' ');
+  assert.ok(step.includes('A doc with a section whose check is still open on an issue is marked shipped all the same, with a `## Changes` line'), 'a doc with an owed section must be marked shipped with a Changes line');
+  assert.ok(step.includes('That line moves no `Version:`, since it records no change of behaviour (D-063).'), 'the OWED line must move no Version');
+  assert.ok(step.includes('This never covers a Gate line or an `Owed:` line under Contents, which §2 holds.'), 'the OWED line must never stand in for a gate line');
+  assert.ok(step.includes('Step 3 moves the issue it names to the next milestone and never closes it.'), 'the close must never close the issue that holds the owed check');
+});
+
+test('the OWED line\'s wording: /close-milestone writes it and its cleared line, and the feature doc template shows it (D-063)', () => {
+  const step = (section(read('.claude/skills/close-milestone/SKILL.md'), '4. Update the record', 2) ?? '').replace(/\s+/g, ' ');
+  const owed = '- <date> · OWED · <section> still owes <check> · #<issue>';
+  assert.ok(step.includes(`\`${owed}\``), '/close-milestone must give the OWED line\'s wording');
+  assert.ok(step.includes('It is never removed: the pull request that passes the check adds `- <date> · OWED cleared · <section> · #<PR>` under it.'), 'the check\'s pull request must add a cleared line, never remove the OWED one');
+  const changes = section(read('docs/features/TEMPLATE.md'), 'Changes', 2) ?? '';
+  assert.ok(changes.includes(owed), 'the feature doc template must show the OWED line');
+});
+
 test('process/intake.md → Deferred check: `Part of #n`, `## Owed after merge`, the `Owed:` line, and no PR closes the item\'s issue while it owes', () => {
   const d = (section(intake, 'Deferred check', 2) ?? '').replace(/\s+/g, ' ');
   assert.ok(d, 'process/intake.md has no ## Deferred check');
