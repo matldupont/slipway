@@ -472,3 +472,4 @@ Reload stays the `--watch` refresh tag: no websockets, no HTTPS, no opening the 
   AR-3 is taken in F-17 0.5, AR-4 is a follow-up through the orchestrator. #607
 - 2026-11-04 · FIXED · the hostile-text Acceptance block was deleted by mistake in 0.3 and restored unchanged (the
   owner, 2026-11-04); the 0.3 review's AR-1. No version move. #607
+- 2026-12-14 · FIXED · 0.3: Finished also needs the item's own issue closed (the owner, 2026-12-14). No version move. #775

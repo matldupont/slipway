@@ -204,8 +204,10 @@ test('an item whose sub-issues are all closed is not finished until its own issu
   const open = page(w);
   assert.match(items(open), /Slice with steps/);
   assert.doesNotMatch(between(open, '<h2>Finished</h2>', '</main>'), /Slice with steps/);
-  w.issues[1] = { ...w.issues[1], state: 'CLOSED', stateReason: 'COMPLETED' };
-  assert.match(between(page(w), '<h2>Finished</h2>', '</main>'), /Slice with steps/);
+  for (const stateReason of ['COMPLETED', 'NOT_PLANNED']) {
+    w.issues[1] = { ...w.issues[1], state: 'CLOSED', stateReason };
+    assert.match(between(page(w), '<h2>Finished</h2>', '</main>'), /Slice with steps/, stateReason);
+  }
 });
 
 // Deferred checks (F-09, #176): an item that owes a check is not finished, whatever the state of its issue.
@@ -233,10 +235,10 @@ test('an item with sub-issues that owes a check: its open rows are read as befor
   const w = world();
   w.issues[1].subIssues.nodes = w.issues[1].subIssues.nodes.map((i) => ({ ...i, state: 'CLOSED', stateReason: 'COMPLETED' }));
   w.prs = [];
+  w.issues[1] = { ...w.issues[1], state: 'CLOSED', stateReason: 'COMPLETED' };
   const shut = page(w, owing(2, OWED));
   assert.match(shown(items(shut)), /2\. Slice with steps \(F-02\) · owes staging journey 'book a walk'/, 'every sub-issue closed, and still not finished');
   assert.match(between(shut, '<h2>Finished</h2>', '</main>'), /<summary>1 finished/);
-  w.issues[1] = { ...w.issues[1], state: 'CLOSED', stateReason: 'COMPLETED' };
   assert.match(between(page(w), '<h2>Finished</h2>', '</main>'), /<summary>2 finished/, 'without the Owed: line it is finished');
 });
 
