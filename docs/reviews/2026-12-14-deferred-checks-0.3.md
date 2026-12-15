@@ -44,7 +44,7 @@ Status does not check `· after` (`ci/status.mjs:480`), and MS1's header does na
 | AR-2 | §3 does not say an owed row with no `· after` waits on its item issue's blockers, or on an unknown issue | S2 | owner | | |
 | AR-3 | A `Ran:` line that drops `→ #n` reads with a comment on the item's issue, and no limitation says so | S2 | owner | | |
 | AR-4 | Acceptance and Verify still hold no line for the parts, `→ #n`, who runs a row or the Next line (0.2 AR-2) | S2 | owner | | |
-| AR-5 | §1 now says a `Ran:` line keeps no `· after`; the reader and a test still accept it, and §1 does not say so | S3 | owner | | follow-up #782 |
+| AR-5 | §1 now says a `Ran:` line keeps no `· after`; the reader and a test still accept it, and §1 does not say so | S3 | owner | | follow-up #782 (the `Ran:` half) |
 | AR-6 | Known limitations and Out of scope still say status reads no network; it reads GitHub since D-050 | S3 | owner | | |
 
 ## Findings
