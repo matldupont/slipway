@@ -102,7 +102,7 @@ readiness, checks or changed files, nor a branch.
 
 ## Contract
 
-Verified against: 745d614 2026-12-14 — 0.8's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`,
+Verified against: 6043360 2026-12-14 — 0.8's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`,
 `github-state.mjs`, `owed.mjs`, `ci/work-order.mjs` and `ci/checks/meta/i1-issue-shape.mjs`.
 
 Verified against: a1b9622 2026-12-14 — 0.7's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`,
@@ -728,6 +728,14 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - An item whose issue is in another repository is not read and does not hold the close row, so Next can say every issue
   is closed while that one is open (#772).
 - The local branch read is outside the 5-second budget, and costs a few git runs per branch named for an open ticket.
+- The Wait row ends "You." though its who is `nobody`, so In parallel can list a "(you)" line beside it: the Next form
+  needs a last sentence that says who, and there it names who watches.
+- §4's close row does not say that each item's own issue must be closed; with one open, status prints the Clear row
+  (#772).
+- More than 100 changed files, or a changed path outside the safe pattern, also makes a pull request hold every file, and
+  no `Touches:` line frees it.
+- The Clear row is taken as reading what holds each issue. Building a blocker outside the milestone counts as work in
+  progress only once it has a pull request.
 - The timed run with an active milestone and sub-issues was made on a project on slipway, inside the budget; its figures
   stay out of this repository (#761).
 
