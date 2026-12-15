@@ -10,7 +10,7 @@ import test from 'node:test';
 import { STEPS } from '../ci/checks/lib/steps.mjs';
 import { form, isKey, KIND_ORDER, KINDS, line, ownerBusy, thing, WHO } from '../ci/checks/lib/owed.mjs';
 import { citationFor, decisionThings } from '../ci/checks/lib/decision-lines.mjs';
-import { CAP, OFFLINE, plan } from '../ci/checks/lib/plan.mjs';
+import { CAP, near, OFFLINE, plan } from '../ci/checks/lib/plan.mjs';
 
 // An owed thing of a kind, with files and what a case changes.
 const owe = (kind, f = {}) => thing(kind, { text: `${kind} text.`, files: [], ...f });
@@ -272,4 +272,56 @@ test('the file sets the kinds write are the wide ones: a narrower set lets a pic
   has('needs-shape', 'docs/features/**', 'dev/features/**', 'docs/milestones/**', 'decisions.md');
   const cite = decisionThings({ missing: null, strays: [], owed: () => [{ id: 'PD-1', feature: 7, docs: ['dev/features/a.md'] }], fired: () => [], unreadable: () => [], unreadFolders: () => [] }, '2026-03-10')[0];
   assert.deepEqual(cite.files, ['dev/features/a.md', 'docs/milestones/**']);
+});
+
+// #612: what holds each kind while it is open, and the fold of what blocks only a later milestone.
+test('every kind names its backstop: a check, none needed and why, or the follow-up #791', () => {
+  for (const [kind, k] of Object.entries(KINDS)) {
+    assert.equal(typeof k.backstop, 'string', kind);
+    assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+  }
+  assert.match(KINDS.parked.backstop, /^K1 parked\/deadline/);
+});
+
+const M = (spec) => spec.split(' ').map((s) => { const [id, status] = s.split(':'); return { id, status }; });
+
+test('near: the active milestone and the next one in order that is neither closed nor killed; M1.1 sits between M1 and M2', () => {
+  assert.deepEqual([...near(M('M1:closed M2:active M3:shaping M4:shaping'))], ['M2', 'M3']);
+  assert.deepEqual([...near(M('M1:active M1.1:shaping M2:shaping'))], ['M1', 'M1.1']);
+  assert.deepEqual([...near(M('M1:active M1.1:killed M1.2:closed M2:shaping M3:shaping'))], ['M1', 'M2']);
+  assert.deepEqual([...near(M('M3:shaping M2:active M1:closed'))], ['M2', 'M3'], 'order is the ids\', not the list\'s');
+  assert.deepEqual([...near(M('M1:active'))], ['M1']);
+  assert.deepEqual([...near([])], []);
+  assert.deepEqual([...near([null, { id: 'X1', status: 'active' }, { id: 7 }])], []);
+});
+
+test('later: a thing whose every milestone is later than near folds; it is never a pick and never in rest', () => {
+  const ms = M('M1:closed M2:active M3:shaping M4:shaping');
+  const far = owe('design', { key: 'design:far', milestone: ['M4'] });
+  const both = owe('design', { key: 'design:both', milestone: ['M3', 'M4'] });
+  const plain = owe('design', { key: 'design:plain' });
+  const r = run({ owed: [far, both, plain], milestones: ms });
+  assert.deepEqual(keys(r.later), ['design:far']);
+  assert.ok(!keys(r.parallel).includes('design:far') && !keys(r.rest).includes('design:far'));
+  assert.deepEqual(keys([...r.parallel, ...r.rest]).sort(), ['design:both', 'design:plain'], 'one near milestone keeps it in full');
+  assert.equal(r.parallel.length + r.rest.length + r.later.length, 3, 'nothing is dropped');
+});
+
+test('later: a milestone no file has, a closed or a killed one, or two files for one id with another status, never folds', () => {
+  const ms = M('M1:closed M2:active M3:shaping M4:killed M5:shaping M5:active');
+  for (const id of ['M9', 'M1', 'M4', 'M5', 'bad']) {
+    const t = owe('register', { key: `register:${id}`, milestone: [id] });
+    assert.deepEqual(run({ owed: [t], milestones: ms }).later, [], id);
+  }
+  assert.deepEqual(run({ owed: [owe('design', { key: 'd', milestone: ['M4'] })] }).later, [], 'no milestones read');
+});
+
+test('later: a thing waiting on a folded thing still waits on it', () => {
+  const ms = M('M1:active M2:shaping M3:shaping');
+  const folded = owe('design', { key: 'design:m3', milestone: ['M3'] });
+  const waiting = owe('feature-review', { key: 'feature-review:a', waits: 'design:m3', waitsWords: 'the design line', files: ['docs/reviews/**'] });
+  const r = run({ owed: [folded, waiting], milestones: ms });
+  assert.deepEqual(keys(r.later), ['design:m3']);
+  assert.deepEqual(keys(r.parallel), []);
+  assert.equal(r.rest[0].startable, false);
 });

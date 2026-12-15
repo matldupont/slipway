@@ -19,7 +19,7 @@
 // never from the text. A value a file's header holds is read only when it is a string: a nested key is not text.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today as localToday } from './checks/lib/clock.mjs';
@@ -27,6 +27,7 @@ import { citationFor, decisionThings } from './checks/lib/decision-lines.mjs';
 import { resolveDecision } from './checks/lib/decision-ref.mjs';
 import { readDecisions, testStart } from './checks/lib/decisions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
+import { docFiles } from './checks/lib/doc-files.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
 import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
@@ -276,7 +277,7 @@ const designLines = (() => {
       // An id is printed only in the shape the skills accept, else in words (milestoneRef below).
       const id = milestoneId(m.fm.id) ?? 'A shaping milestone';
       const named = typeof m.fm.design === 'string' && resolveDecision(decisions, m.fm.design, { decided: true }).ok;
-      const blocks = { words: `${id === 'A shaping milestone' ? 'a milestone' : id} going active` };
+      const blocks = { words: `${id === 'A shaping milestone' ? 'a milestone' : id} going active`, milestone: [m.fm.id] };
       return [
         ...(m.fm.kind !== 'skeleton' && !named && !designBefore(m, milestones, ['shaping', 'active', 'closed']) ? [owe('design', { key: `design:${i}:item`, ...blocks }, `${id} has no design item before it: add one to an earlier milestone, or as its item 1`)] : []),
         ...(hasAccessibilityLine(m.md) ? [] : [owe('design', { key: `design:${i}:gate`, ...blocks }, `${id}'s Gate does not say how its screens meet WCAG 2.2 AA: write the line with what holds it, or set screens: none`)]),
@@ -323,7 +324,7 @@ const existential = deadlines && firstBet !== null
       if (firstBet === null || (d?.before && compareMilestones(d.before, firstBet) <= 0)) return [];
       const when = !d ? 'has no row in the PRD risk table' : d.before ? `resolves ${quoted(d.cell) || 'in a cell that cannot be shown'}, after ${firstBet} starts` : `resolves ${quoted(d.cell || 'blank')}, which names no milestone`;
       const who = RID.test(String(r.id)) ? r.id : 'A risk with an unusual id';
-      return [owe('existential', { key: `existential:${RID.test(String(r.id)) ? r.id : 'unusual'}`, words: `the first bet (${firstBet}) going active` }, `Existential risk: ${who} is existential and untested, and ${when}: schedule its test before ${firstBet}, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in ${RID.test(String(r.id)) ? `${r.id}'s` : 'its'} Result`)];
+      return [owe('existential', { key: `existential:${RID.test(String(r.id)) ? r.id : 'unusual'}`, words: `the first bet (${firstBet}) going active`, milestone: [firstBet] }, `Existential risk: ${who} is existential and untested, and ${when}: schedule its test before ${firstBet}, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in ${RID.test(String(r.id)) ? `${r.id}'s` : 'its'} Result`)];
     })
   : [];
 
@@ -362,7 +363,8 @@ for (const r of registers) {
   const shown = untracked.slice(0, Math.max(registerLeft, 0));
   for (const { f, held } of shown) {
     const active_ = held.filter((h) => h.endsWith('(active)'));
-    say(`Review finding "${excerpt(f.id)}" (${f.sev}) in ${named(r.file)} has no tracker${held.length ? `; blocks ${held.join(', ')}` : ''}`, active_.length ? { ...of, rank: 1, words: `${active_.map((h) => h.split(' ')[0]).join(', ')} closing` } : of);
+    const blocked = { ...of, milestone: milestonesNamed(f.blocks) };
+    say(`Review finding "${excerpt(f.id)}" (${f.sev}) in ${named(r.file)} has no tracker${held.length ? `; blocks ${held.join(', ')}` : ''}`, active_.length ? { ...blocked, rank: 1, words: `${active_.map((h) => h.split(' ')[0]).join(', ')} closing` } : blocked);
   }
   const rest = untracked.slice(shown.length);
   if (rest.length) {
@@ -378,19 +380,7 @@ const registerStanding = (r) => {
   return `${named(r.file)}: ${sevs.map((s) => `${s} ${r.rows.filter((f) => f.sev === s && f.tracked).length} with a tracker, ${r.rows.filter((f) => f.sev === s && !f.tracked).length} without`).join(' · ')}`;
 };
 
-// A link is never followed, as DS1 refuses a linked registry: a link to a folder above it loops, and one out of the
-// tree would bring another folder's markers in. Only a regular file is read: a pipe would never return.
-function walk(dir, out = []) {
-  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return out;
-  for (const f of readdirSync(dir)) {
-    const p = join(dir, f);
-    let s;
-    try { s = lstatSync(p); } catch { continue; } // a name the file system cannot give back as read, as notPlainFile skips it
-    if (s.isDirectory()) walk(p, out);
-    else if (s.isFile() && f.endsWith('.md') && f !== 'TEMPLATE.md') out.push(p);
-  }
-  return out;
-}
+// The files are docFiles()'s (lib/doc-files.mjs), the ones K1 holds parked questions in.
 // Open questions, with the question itself: a count tells nobody what to answer. Parked ones
 // (assumption + cost + tracker) are listed apart — they are decided-enough to build on.
 // Marker text, quoted through excerpt(); empty when nothing printable is left.
@@ -398,7 +388,7 @@ const open_ = [];
 const parked_ = [];
 // What an open question in a file holds back, by file (F-17 §2): the frame or the PRD's approval, a feature's review, else nothing.
 const questionBlocks = (rel) => (rel === 'docs/product/FRAME.md' ? { rank: 2, words: 'the frame being done' } : rel === 'docs/PRD.md' ? { rank: 2, words: "the PRD's approval" } : /^(?:docs|dev)\/features\//.test(rel) ? { rank: 3, words: "the feature's review" } : { rank: 5, words: 'nothing status tracks' });
-for (const file of walk(join(root, 'docs'))) {
+for (const file of docFiles(root)) {
   const raw_ = relative(root, file).split(sep).join('/');
   const rel_ = named(relative(root, file));
   // Comments are blanked, not removed, so line numbers hold. A marker sitting whole inside inline code is the
@@ -664,7 +654,7 @@ const mainStep = next();
 // Work that is not the Next line but is not waiting on it either: status asks the planner (lib/plan.mjs, F-17 §3) which owed
 // things can run beside the main step without colliding, and prints the rest under Needs attention.
 const risksOwed = [];
-if (cur && untestedValue.length) risksOwed.push(owe('risk-test', { words: riskBlockedWords }, `Test the untested value risks (${idList(untestedValue, RID, 'the risks')}).${riskUnderway}`));
+if (cur && untestedValue.length) risksOwed.push(owe('risk-test', { words: riskBlockedWords, ...(pastSkeletonUnderway.length ? {} : { milestone: blockedByRisk }) }, `Test the untested value risks (${idList(untestedValue, RID, 'the risks')}).${riskUnderway}`));
 const skeletonOwed = [];
 if (frame === 'framed' && !cur && skeletonShaping && untestedValue.length) {
   const first = untracked.length ? ` Then name where ${idList(untracked, RID, 'each risk')} is being tested, in the Tracker column of docs/product/FRAME.md.` : '';
@@ -700,7 +690,8 @@ const owed = [
 const keyOf = (path) => (path === 'docs/PRD.md' ? 'prd-review' : `feature-review:${path}`);
 const againKeys = new Set([...owedAgain.keys()].map(keyOf));
 const again = owed.filter((t) => againKeys.has(t.key));
-const { parallel, rest } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: Boolean(online), leaves: online?.leaves ?? [], inProgress: online?.inProgress ?? [] });
+// A thing that blocks only milestones later than near folds into one line (#612); the plan decides which.
+const { parallel, rest, later } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: Boolean(online), leaves: online?.leaves ?? [], inProgress: online?.inProgress ?? [], milestones: ms.map(({ id, status }) => ({ id, status })) });
 const lead = [
   ...again.map((t) => printed({ ...t, startable: !owed.some((o) => o.key === t.waits) })),
   ...[...owedAgain.keys()].filter((path) => !again.some((t) => t.key === keyOf(path))).map((path) => `(fresh session) ${againText(path)} It blocks nothing status tracks. It waits on nothing.`),
@@ -764,6 +755,11 @@ const lines = rest.flatMap((t) => {
   return first ? [head, printed(row)] : [printed(row)];
 });
 // One at a time: a list spread into one call overflows the stack when it is long enough.
+// The fold line comes last and counts every folded thing, so none is dropped. Its ids are milestoneId()'s, the only ones printed.
+if (later.length) {
+  const ids = [...new Set(later.flatMap((t) => t.blocks.milestone))].sort(compareMilestones);
+  lines.push(`${later.length} item${later.length === 1 ? '' : 's'} for ${ids.length === 1 ? 'a later milestone' : 'later milestones'} (${ids.join(', ')}).`);
+}
 for (const a of lines.length || lead.length ? lines : ['nothing']) L.push(`- ${a}`);
 L.push('');
 // Pushed one at a time, like the rows above: a section spread into one call overflows the stack.

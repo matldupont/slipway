@@ -2,7 +2,7 @@
 // issues can run beside it without colliding. Status (step 2 of #445) and the work-order page (step 5) call plan(), so they
 // name the same main step and the same picks in the same order; nothing calls it yet. Pure: no I/O, no process.exit, no clock.
 //
-//   plan({ main, owed, leaves, inProgress, shape, online }) → { main, parallel: [...picks], rest: [...owed] }
+//   plan({ main, owed, leaves, inProgress, shape, online, milestones }) → { main, parallel: [...picks], rest: [...owed], later: [...owed] }
 //
 // main        the main step: { who, files, issue?, kind? }; `kind: 'shape'` when the main step shapes an item
 // owed        owed things (owed.mjs), in Needs attention order
@@ -12,12 +12,16 @@
 //             pull request, a review it owes), so it is never tested against that work's own files (AR-5 of #541)
 // shape       the first unstarted Contents item: { id, n, files? }, or null
 // online      whether GitHub was read
+// milestones  every milestone: { id, status }; what near() reads (#612)
 //
 // A pick is an owed thing, a ready leaf ({ kind: 'leaf', … }) or the shaping thing; `rest` holds every owed thing not
-// taken, each with `startable` set (`It can start now, after the steps above.`, F-17 §1).
+// taken, each with `startable` set (`It can start now, after the steps above.`, F-17 §1). `later` holds every owed thing
+// whose `blocks.milestone` names only milestones later than near (#612): it is never a pick and never in `rest`, and status
+// prints one line that counts it, so nothing is dropped. A milestone it names that no file has, or one closed or killed,
+// is not later: the thing is listed in full.
 
 import { overlap } from './issue-body.mjs';
-import { MILESTONE_ID } from './milestones.mjs';
+import { compareMilestones, MILESTONE_ID, milestoneId } from './milestones.mjs';
 import { isKey, KIND_ORDER, ownerBusy, ownerWork, thing } from './owed.mjs';
 
 // At most this many places in all, the main step included.
@@ -31,6 +35,34 @@ export const WHOLE = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999_999_999
 const MID = new RegExp(`^${MILESTONE_ID}$`);
 
 // A file set is an array of paths, or unknown (null): anything else is unknown, since overlap() would throw on it (F-17 §3 rule 2).
+// The milestones near (#612): the active one, and the next one after it in order that is neither closed nor killed; with
+// none active, the first shaping one. Ids are compared as the readers compare them, so M1.1 sits between M1 and M2.
+export function near(milestones = []) {
+  const ms = (Array.isArray(milestones) ? milestones : [])
+    .filter((m) => m !== null && typeof m === 'object' && milestoneId(m.id))
+    .map((m) => ({ id: milestoneId(m.id), status: m.status }))
+    .sort((a, b) => compareMilestones(a.id, b.id));
+  const active = ms.filter((m) => m.status === 'active');
+  if (!active.length) return new Set(ms.filter((m) => m.status === 'shaping').slice(0, 1).map((m) => m.id));
+  const last = active.at(-1).id;
+  const next = ms.find((m) => compareMilestones(m.id, last) > 0 && m.status !== 'closed' && m.status !== 'killed');
+  return new Set([...active.map((m) => m.id), ...(next ? [next.id] : [])]);
+}
+
+// Whether a thing blocks only milestones later than near: each id it names is held by shaping milestones only, none near.
+const laterThan = (milestones, nearIds) => {
+  const statuses = new Map();
+  for (const m of Array.isArray(milestones) ? milestones : []) {
+    const id = m !== null && typeof m === 'object' ? milestoneId(m.id) : null;
+    if (id) statuses.set(id, [...(statuses.get(id) ?? []), m.status]);
+  }
+  return (t) => {
+    const ids = t.blocks?.milestone;
+    return Array.isArray(ids) && ids.length > 0
+      && ids.every((id) => !nearIds.has(id) && (statuses.get(id) ?? []).length > 0 && statuses.get(id).every((s) => s === 'shaping'));
+  };
+};
+
 const known = (f) => (Array.isArray(f) && f.every((e) => typeof e === 'string') ? f : null);
 
 const leafThing = (l) => ({
@@ -56,8 +88,11 @@ const shapeThing = (s) => thing('shape', {
 // beside the main step is the same rule, since the places a build can fill are the leaves and the main step.
 const group = (t, role) => (role === 'leaf' ? 1 : role === 'shape' ? 2 : t.blocks.rank === 1 ? 0 : t.blocks.rank + 1);
 
-export function plan({ main, owed = [], leaves = [], inProgress = [], shape = null, online = false }) {
-  const keys = new Set(owed.map((t) => t.key));
+export function plan({ main, owed: all = [], leaves = [], inProgress = [], shape = null, online = false, milestones = [] }) {
+  const keys = new Set(all.map((t) => t.key));
+  const isLater = laterThan(milestones, near(milestones));
+  const later = all.filter(isLater);
+  const owed = all.filter((t) => !isLater(t));
   // Waits on nothing open: no wait, or the key of a thing that is no longer in the run. A fixed phrase is an open wait.
   const clear = (t) => t.waits === null || t.waits === undefined || (isKey(t.waits) && !keys.has(t.waits));
 
@@ -98,5 +133,5 @@ export function plan({ main, owed = [], leaves = [], inProgress = [], shape = nu
   const rest = owed
     .filter((t) => !picked.has(t))
     .map((t) => ({ ...t, startable: t.blocks.rank >= 1 && t.blocks.rank <= 4 && clear(t) }));
-  return { main, parallel, rest };
+  return { main, parallel, rest, later };
 }
