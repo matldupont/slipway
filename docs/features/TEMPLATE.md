@@ -103,3 +103,7 @@ the Contract, so the doc stays true without losing its history. One line each:
 A section that shipped with its check still open on an issue gets an `OWED` line instead (D-063), and moves no `Version:`:
 
 - <date> · OWED · <section> still owes <check> · #<issue>
+
+The pull request that passes that check adds a line under it, and the OWED line stays:
+
+- <date> · OWED cleared · <section> · #PR
