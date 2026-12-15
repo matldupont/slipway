@@ -87,3 +87,7 @@ The observation that means stop or reshape instead of pushing on, written before
 Filled when the milestone closes or is killed, by `/close-milestone`, from the diff and the
 issues, not from memory: planned vs shipped, what was cut, what was reworked and why, lessons
 filed.
+
+## Consolidation
+
+<…filled when the milestone closes, by `/close-milestone`: each shared-looking construct its pull requests left, with its paths and one outcome (the pull request that consolidated it, the issue filed for it, or declined and why), then the two counts. A milestone that left none says so…>

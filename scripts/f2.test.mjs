@@ -374,3 +374,51 @@ test('a held doc with a `<!--` in its Fit: counted, naming the line and the way 
   assert.equal(draft.status, 0, draft.out);
   assert.ok(!draft.lines.some((l) => l.includes('#fit/unfilled/unreadable')), draft.out);
 });
+
+// `--milestone` (#49): the count /close-milestone prints. Both short answers in one doc, out of the milestone's docs.
+const fitWith = (reuses, numbers) => `## Fit\n\nReuses:\n- ${reuses}\n\nNumbers:\n- ${numbers}\n\nNew: the export button.\n`;
+const scheduled = {
+  [A]: doc('shipped', fitWith('nothing: searched exports', 'none shown').replace('Numbers:\n- none shown', 'Numbers: none shown')),
+  [B]: doc('shipped', fitWith('nothing: searched invoices', 'the total, in lib/money.ts'), 2),
+  [C]: doc('shipped', '', 3),
+  'docs/features/d.md': doc('shipped', fitWith('nothing: searched', 'x').replace('Numbers:\n- x', 'Numbers: none shown'), 4),
+  'docs/milestones/m1.md': milestone('closed', 'One (F-1)\n2. Two (F-2)\n3. Three (F-3)'),
+};
+const printed = (files, ...flags) => {
+  const dir = mkdtempSync(join(tmpdir(), 'f2-'));
+  try {
+    for (const [p, body] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, p)), { recursive: true });
+      writeFileSync(join(dir, p), body);
+    }
+    const r = spawnSync(process.execPath, [F2, dir, ...flags], { encoding: 'utf8' });
+    return { status: r.status, out: flat(r.stdout), wrote: existsSync(join(dir, BASELINES)) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('--milestone prints how many of the milestone\'s feature docs gave both short answers, out of how many it has, reading no baseline and writing none', () => {
+  assert.deepEqual(printed(scheduled, '--milestone', 'M1'), { status: 0, out: 'M1: 1 of 3 feature docs say `nothing` under `Reuses:` and `none shown` under `Numbers:` (1 has no filled Fit)\n', wrote: false });
+  assert.equal(printed({ 'docs/milestones/m1.md': milestone('active', 'Chore (no feature: tooling)') }, '--milestone', 'm01').out, 'M1: 0 of 0 feature docs say `nothing` under `Reuses:` and `none shown` under `Numbers:`\n');
+});
+
+test('--milestone exits non-zero on an id no active or closed milestone has, on no id, beside --update, and on an input it cannot read', () => {
+  for (const flags of [['--milestone', 'M9'], ['--milestone', 'nonsense'], ['--milestone'], ['--milestone', 'M1', '--update']]) {
+    const r = printed(scheduled, ...flags);
+    assert.deepEqual([r.status, r.wrote], [2, false], flags.join(' '));
+    assert.doesNotMatch(r.out, /feature docs say/);
+  }
+  assert.equal(printed({ ...scheduled, 'docs/milestones/m1.md': milestone('shaping', 'One (F-1)') }, '--milestone', 'M1').status, 2, 'a shaping milestone');
+  const linked = f2With(scheduled, (dir) => symlinkSync(join(dir, A), join(dir, 'docs/milestones/m2.md')), '--milestone', 'M1');
+  assert.equal(linked.status, 2);
+});
+
+test('the plain run is unchanged by --milestone: the same tree gives the same lines, byte for byte', () => {
+  const r = f2({ ...scheduled, [BASELINES]: baseline(1) });
+  assert.deepEqual([r.status, r.lines], [0, [
+    'scanned 5 files (ci/baselines.json, and each *.md in docs/features/ and dev/features/) (F2)',
+    `F2: warning: ${C}#fit/missing: \`${C}\` is shipped, is scheduled (docs/milestones/m1.md) and has no \`## Fit\` section.`,
+    'PASS: 4 feature docs held (shipped, reviewed or scheduled), 1 with no filled Fit, not above the recorded 1; of the other 3, 3 reuse nothing, 2 show no numbers and 0 add nothing new; 0 files not a feature doc; read docs/features/ and dev/features/ (F2)',
+  ]]);
+});

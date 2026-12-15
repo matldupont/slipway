@@ -847,13 +847,13 @@ test('new-project at the pinned Vale records the prose count beside feature-fit,
   assert.ok(note, r.stdout);
   const n = Number(note[1]);
   assert.ok(n > 0, `a count was taken: ${note[0]}`);
-  assert.deepEqual(JSON.parse(readFileSync(join(dest, 'ci', 'baselines.json'), 'utf8')), { 'feature-fit': 0, prose: n });
+  assert.deepEqual(JSON.parse(readFileSync(join(dest, 'ci', 'baselines.json'), 'utf8')), { 'feature-fit': 0, consolidation: 0, prose: n });
 });
 
 // F-12 (dev/features/feature-fit.md §3): the count a new project starts from is its own, written, never copied.
-test('ci/baselines.json: a new project gets {"feature-fit": 0} whatever slipway\'s own copy holds; the path is seeded, and O1 passes with slipway holding one', () => {
+test('ci/baselines.json: a new project gets {"feature-fit": 0, "consolidation": 0} whatever slipway\'s own copy holds; the path is seeded, and O1 passes with slipway holding one', () => {
   assert.equal(classify(rules, 'ci/baselines.json'), 'seeded');
-  const zero = '{\n  "feature-fit": 0\n}\n';
+  const zero = '{\n  "feature-fit": 0,\n  "consolidation": 0\n}\n';
 
   const plain = join(tmp(), 'probe');
   newProject(SRC, plain, { SLIPWAY_SOURCE: '', ...unpinnedVale() });

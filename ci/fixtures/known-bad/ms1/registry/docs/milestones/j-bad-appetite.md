@@ -27,3 +27,7 @@ appetite: two weeks
 
 Shipped slices 1-2; cut 3.
 
+
+## Consolidation
+
+No shared-looking construct in this milestone's pull requests.

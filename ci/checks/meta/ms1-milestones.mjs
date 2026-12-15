@@ -16,6 +16,12 @@
 //   section/<Name>         active, closed and killed milestones need No-gos, Gate and Kill
 //                          criteria written — empty or still holding a placeholder fails
 //   retro/missing          a closed or killed milestone has no Retro
+//   consolidation/empty    a closed milestone has a `## Consolidation` section that is empty or still holds a
+//                          placeholder, whatever the recorded count (#49)
+//   consolidation/missing  more closed milestones have no `## Consolidation` section than `consolidation` in
+//                          ci/baselines.json allows (none when the key is absent). Sync records the count once, for
+//                          milestones closed before the section existed; it may only go down
+//   consolidation/unreadable  ci/baselines.json cannot be read, or its `consolidation` is not a whole number
 //   appetite/overrun       active past the last day of its appetite, with no extension — the
 //                          circuit breaker: by default a bet does not get more time
 //   extended/unresolved    `extended:` is not a decision id (PD-<n> or D-<n>), or names one decisions.md
@@ -78,6 +84,7 @@ import { contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, mil
 import { today as localToday } from '../lib/clock.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 import { resolveDecision } from '../lib/decision-ref.mjs';
+import { BASELINES, compare, CONSOLIDATION_KEY, isCount, readBaselines } from '../lib/ratchet.mjs';
 
 const REQUIRED_SECTIONS = ['No-gos', 'Gate', 'Kill criteria'];
 const TEMPLATE_KEYS = ['id', 'status', 'kind', 'appetite'];
@@ -99,13 +106,14 @@ const findings = refused.map((path) => ({
 }));
 const seen = new Map();
 const active = [];
+const unconsolidated = [];
 
 if (files.includes('TEMPLATE.md')) {
   const md = readFileSync(join(dir, 'TEMPLATE.md'), 'utf8');
   const fm = frontmatter(md) ?? {};
   const lost = [
     ...TEMPLATE_KEYS.filter((k) => fm[k] === undefined),
-    ...[...REQUIRED_SECTIONS, 'Retro'].filter((s) => section(md, s, 2) === null).map((s) => `## ${s}`),
+    ...[...REQUIRED_SECTIONS, 'Retro', 'Consolidation'].filter((s) => section(md, s, 2) === null).map((s) => `## ${s}`),
   ];
   if (lost.length) findings.push({ where: 'TEMPLATE.md#template/fields', detail: `missing ${lost.join(', ')}` });
 }
@@ -153,6 +161,26 @@ for (const { file: f, md, fm } of milestones) {
   }
   if ((fm.status === 'closed' || fm.status === 'killed') && !written(section(md, 'Retro', 2))) {
     add('retro/missing', `a ${fm.status} milestone needs a Retro: planned vs shipped, what was cut, what was learned`);
+  }
+  if (fm.status === 'closed') {
+    const consolidation = section(md, 'Consolidation', 2);
+    if (consolidation === null) unconsolidated.push(f);
+    else if (!written(consolidation)) add('consolidation/empty', '## Consolidation is empty or still a placeholder: run the consolidation step of /close-milestone and write what became of each item it lists, or that it listed none');
+  }
+}
+
+// Closed milestones with no section at all, against the count the project recorded for the ones it closed before the
+// section existed. No key is a count of 0. A file or a key that cannot be read is a finding, never a pass.
+if (unconsolidated.length) {
+  let allowed = null;
+  try {
+    const baselines = readBaselines(root);
+    allowed = Object.hasOwn(baselines, CONSOLIDATION_KEY) ? baselines[CONSOLIDATION_KEY] : 0;
+  } catch { /* reported below */ }
+  const outcome = compare(unconsolidated.length, allowed, isCount);
+  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it` });
+  else if (outcome === 'above') {
+    for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidated.length} closed milestone(s) have no ## Consolidation section and ${allowed} may: in the one being closed, run the consolidation step of /close-milestone and write the section` });
   }
 }
 

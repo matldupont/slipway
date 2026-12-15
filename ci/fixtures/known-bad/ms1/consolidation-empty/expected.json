@@ -1,0 +1,11 @@
+{
+  "_note": "#49. A closed milestone whose ## Consolidation section is empty (a) or still a placeholder (b) fails whatever the recorded count. c has no section and is inside the count; d is killed.",
+  "exit": 1,
+  "env": {
+    "CHECK_TODAY": "2026-09-21"
+  },
+  "findings": [
+    "a-closed-empty.md#consolidation/empty",
+    "b-closed-placeholder.md#consolidation/empty"
+  ]
+}

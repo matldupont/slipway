@@ -26,6 +26,12 @@
 // counted, and will be from its first review, its schedule or its ship.
 //
 //   node ci/checks/meta/f2-feature-fit.mjs <root> [--update]
+//   node ci/checks/meta/f2-feature-fit.mjs <root> --milestone <id>
+//
+// `--milestone` is not the check. It prints, for one active or closed milestone, how many of its feature docs gave only
+// the short answers in their Fit (`nothing` under `Reuses:` and `none shown` under `Numbers:`), out of how many it has:
+// the count /close-milestone shows (#49). It writes nothing and reads no baseline. Exit 2 on an id no one active or
+// closed milestone has, on `--update` beside it, or on an input that cannot be read.
 //
 // `--update` writes the current count when it is at or below the recorded one, or when none is recorded, and
 // refuses to raise one. Runs whatever the PRD's status: F1 waits for the PRD and Fit does not.
@@ -37,18 +43,27 @@
 import { dirname } from 'node:path';
 import { FEATURE_DIRS } from '../lib/feature-docs.mjs';
 import { fitCount } from '../lib/fit.mjs';
+import { milestoneId, readMilestones } from '../lib/milestones.mjs';
 import { BASELINES, compare, FIT_KEY, isCount, readBaselines, writeBaselines } from '../lib/ratchet.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 import { MISSING, notPlainFile, notPlainFolder } from '../lib/review-header.mjs';
 
 const args = process.argv.slice(2);
 const update = args.includes('--update');
+const flag = args.indexOf('--milestone');
+const asked = flag < 0 ? null : (args.splice(flag, 2)[1] ?? '');
 const root = args.find((a) => !a.startsWith('--')) ?? '.';
 const SELF = 'node ci/checks/meta/f2-feature-fit.mjs . --update';
 const FOLDERS = FEATURE_DIRS.map((d) => `${d}/`).join(' and ');
 const UNIT = `files (${BASELINES}, and each *.md in ${FOLDERS})`;
 
-const fit = fitCount(root);
+let fit;
+try {
+  fit = fitCount(root);
+} catch (e) {
+  if (asked === null) throw e;
+  process.exit(report({ id: 'F2', claim: '', scanned: 1, unit: UNIT, broken: `the feature docs or milestones cannot be read${e.code ? ` (${e.code})` : ''}` }));
+}
 const scanned = 1 + fit.files;
 const broken = (why) => process.exit(report({ id: 'F2', claim: '', scanned, unit: UNIT, broken: why }));
 
@@ -62,6 +77,18 @@ if (folderWhy !== null && folderWhy !== MISSING) broken(`${BASELINES} is under a
 if (notPlain !== null && notPlain !== MISSING) broken(`${BASELINES} ${notPlain}, so it is neither read nor written — make it a plain file`);
 if (fit.unread.length) {
   broken(`${fit.unread.map(codeSpan).join(', ')} ${fit.unread.length === 1 ? 'is' : 'are'} a link, under one, or not a plain folder or file, so F2 does not read ${fit.unread.length === 1 ? 'it' : 'them'} and cannot count the docs — make each a plain folder or file`);
+}
+if (asked !== null) {
+  if (update) broken('--milestone and --update: run one at a time');
+  const id = milestoneId(asked);
+  const found = id === null ? [] : readMilestones(root).milestones.filter((m) => milestoneId(m.fm?.id) === id && ['active', 'closed'].includes(m.fm.status));
+  if (found.length !== 1) broken(`--milestone takes the id of one active or closed milestone, such as M2: ${found.length === 0 ? 'none in docs/milestones/ has that id' : 'more than one has that id'}`);
+  const file = `docs/milestones/${found[0].file}`;
+  const docs = fit.docs.filter((d) => d.heldBy.some((h) => h.rule === 'milestone' && h.by === file));
+  const short = docs.filter((d) => d.reusesNothing && d.noNumbers).length;
+  const unfilled = docs.filter((d) => d.reasons.some((r) => r !== 'frontmatter/unreadable')).length;
+  process.stdout.write(`${id}: ${short} of ${docs.length} feature ${docs.length === 1 ? 'doc says' : 'docs say'} \`nothing\` under \`Reuses:\` and \`none shown\` under \`Numbers:\`${unfilled ? ` (${unfilled} ${unfilled === 1 ? 'has' : 'have'} no filled Fit)` : ''}\n`);
+  process.exit(0);
 }
 let baselines;
 try {
