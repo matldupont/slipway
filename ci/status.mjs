@@ -557,7 +557,7 @@ let riskNamed = null;
 // folder, and the root manifest and lockfile (F-17 §2).
 const skeletonShaping = ms.find((m) => m.kind === 'skeleton' && m.status === 'shaping');
 const skeletonFiles = skeletonShaping ? [`docs/milestones/${skeletonShaping.file}`, ...packageDirs.map((d) => `${d}/**`), 'package.json', 'pnpm-lock.yaml'] : null;
-// The main step as the planner reads it (F-17 §4): the Next line, who does it (the step list's word, or `you`), and the files
+// The main step as the planner reads it (F-17 §4): the Next line, who does it (the step list's word, `you`, `you or an agent`, or `nobody`), and the files
 // it writes (null when unknown); `kind: 'shape'` marks the step that shapes a Contents item.
 const main = (text, who, files, extra = {}) => ({ text, who, files, ...extra });
 const CLOSING_FILES = ['docs/**', 'decisions.md', 'process/lessons/**', 'docs/features/**', 'dev/features/**'];
@@ -624,15 +624,16 @@ function next() {
       }
       if (!item && online?.allDone) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
       // No issue of it ready: what holds them comes first, whatever else is open (the owner, 2026-12-14: "Clear row").
-      if (!item && online && !online.anyReady) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, null);
+      if (!item && online && !online.anyReady) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, []);
       if (!item && online?.wip.length) {
         const w = online.wip;
         const files = online.inProgress.map((x) => x.files);
         return main(`Finish the open work on ${cur.id} (${w.slice(0, 2).map((n) => `#${n}`).join(', ')}${w.length > 2 ? ` and ${w.length - 2} more` : ''}). No other issue of ${cur.id} can start beside it yet. ${whoLine(5)}`, STEPS[5].who, files.every(Array.isArray) ? files.flat() : null);
       }
       // Only your open pull requests are named. Other work in progress gives a Wait row with nothing for an agent to act on (the owner, 2026-12-14).
-      if (!item && online?.inProgress.length) return main(`Wait for the open work on ${cur.id}. Every ready issue of it is claimed or shares files with work in progress. You.`, 'you', null);
-      if (!item && online) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, null);
+      // Wait and Clear write no file, and waiting takes none of your time, so the planner treats you as free on Wait (#771).
+      if (!item && online?.inProgress.length) return main(`Wait for the open work on ${cur.id}. Every ready issue of it is claimed or shares files with work in progress. You.`, 'nobody', []);
+      if (!item && online) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, []);
       if (!item) return main(`Finish ${cur.id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. ${whoLine(5)}`, STEPS[5].who, null);
       shapeItem = { id: cur.id, n: itemNumber(item) };
       return main(`Start item ${item.n} of ${cur.id} in a fresh session with /log-feature ${cur.id}#${item.n}. It reads "${excerpt(item.text)}". You and an agent, ${STEPS[5].time}.`, 'you and an agent', KINDS.shape.files, { kind: 'shape' });

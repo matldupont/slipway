@@ -544,3 +544,34 @@ test('no ready issue gives the Clear row, whatever else is open', () => {
   // Only another person's claim.
   assert.equal(run({ ...held, refs: [{ name: 'i15-x', date: iso(Date.now()) }] }).next, clear);
 });
+
+// A root that owes two file-writing things: the review of a feature doc (a fresh session's) and an open question in it (the owner's).
+function owingRoot() {
+  const dir = root();
+  mkdirSync(join(dir, 'docs', 'features'));
+  writeFileSync(join(dir, 'docs', 'features', 'thing.md'), '# F-9 — Thing\n\nVersion: 0.1 (2026-12-01)\n\n[NEEDS CLARIFICATION: which colour]\n');
+  return dir;
+}
+const beside = (r) => {
+  const at = r.lines.indexOf('**In parallel:**');
+  return at < 0 ? '' : r.lines.slice(at + 1, r.lines.indexOf('', at + 1)).join('\n');
+};
+
+test('the Wait row writes no file and leaves you free, so file-writing work of yours and an agent is offered beside it (#771)', () => {
+  const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  const w = world();
+  w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, ...shut } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => (s.number === 15 ? s : { ...s, ...shut })) } : i));
+  const r = run({ ...w, refs: [{ name: 'i15-x', date: iso(Date.now()) }] }, { dir: owingRoot() });
+  assert.match(r.next, /^Wait for the open work on M2\./);
+  assert.match(beside(r), /Run \/review-doc docs\/features\/thing\.md/);
+  assert.match(beside(r), /\(you\) Open question: docs\/features\/thing\.md/);
+});
+
+test('the Clear row writes no file, so file-writing work is offered beside it (#771)', () => {
+  const held = world();
+  held.issues = held.issues.map((i) => (i.number === 16 ? { ...i, body: body({ blockedBy: '#99', touches: 'ci/b.mjs' }) } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => (s.number === 12 ? s : { ...s, body: body({ blockedBy: '#99', touches: 'ci/c/**' }) })) } : i));
+  held.pulls = [{ number: 99, state: 'OPEN' }];
+  const r = run(held, { dir: owingRoot() });
+  assert.match(r.next, /^Clear what holds M2's open issues\./);
+  assert.match(beside(r), /Run \/review-doc docs\/features\/thing\.md/);
+});
