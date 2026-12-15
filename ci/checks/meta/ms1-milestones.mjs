@@ -178,9 +178,9 @@ if (unconsolidated.length) {
     allowed = Object.hasOwn(baselines, CONSOLIDATION_KEY) ? baselines[CONSOLIDATION_KEY] : 0;
   } catch { /* reported below */ }
   const outcome = compare(unconsolidated.length, allowed, isCount);
-  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it` });
+  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Make ${BASELINES} a plain JSON file whose ${CONSOLIDATION_KEY} is a whole number, 0 or more.` });
   else if (outcome === 'above') {
-    for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidated.length} closed milestone(s) have no ## Consolidation section and ${allowed} may: in the one being closed, run the consolidation step of /close-milestone and write the section` });
+    for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidated.length} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'In the milestone being closed, run the consolidation step of /close-milestone and write the section.' });
   }
 }
 
