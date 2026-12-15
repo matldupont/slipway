@@ -116,8 +116,9 @@ export function githubLine(gh, why) {
 
 // The plan's inputs and the lines from a read. `cur` is the active milestone { id, file }; `itemOf` maps an item issue to
 // its Contents number; `owes` holds the item issues whose check lines still owe something; `holds(name, n)` says whether
-// a local branch holds #n's claim commit (holdsClaim); `now` is a Date.
-export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), local = [], holds = () => true, now = new Date() }) {
+// a local branch holds #n's claim commit (holdsClaim); `away` lists the number of each live item whose issue is in another
+// repository; `now` is a Date.
+export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), away = [], local = [], holds = () => true, now = new Date() }) {
   const id = cur?.id ?? 'the active milestone';
   const leafSet = new Set(data.leaves.map((l) => l.n));
   const openLeaf = new Set(data.leaves.filter((l) => l.status === 'open').map((l) => l.n));
@@ -204,6 +205,25 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   const open = openLeaf.size ? [] : data.items.filter((i) => i.found && i.status === 'open');
   const openItems = open.map((i) => i.issue);
   const closable = open.filter((i) => !i.unplannable && !i.elsewhere && !inPr(i.issue)).map((i) => i.issue);
+  // What keeps the close row from naming an item, one line each (#787), while no leaf is open, whatever row Next is. The
+  // item the Close row names has its line too, so the list is whole when another row leads. An item issue with a check owed
+  // has the owed-check line, and one over 50 sub-issues the unplannable line: neither gets a second.
+  if (!openLeaf.size) {
+    away.forEach((k, at) => things.push(owe('item-held', { key: `item-held:away:${at}` }, `Check item ${k} of ${id}: its issue is in another repository, which status does not read. Close it there, then run /close-milestone.`)));
+    const owing = data.items.some((x) => x.found && x.status === 'open' && owes.has(x.issue));
+    // A closed item issue with a sub-issue in another repository holds the close row too, so it is listed with the open ones.
+    for (const i of data.items.filter((x) => x.found && (x.status === 'open' || x.elsewhere))) {
+      if (i.unplannable || owes.has(i.issue)) continue;
+      const k = itemOf.get(i.issue) ?? 'number unreadable';
+      const by = data.prs.filter((p) => p.names.includes(i.issue)).map((p) => p.n);
+      const text = i.elsewhere
+        ? `Check #${i.issue} (item ${k} of ${id}): it has a sub-issue in another repository, which status does not read. Close that one${i.status === 'open' ? `, then close #${i.issue}` : ''}.`
+        : by.length
+          ? `Finish ${numberList(by)}, which ${by.length === 1 ? 'names' : 'name'} #${i.issue} (item ${k} of ${id}). Then close #${i.issue}, or file what is left on it as a sub-issue.`
+          : `Close #${i.issue} (item ${k} of ${id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed${owing ? '; do it once the owed checks have run' : ''}.`;
+      things.push(owe('item-held', { key: `item-held:${i.issue}` }, text));
+    }
+  }
   return { openItems, closable, leaves, inProgress, anyReady: leaves.some((l) => l.ready), pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
 }
 
