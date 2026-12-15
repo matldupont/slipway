@@ -633,7 +633,7 @@ function next() {
         if (close) return main(`Close #${close.issue}, or file what is left on it as a sub-issue. Every sub-issue of it is closed. You.`, 'you', []);
       }
       // An item whose issue is in another repository is never read, so it holds this row as a sub-issue there does (#772).
-      if (!item && online?.allDone && !items.some((i) => !moved(i.text) && marker(i.text)?.repo)) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
+      if (!item && online?.allDone && !items.some((i) => marker(i.text)?.repo)) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
       // No issue of it ready: what holds them comes first, whatever else is open (the owner, 2026-12-14: "Clear row").
       if (!item && online && !online.anyReady) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, []);
       if (!item && online?.wip.length) {
