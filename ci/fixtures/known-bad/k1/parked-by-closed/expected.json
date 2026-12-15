@@ -1,0 +1,8 @@
+{
+  "_note": "#612. M1 and M1.1 closed, M2 active. A parked question due by a closed milestone fails, read in milestone files too, M1.1 counted as an id. FRAME's question is due by M3, shaping, and passes.",
+  "exit": 1,
+  "findings": [
+    "docs/milestones/M2.md:14#parked/deadline",
+    "docs/milestones/M3.md:14#parked/deadline"
+  ]
+}

@@ -8,7 +8,14 @@
 //   frontmatter/unreadable a header line holds a lone carriage return, which readers can split two ways (#495)
 //   status/unknown         `status` is not draft or framed
 //   parked/incomplete      a [PARKED: …] question is missing its working assumption, the cost if it
-//                          is wrong, or where it is tracked (#12, owner/repo#12, OD-3, D-7)
+//                          is wrong, or where it is tracked (#12, owner/repo#12, OD-3, D-7). Read in every docs/**/*.md
+//                          but TEMPLATE.md, the files status lists parked questions from (lib/doc-files.mjs, #612)
+//   parked/deadline        a parked question has two `by` parts, or a `by` part that names no milestone
+//
+// Once any milestone is closed, every parked question names the milestone it must be answered by (#612):
+//   parked/deadline        it has no `by M<n>` part, or its part names a closed or killed milestone, or one no file in
+//                          docs/milestones has. Closing a milestone a question names fails here until the question is
+//                          answered or moved to a later milestone (/close-milestone §2).
 //   risk/header            the Risks table has no readable column for ID, Category, Threshold or Result:
 //                          a renamed header whose template position another column holds, or whose
 //                          position an added column has shifted. Reported before any milestone, since
@@ -62,10 +69,11 @@
 //
 // A question you can build without is parked, not unresolved:
 //
-//   [PARKED: which channels? · assume: SDLA network only · if wrong: the sample is not strangers · #12]
+//   [PARKED: which channels? · assume: SDLA network only · if wrong: the sample is not strangers · #12 · by M3]
 //
 // Parked questions do not block the frame. The working assumption, the cost and the tracker are what
-// make that honest, so K1 requires all three. A question with no honest working assumption stays
+// make that honest, so K1 requires all three. The `by` part is the backstop: once a milestone has closed, a parked
+// question with no milestone to be answered by could stay parked until the project ends, so K1 asks for one. A question with no honest working assumption stays
 // [NEEDS CLARIFICATION] and blocks — that is the point of the distinction.
 //
 // WHY: when no document names the question the product answers, scope follows the
@@ -75,12 +83,13 @@
 // down first.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { docFiles } from '../lib/doc-files.mjs';
 import { frontmatter, isUnreadable } from '../lib/frontmatter.mjs';
 import { placeholderLines, placeholderText, plain, section } from '../lib/markdown.mjs';
 import { readDecisions, testStart } from '../lib/decisions.mjs';
-import { compareMilestones, readMilestones, TESTS_MAX, testsLine } from '../lib/milestones.mjs';
-import { report } from '../lib/report.mjs';
+import { compareMilestones, MILESTONE_ID, milestoneId, readMilestones, TESTS_MAX, testsLine } from '../lib/milestones.mjs';
+import { excerpt, report } from '../lib/report.mjs';
 import { EXPERIENCE, filled, readDeadlines, readRisks, TRACKER } from '../lib/risks.mjs';
 
 // A Result quoted in a finding, cut like a parked question, by code point so a character is never split.
@@ -116,14 +125,45 @@ const findings = [];
 const unresolved = new Set();
 const add = (where, detail) => findings.push({ where, detail });
 
-// A parked question carries its working assumption, the cost if it is wrong, and a tracker.
-for (const [, body] of text.matchAll(/\[PARKED:([^\]]*)\]/g)) {
-  const missing = [
-    !/\bassume:\s*\S/i.test(body) && 'assume: <what you build on>',
-    !/\bif wrong:\s*\S/i.test(body) && 'if wrong: <the cost>',
-    !TRACKER.test(body) && 'a tracker (an issue like #12, or a decision id from decisions.md or the PRD)',
-  ].filter(Boolean);
-  if (missing.length) add('FRAME.md#parked/incomplete', `parked question "${body.trim().slice(0, 60)}" is missing ${missing.join(', ')}`);
+// A parked question carries its working assumption, the cost if it is wrong, and a tracker; once a milestone has closed,
+// also the milestone it must be answered by (#612). Read in every file status lists parked questions from
+// (lib/doc-files.mjs), each with comments blanked and a marker whole inside inline code dropped, as FRAME.md is.
+const closedAny = milestones.some((m) => m.fm?.status === 'closed');
+const statusOf = new Map(milestones.filter((m) => milestoneId(m.fm?.id)).map((m) => [milestoneId(m.fm.id), m.fm.status]));
+const BY = new RegExp(`^by\\s+(${MILESTONE_ID})$`, 'i');
+const docs = docFiles(root);
+for (const file of docs) {
+  const relFile = relative(root, file).split(sep).join('/');
+  const body_ = relFile === rel ? text : placeholderText(readFileSync(file, 'utf8'));
+  for (const m of body_.matchAll(/\[PARKED:([^\]]*)\]/g)) {
+    const body = m[1];
+    const at = `${relFile}:${body_.slice(0, m.index).split('\n').length}`;
+    const shown = `"${excerpt(body)}" (${at})`;
+    const missing = [
+      !/\bassume:\s*\S/i.test(body) && 'assume: <what you build on>',
+      !/\bif wrong:\s*\S/i.test(body) && 'if wrong: <the cost>',
+      !TRACKER.test(body) && 'a tracker (an issue like #12, or a decision id from decisions.md or the PRD)',
+    ].filter(Boolean);
+    if (missing.length) add(`${relFile === rel ? 'FRAME.md' : at}#parked/incomplete`, `parked question ${shown} is missing ${missing.join(', ')}`);
+    // The question is the first part; a later part that starts with `by` is its deadline.
+    const bys = body.split('·').slice(1).map((p) => p.trim()).filter((p) => /^by\b/i.test(p));
+    const by = bys.length === 1 ? BY.exec(bys[0])?.[1] : undefined;
+    const id = by && milestoneId(by);
+    const why = bys.length > 1
+      ? `has ${bys.length} by parts: keep one, naming the milestone it must be answered by`
+      : bys.length === 1 && !id
+        ? `has a by part that names no milestone: write it as by M<n>, as in by M3 or by M1.1`
+        : !closedAny
+          ? null
+          : !id
+            ? 'names no milestone it must be answered by, and a milestone has closed: add a by M<n> part naming a milestone that is not closed'
+            : !statusOf.has(id)
+              ? `is due by ${id}, which no file in docs/milestones has: name a milestone that exists`
+              : statusOf.get(id) === 'closed' || statusOf.get(id) === 'killed'
+                ? `is due by ${id}, which is ${statusOf.get(id)}: answer it, or move its by part to a later milestone`
+                : null;
+    if (why) add(`${at}#parked/deadline`, `parked question ${shown} ${why}`);
+  }
 }
 
 if (isUnreadable(fm)) {
@@ -226,10 +266,10 @@ process.exit(
   report({
     id: 'K1',
     claim: underway.length
-      ? `the frame is finished, every untested value risk names a tracker, every risk settled by experience names its reason and what would prove it wrong${pastSkeleton.length ? `, every value risk was tested against a bar set first or settled by experience${underTest.length ? `, except ${underTest.join(', ')}, which only ${underTest.length > 1 ? 'their' : 'its'} test milestone holds` : ''}` : ''}${deadlines ? `, and every risk the PRD's Resolves by has made due has a Result` : ''} (${risks.length} risks)`
+      ? `the frame is finished, every untested value risk names a tracker, every risk settled by experience names its reason and what would prove it wrong${pastSkeleton.length ? `, every value risk was tested against a bar set first or settled by experience${underTest.length ? `, except ${underTest.join(', ')}, which only ${underTest.length > 1 ? 'their' : 'its'} test milestone holds` : ''}` : ''}${deadlines ? `, every risk the PRD's Resolves by has made due has a Result` : ''}${closedAny ? ', and every parked question names a milestone it must be answered by that is neither closed nor killed' : ''} (${risks.length} risks)`
       : `no milestone is underway, so only the frame's shape, its Thresholds and its risks settled by experience are checked (${risks.length} risks)`,
     scanned: 1,
-    unit: `${UNIT} (${milestones.length} milestones read)`,
+    unit: `${UNIT} (${milestones.length} milestones read, ${docs.length} docs read for parked questions)`,
     findings,
   })
 );

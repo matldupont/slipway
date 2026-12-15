@@ -1,0 +1,8 @@
+{
+  "_note": "#612. M1 closed, M2 active. A parked question with no by part fails once any milestone has closed, in FRAME.md and in a feature doc alike: K1 reads parked questions in every docs/**/*.md status lists them from. FRAME's second question is due by M3, which is shaping, and passes.",
+  "exit": 1,
+  "findings": [
+    "docs/features/F-01-reminders.md:5#parked/deadline",
+    "docs/product/FRAME.md:19#parked/deadline"
+  ]
+}

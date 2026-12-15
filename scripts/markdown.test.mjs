@@ -73,3 +73,27 @@ test('a comment opener with no closer hides no heading, and a long run of spaces
   repeatedHeadings(body('## a' + ' '.repeat(100000) + 'b', '## a' + '\t '.repeat(50000) + 'b', '## a' + '#'.repeat(100000) + 'b', '## a ' + '#'.repeat(100000) + 'b'));
   assert.ok(Date.now() - start < 1000);
 });
+
+// #612: status and K1 read questions from the same files, through docFiles().
+test('docFiles: every docs/**/*.md but TEMPLATE.md, through no link, regular files only', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, relative } = await import('node:path');
+  const { docFiles } = await import('../ci/checks/lib/doc-files.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'docfiles-'));
+  try {
+    mkdirSync(join(dir, 'docs/features'), { recursive: true });
+    mkdirSync(join(dir, 'outside'));
+    writeFileSync(join(dir, 'docs/PRD.md'), '#');
+    writeFileSync(join(dir, 'docs/TEMPLATE.md'), '#');
+    writeFileSync(join(dir, 'docs/features/F-01.md'), '#');
+    writeFileSync(join(dir, 'docs/features/notes.txt'), '#');
+    writeFileSync(join(dir, 'outside/F-02.md'), '#');
+    symlinkSync(join(dir, 'outside'), join(dir, 'docs/linked'));
+    symlinkSync(join(dir, 'outside/F-02.md'), join(dir, 'docs/F-02.md'));
+    assert.deepEqual(docFiles(dir).map((f) => relative(dir, f)).sort(), ['docs/PRD.md', 'docs/features/F-01.md']);
+    assert.deepEqual(docFiles(join(dir, 'outside')), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
