@@ -616,8 +616,8 @@ test('an open item issue with no check left is named for closing, and never whil
   const many = openItem();
   many.issues[1] = { ...many.issues[1], subTotal: 51 };
   assert.doesNotMatch(run(many).next, /^Close #/);
-  // Another repository's #11 is not this repository's: only the item of this one is named.
-  assert.doesNotMatch(run(openItem(), { dir: root({ contents: [CONTENTS[0], '2. Away slice (F-02) · other/repo#11', CONTENTS[2], '4. Steps (F-05) · #16'] }) }).next, /^Close #11/);
+  // Another repository's #16, listed first, is not this repository's #16: the first item of this one is named.
+  assert.equal(run(two, { dir: root({ contents: [CONTENTS[0], '2. Away slice (F-05) · other/repo#16', CONTENTS[1], CONTENTS[2]] }) }).next, CLOSE_11);
 });
 
 test('the owed-check line passes over an item with no check line only while an owed item issue is open (#772)', () => {
