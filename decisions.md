@@ -1437,6 +1437,14 @@ Declined: a cache of GitHub's answer (a stale list reads as current); trusting c
   whoever opened it, to hold those files (#774, F-17 Threat model). The owner, 2026-12-14: "Yes, accept and record it
   (Second opinion's pick)".
 
+2026-12-15 (#612) — **Later milestones fold.** An owed thing that blocks only milestones later than near (the active
+milestone and the next one after it that is neither closed nor killed; with none active, the first shaping one and the
+next one after it) is
+never an In parallel pick and is not listed in Needs attention. Status prints one line in its place,
+`{n} items for later milestones ({ids}).`, which counts every folded thing, so none is dropped. A thing that names a
+milestone no file has, or a closed or killed one, is listed in full. `plan()` decides the fold (F-17 §3), not status.
+It is the second exception to "ranking Needs attention" under Declined. The owner shaped #612 on 2026-12-15.
+
 What brings the bot case back is detected, not remembered: "No prose triggers I have to remember" (the owner,
 2026-10-25). Status counts open pull requests from this repository's own branches whose author is not the owner's
 account, reading only those two fields, and prints a fixed line naming this decision when the count is above 0. #535

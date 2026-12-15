@@ -285,12 +285,14 @@ test('every kind names its backstop: a check, none needed and why, or the follow
 
 const M = (spec) => spec.split(' ').map((s) => { const [id, status] = s.split(':'); return { id, status }; });
 
-test('near: the active milestone and the next one in order that is neither closed nor killed; M1.1 sits between M1 and M2', () => {
+test('near: the active milestone, or with none the first shaping one, and the next in order neither closed nor killed; M1.1 sits between M1 and M2', () => {
   assert.deepEqual([...near(M('M1:closed M2:active M3:shaping M4:shaping'))], ['M2', 'M3']);
   assert.deepEqual([...near(M('M1:active M1.1:shaping M2:shaping'))], ['M1', 'M1.1']);
   assert.deepEqual([...near(M('M1:active M1.1:killed M1.2:closed M2:shaping M3:shaping'))], ['M1', 'M2']);
   assert.deepEqual([...near(M('M3:shaping M2:active M1:closed'))], ['M2', 'M3'], 'order is the ids\', not the list\'s');
   assert.deepEqual([...near(M('M1:active'))], ['M1']);
+  assert.deepEqual([...near(M('M1:shaping M2:shaping M3:shaping'))], ['M1', 'M2'], 'none active: the first shaping one and the next');
+  assert.deepEqual([...near(M('M1:closed M2:killed M3:shaping M3.1:killed M4:shaping M5:shaping'))], ['M3', 'M4']);
   assert.deepEqual([...near([])], []);
   assert.deepEqual([...near([null, { id: 'X1', status: 'active' }, { id: 7 }])], []);
 });

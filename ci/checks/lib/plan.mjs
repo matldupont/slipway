@@ -36,17 +36,20 @@ const MID = new RegExp(`^${MILESTONE_ID}$`);
 
 // A file set is an array of paths, or unknown (null): anything else is unknown, since overlap() would throw on it (F-17 §3 rule 2).
 // The milestones near (#612): the active one, and the next one after it in order that is neither closed nor killed; with
-// none active, the first shaping one. Ids are compared as the readers compare them, so M1.1 sits between M1 and M2.
+// none active, the first shaping one and the next one after it, the same two-milestone window. A milestone's activation
+// is a deadline, so what it needs shows before it goes active. Ids compare as the readers compare them: M1.1 sits between
+// M1 and M2.
 export function near(milestones = []) {
   const ms = (Array.isArray(milestones) ? milestones : [])
     .filter((m) => m !== null && typeof m === 'object' && milestoneId(m.id))
     .map((m) => ({ id: milestoneId(m.id), status: m.status }))
     .sort((a, b) => compareMilestones(a.id, b.id));
   const active = ms.filter((m) => m.status === 'active');
-  if (!active.length) return new Set(ms.filter((m) => m.status === 'shaping').slice(0, 1).map((m) => m.id));
-  const last = active.at(-1).id;
+  const first = active.length ? active : ms.filter((m) => m.status === 'shaping').slice(0, 1);
+  if (!first.length) return new Set();
+  const last = first.at(-1).id;
   const next = ms.find((m) => compareMilestones(m.id, last) > 0 && m.status !== 'closed' && m.status !== 'killed');
-  return new Set([...active.map((m) => m.id), ...(next ? [next.id] : [])]);
+  return new Set([...first.map((m) => m.id), ...(next ? [next.id] : [])]);
 }
 
 // Whether a thing blocks only milestones later than near: each id it names is held by shaping milestones only, none near.

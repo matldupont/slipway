@@ -5,7 +5,7 @@ status: draft
 
 # F-17 — Parallel plan: `pnpm status` names the work that can start now, who does it, and what waits on you
 
-Version: 0.9 (2026-12-14)
+Version: 0.10 (2026-12-15)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -102,6 +102,9 @@ readiness, checks or changed files, nor a branch.
 
 ## Contract
 
+Verified against: d23f9b0 2026-12-15 — 0.10's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
+`plan.mjs` and `ci/checks/meta/k1-frame.mjs`.
+
 Verified against: af1be39 2026-12-14 — 0.9's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
 and `github-state.mjs`.
 
@@ -180,35 +183,44 @@ Contents item is the owner's work and an agent's: the owner answers `/log-featur
 Each line status prints today keeps its action and reason, rewritten only where §4 says, and gains its facts. Paths
 in this table are the files the thing writes.
 
-| kind | the line today starts | who | blocks (rank) | waits on | files |
-|---|---|---|---|---|---|
-| `prd-review` | Run /review-doc docs/PRD.md | fresh session | the PRD's approval, which a milestone needs (2) | nothing | `docs/reviews/**` |
-| `prd-approve` | Resolve the review's findings | you | the PRD's approval, which the next milestone needs (2) | nothing | `docs/PRD.md` |
-| `agent-rows` | Fill each unfilled AGENT.md row | you | the skills that read them (5) | nothing | `AGENT.md` |
-| `risk-test` | (from Also unblocked) Test the untested value risks | you | what `riskBlocksSentence` names (2) | nothing | `docs/product/evidence/**`, `docs/product/FRAME.md` |
-| `build-ahead` | To build ahead of the risk | you | nothing: it is a choice, not owed (5) | nothing | `decisions.md`, `docs/product/FRAME.md` |
-| `risk-tracker` | File the issue that runs each untested value risk | you or an agent | the checks, once a milestone past the skeleton is underway (2) | nothing | `docs/product/FRAME.md` |
-| `skeleton` | (from Also unblocked) Activate the walking skeleton | agent | the skeleton milestone, which every later milestone builds on (2) | nothing | the skeleton's milestone file, each workspace package folder `discoverWorkspace()` reports, `package.json`, `pnpm-lock.yaml` (the owner, Q4) |
-| `register` | Review register / Review finding | you or an agent | the milestone its Blocks cell names when it is active (1); else nothing (5) | nothing | that review's file |
-| `feature-review` | Run /review-doc {doc} | fresh session | the feature's build tickets (3) | the `owed-citation` for that feature, when one is listed | `docs/reviews/**` |
-| `design` | {id} has no design item / {id}'s Gate | you or an agent | {id} going active (2) | nothing | `docs/milestones/**` |
-| `design-frame` | docs/product/FRAME.md does not say where | you | every shaping milestone's design check (2) | nothing | `docs/product/FRAME.md` |
-| `odd-id` | {file} has an id: line that is not text | you | nothing (5) | nothing | that milestone's file |
-| `existential` | Existential risk | you | the first bet ({id}) going active (2) | nothing | `docs/PRD.md`, `docs/product/FRAME.md` |
-| `open-decision` | Decide / Answer | you | nothing status reads (5) | nothing | `decisions.md` |
-| `owed-citation` | (F-15) Write what the decision … changes | you or an agent | the feature's review and build (3) | nothing; "its doc" when no doc carries the feature | that doc, or the milestone file |
-| `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` |
-| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | nothing (5) | nothing | `decisions.md` |
-| `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing (5) | nothing | that file |
-| `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines, ending `result on #m` where the check line has `→ #m`) | you or an agent; you for an owed check in staging or production (#682), and for a check whose line says `by: you` | the active milestone closing (1) | the check line's `after #m` (`#m`) or `after deploy` (`a deploy`); else, for an owed check, the item issue's open `Blocked by` numbers, or `an unknown issue` with why when status cannot read them; else nothing (#706). Status never clears an `after` part: its row waits until the part is removed | the active milestone's file |
-| `parked` | Parked: | nobody | nothing (5) | its tracker | none |
-| `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing (5) | nothing | that lesson's file, or the reviews file |
-| `shape` | (§3) Shape item {k} of {id} with /log-feature {id}#{k} | you and an agent | the milestone's next builds (1, sorted as §3 says) | nothing | `docs/milestones/**`, `docs/features/**`, `dev/features/**`, `docs/PRD.md`, `decisions.md` |
-| `github-unread`, `stale-claim`, `unplannable`, `review-unchecked`, `branches-unread` | (§5) | you | nothing (5), or §5's words | GitHub, or nothing | none |
-| `other-account` | (§5, #535) N pull requests from this repo's branches were opened by another account | you | nothing (5) | nothing | none |
-| `blocker-unknown`, `blocker-closed` | (§5, #607) Correct or remove #{n} on #{m}'s Blocked by line / #{m} is held: PR #{n} closed unmerged | you | nothing (5), in §5's words: never offered In parallel, always in Needs attention | nothing | none |
-| `item-not-found` | (§5, #607) Check item {k} of {id}: its issue #{n} is not found | you | the active milestone closing (1) | nothing | `docs/milestones/**` |
-| `merge`, `review-owed`, `red-check`, `needs-shape` | (§6) | §6 | §6 | §6 | §6 |
+| kind | the line today starts | who | blocks (rank) | waits on | files | backstop |
+|---|---|---|---|---|---|---|
+| `prd-review` | Run /review-doc docs/PRD.md | fresh session | the PRD's approval, which a milestone needs (2) | nothing | `docs/reviews/**` | R1 `review/missing` once the PRD leaves draft |
+| `prd-approve` | Resolve the review's findings | you | the PRD's approval, which the next milestone needs (2) | nothing | `docs/PRD.md` | follow-up #791 |
+| `agent-rows` | Fill each unfilled AGENT.md row | you | the skills that read them (5) | nothing | `AGENT.md` | follow-up #791 |
+| `risk-test` | (from Also unblocked) Test the untested value risks | you | what `riskBlocksSentence` names (2) | nothing | `docs/product/evidence/**`, `docs/product/FRAME.md` | K1 `risk/unresolved` when a milestone past the skeleton is underway |
+| `build-ahead` | To build ahead of the risk | you | nothing: it is a choice, not owed (5) | nothing | `decisions.md`, `docs/product/FRAME.md` | none needed: a choice, not owed |
+| `risk-tracker` | File the issue that runs each untested value risk | you or an agent | the checks, once a milestone past the skeleton is underway (2) | nothing | `docs/product/FRAME.md` | K1 `risk/untracked` once a milestone is underway |
+| `skeleton` | (from Also unblocked) Activate the walking skeleton | agent | the skeleton milestone, which every later milestone builds on (2) | nothing | the skeleton's milestone file, each workspace package folder `discoverWorkspace()` reports, `package.json`, `pnpm-lock.yaml` (the owner, Q4) | none needed: the Next line's own step |
+| `register` | Review register / Review finding | you or an agent | the milestone its Blocks cell names when it is active (1); else nothing (5) | nothing | that review's file | follow-up #791 |
+| `feature-review` | Run /review-doc {doc} | fresh session | the feature's build tickets (3) | the `owed-citation` for that feature, when one is listed | `docs/reviews/**` | P1 `spec/unreviewed`; R1 `review/owed` once a doc has reviews |
+| `design` | {id} has no design item / {id}'s Gate | you or an agent | {id} going active (2) | nothing | `docs/milestones/**` | DS1 `design/missing` and `gate/accessibility` when the milestone goes active |
+| `design-frame` | docs/product/FRAME.md does not say where | you | every shaping milestone's design check (2) | nothing | `docs/product/FRAME.md` | DS1 `frontend/unrecorded` when a milestone goes active |
+| `odd-id` | {file} has an id: line that is not text | you | nothing (5) | nothing | that milestone's file | follow-up #791 |
+| `existential` | Existential risk | you | the first bet ({id}) going active (2) | nothing | `docs/PRD.md`, `docs/product/FRAME.md` | follow-up #791; K1 `risk/overdue` when the PRD's Resolves by names a milestone |
+| `open-decision` | Decide / Answer | you | nothing status reads (5) | nothing | `decisions.md` | follow-up #791 |
+| `owed-citation` | (F-15) Write what the decision … changes | you or an agent | the feature's review and build (3) | nothing; "its doc" when no doc carries the feature | that doc, or the milestone file | follow-up #791 |
+| `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` | P1 `decision/awaits-outcome` on the pull request that closes the named issue |
+| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | nothing (5) | nothing | `decisions.md` | follow-up #791: DC1 warns, never fails |
+| `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing (5) | nothing | that file | K1 and F1 `placeholder/present` for FRAME.md and the PRD; follow-up #791 for other files |
+| `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines, ending `result on #m` where the check line has `→ #m`) | you or an agent; you for an owed check in staging or production (#682), and for a check whose line says `by: you` | the active milestone closing (1) | the check line's `after #m` (`#m`) or `after deploy` (`a deploy`); else, for an owed check, the item issue's open `Blocked by` numbers, or `an unknown issue` with why when status cannot read them; else nothing (#706). Status never clears an `after` part: its row waits until the part is removed | the active milestone's file | MS1 `checks/owed`, `checks/failed`, `checks/unreadable` on a closed milestone |
+| `parked` | Parked: | nobody | nothing (5) | its tracker | none | K1 `parked/deadline` once a milestone has closed (#612) |
+| `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing (5) | nothing | that lesson's file, or the reviews file | L1 `review/due` |
+| `shape` | (§3) Shape item {k} of {id} with /log-feature {id}#{k} | you and an agent | the milestone's next builds (1, sorted as §3 says) | nothing | `docs/milestones/**`, `docs/features/**`, `dev/features/**`, `docs/PRD.md`, `decisions.md` | none needed: the Next line's own step |
+| `github-unread`, `stale-claim`, `unplannable`, `review-unchecked`, `branches-unread` | (§5) | you | nothing (5), or §5's words | GitHub, or nothing | none | none needed: status reads them from GitHub on every online run |
+| `other-account` | (§5, #535) N pull requests from this repo's branches were opened by another account | you | nothing (5) | nothing | none | none needed: status reads it from GitHub on every online run |
+| `blocker-unknown`, `blocker-closed` | (§5, #607) Correct or remove #{n} on #{m}'s Blocked by line / #{m} is held: PR #{n} closed unmerged | you | nothing (5), in §5's words: never offered In parallel, always in Needs attention | nothing | none | none needed: status reads them from GitHub on every online run |
+| `item-not-found` | (§5, #607) Check item {k} of {id}: its issue #{n} is not found | you | the active milestone closing (1) | nothing | `docs/milestones/**` | follow-up #791 |
+| `merge`, `review-owed`, `red-check`, `needs-shape` | (§6) | §6 | §6 | §6 | §6 | §6; `red-check` is held by the pull request's own failing check, `review-owed` by P1 `spec/unreviewed`, the rest none needed |
+
+**Backstop** (#612) is what holds the kind while it is open: the check that fails, `none needed` and why, or the
+follow-up #791, which gives the kind a deadline or records the owner's no. `KINDS` in `ci/checks/lib/owed.mjs` carries
+it as each row's `backstop`, and a test fails on a kind with none.
+
+**The milestone a thing blocks** (#612). A thing that blocks a milestone going active or closing carries that
+milestone's id in `blocks.milestone`: `design` its milestone, `existential` the first bet, `risk-test` the shaping
+milestones it holds (none once a milestone past the skeleton is underway), `register` each milestone its Blocks cell
+names. §3 folds a thing whose every milestone is later than near.
 
 The F-15 lines keep their wording (three reviews fixed it); `decision-lines.mjs` returns each as an owed thing
 whose `text` is today's line less its two closing sentences, which §1 rebuilds from `blocks` and `waits` to the same
@@ -227,13 +239,13 @@ One zero-dependency module with no `process.exit`. Status and `ci/work-order.mjs
 status name the same main step and picks in the same order (the owner, Q2 and AR-2):
 
 ```js
-plan({ main, owed, leaves, inProgress, shape, online }) → { main, parallel: [...picks], rest: [...owed] }
+plan({ main, owed, leaves, inProgress, shape, online, milestones }) → { main, parallel: [...picks], rest: [...owed], later: [...owed] }
 ```
 
 A pick is an owed thing or a ready leaf. `main`: the main step as §4 gives it, `{ who, files, issue? }`. `owed`: §1's
 things. `leaves`: the active milestone's leaves (ready or not, each with `touches` and whether it is claimed), empty
 offline. `inProgress`: one `{ key, files }` for each piece of work in progress (§2), empty offline. `shape`: the first unstarted
-Contents item, or null. `online`: whether GitHub was read.
+Contents item, or null. `online`: whether GitHub was read. `milestones`: every milestone's `{ id, status }`.
 
 **The main step, online,** on an active milestone with a numbered id, by work-order's order (the owner, AR-1): the
 first ready leaf, in Contents then sub-issue order, that nothing claims and that overlaps no work in progress. Shaping
@@ -265,7 +277,16 @@ parallel holds at most 2. `PICKS` in `ci/work-order.mjs` becomes this module's `
 **Offline,** work in progress is not known. A pick offered while `online` is false ends with `Status did not read open
 pull requests, so check them for the same files first.` before `It blocks`.
 
-`rest` is every owed thing not taken, in today's Needs attention order; a startable thing left out by the cap or the
+**Later milestones fold** (#612, D-050). Near is the active milestone and the next one after it, in id order, that is neither closed
+nor killed; with none active, the first shaping milestone and the next one after it, the same two-milestone window. A
+milestone's activation is a deadline, so what it needs shows before it goes active, and §4's existential-risk test is
+still offered beside a shaping skeleton. An owed thing whose
+`blocks.milestone` names only milestones later than near, each of them shaping, goes to `later`: it is never a
+candidate, so never a pick, and never in `rest`. A thing that names a near milestone, a closed or killed one, or one no
+file has is not later, and is planned as before. Ids compare as the readers compare them (`compareMilestones`), so
+M1.1 sits between M1 and M2. A thing that waits on a folded thing still waits on it.
+
+`rest` is every owed thing not taken and not folded, in today's Needs attention order; a startable thing left out by the cap or the
 person rule carries `It can start now, after the steps above.`, and is never dropped (the owner, Q2 and Q4).
 
 ### §4 What status prints
@@ -285,9 +306,17 @@ person rule carries `It can start now, after the steps above.`, and is never dro
 
 ## Needs attention
 - {rest, each line in §1's form}
+- {n} items for later milestones ({ids}).
 ```
 
 **In parallel** replaces Also unblocked, which is removed (the owner, Q4). With nothing taken it is not printed.
+
+**The fold line** (#612) is the last line of Needs attention, printed when §3's `later` holds anything: the things
+that block only milestones later than near. Near is two milestones: the active one and the next after it that is
+neither closed nor killed; with none active, the first shaping one and the next after it. The line is
+`{n} items for later milestones ({ids}).`, `1 item` for one, and `a later milestone ({id})` for one id. It counts every
+folded thing, so none is dropped, and names each milestone they block, in id order. With nothing else listed it takes
+the place of `nothing`.
 
 **The Next line** keeps F-16 §2's text for every case but these. The who column is what the person rule reads (§1):
 
@@ -762,6 +791,16 @@ Then  In parallel lists "(you)" scheduling that risk's test, naming M2 going act
 Given a parked question with a tracker
 Then  it is in Needs attention saying nothing is to do now and naming the tracker, and there is no In parallel
 
+Given M1 active, M2 shaping, and M3 shaping with no design item and no accessibility line (#612)
+When  node ci/status.mjs <root>
+Then  Needs attention ends "2 items for a later milestone (M3).", and neither M3 line is listed or in In parallel
+
+Given the same plan with M1 closed and M2 active
+Then  both M3 lines are listed in full, and there is no fold line
+
+Given each kind in KINDS
+Then  it has a backstop: a check, none needed and why, or #791
+
 Given two owed things where one waits on the other (an owed citation, and the review of the same feature)
 Then  only the first is in In parallel; the second is in Needs attention, waiting on the first
 
@@ -893,7 +932,7 @@ Then  it exits 0
 ## Verify
 
 ```
-node scripts/plan.test.mjs                                # §3's rules, one test each                      (step 1)
+node scripts/plan.test.mjs                                # §3's rules, one test each; near, the fold and each kind's backstop (#612)
 node ci/checks/meta/s1-status.mjs ci/fixtures/status      # every status case, the five new ones included  (step 2)
 node scripts/skills.test.mjs                              # I1's Touches: warning, intake and skills        (step 3)
 node scripts/github-state.test.mjs                        # §5–§7 from recorded answers, #535's count        (step 4)
@@ -1033,3 +1072,5 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
 - 2026-12-14 · MODIFIED · 0.9 (#772): an item issue left open over closed sub-issues is named, for closing or for its
   owed checks (§4); an item issue in another repository holds the close row; §4's close row says each item's own issue
   is closed, as #767 built it (AR-2 of the 0.8 review). The other-repository hold is AR-2 of the 0.7 review.
+- 2026-12-15 · MODIFIED · 0.10 (#612): a `backstop` column on §2's table, each kind's `blocks.milestone`, §3's
+  `later` and near, and §4's fold line. D-050 records that a folded thing is never In parallel.
