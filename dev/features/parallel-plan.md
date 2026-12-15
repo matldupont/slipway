@@ -1073,4 +1073,5 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   owed checks (§4); an item issue in another repository holds the close row; §4's close row says each item's own issue
   is closed, as #767 built it (AR-2 of the 0.8 review). The other-repository hold is AR-2 of the 0.7 review.
 - 2026-12-15 · MODIFIED · 0.10 (#612): a `backstop` column on §2's table, each kind's `blocks.milestone`, §3's
-  `later` and near, and §4's fold line. D-050 records that a folded thing is never In parallel.
+  `later` and near, and §4's fold line. The decision on status's GitHub read (D-050) records that a folded thing is never
+  In parallel.
