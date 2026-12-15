@@ -150,6 +150,8 @@ export function collect(root, gh) {
     if (i.issue === null || i.foreign) continue;
     const top = byNumber.get(i.issue);
     const subs = top?.subIssues?.nodes ?? [];
+    // Closed sub-issues do not finish an item whose own issue is still open (#775).
+    i.open = Boolean(top) && statusOf(top) === 'open';
     i.leaves = !top ? [{ n: i.issue, missing: true }] : (subs.length ? subs : [top]).map(leaf);
     // The item's issue is its only row: the row says what is owed, whatever the issue's state.
     if (top && !subs.length && i.owes.length) i.leaves[0].owes = i.owes;
@@ -211,7 +213,7 @@ function itemHtml(repo, milestone, i) {
   ].join('\n');
 }
 
-const finished = (i) => i.issue !== null && !i.foreign && !i.owes.length && i.leaves.every((l) => !l.missing && (l.status === 'done' || l.status === 'dropped'));
+const finished = (i) => i.issue !== null && !i.foreign && !i.open && !i.owes.length && i.leaves.every((l) => !l.missing && (l.status === 'done' || l.status === 'dropped'));
 
 // `refresh` (seconds) asks an open tab to reload itself, with a tag and no script; `failed` is why the last
 // refresh did not happen, shown above a page whose content is the last good one.
