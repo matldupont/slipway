@@ -489,9 +489,9 @@ files `pnpm status` lists it from.
 - **The parts.** The question comes first. The working assumption, the cost if wrong and a tracker (an issue, or a
   decision id) are required. `by M<n>` names the milestone it must be answered by, and `M<n>.<k>` counts (`by M1.1`).
   It is a part of its own, between `·` marks; the words "by M2" inside the question are not a deadline.
-- **When `by` is required.** Once any milestone has `status: closed`, the frame check (`K1`) fails three kinds of
-  parked question: one with no `by` part, one whose `by` names a closed or killed milestone, and one whose `by` names a
-  milestone no file in `docs/milestones` has. Two `by` parts in one marker fail at any time, and so does a `by` part
+- **When `by` is required.** Once any milestone has `status: closed`, the frame check (`K1`) fails a parked question
+  with no `by` part. It also fails one whose `by` names a closed or killed milestone, or a milestone no file in
+  `docs/milestones` has. Two `by` parts in one marker fail at any time, and so does a `by` part
   that names no milestone.
 - **Closing a milestone.** Each parked question naming it is answered, or the owner names a later milestone for its `by`, in the
   pull request that closes it (`/close-milestone` §2).
