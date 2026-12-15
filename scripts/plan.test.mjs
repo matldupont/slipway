@@ -327,6 +327,13 @@ test('later: a milestone no file has, a closed or a killed one, or two files for
   assert.deepEqual(run({ owed: [owe('design', { key: 'd', milestone: ['M4'] })] }).later, [], 'no milestones read');
 });
 
+test('later: a shaping milestone before near, or with nothing near, is never later', () => {
+  const ms = M('M1:closed M1.1:shaping M2:active M3:shaping M4:shaping');
+  for (const id of ['M1.1', 'M3']) assert.deepEqual(run({ owed: [owe('design', { key: id, milestone: [id] })], milestones: ms }).later, [], id);
+  assert.deepEqual(keys(run({ owed: [owe('design', { key: 'M4', milestone: ['M4'] })], milestones: ms }).later), ['M4']);
+  assert.deepEqual(run({ owed: [owe('design', { key: 'x', milestone: ['M4'] })], milestones: M('M1:closed M4:killed') }).later, []);
+});
+
 test('later: a thing waiting on a folded thing still waits on it', () => {
   const ms = M('M1:active M2:shaping M3:shaping');
   const folded = owe('design', { key: 'design:m3', milestone: ['M3'] });

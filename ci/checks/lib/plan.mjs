@@ -52,8 +52,10 @@ export function near(milestones = []) {
   return new Set([...first.map((m) => m.id), ...(next ? [next.id] : [])]);
 }
 
-// Whether a thing blocks only milestones later than near: each id it names is held by shaping milestones only, none near.
+// Whether a thing blocks only milestones later than near: each id it names comes after every near one in order, and is
+// held by shaping milestones only. With nothing near, nothing is later.
 const laterThan = (milestones, nearIds) => {
+  const last = [...nearIds].sort(compareMilestones).at(-1);
   const statuses = new Map();
   for (const m of Array.isArray(milestones) ? milestones : []) {
     const id = m !== null && typeof m === 'object' ? milestoneId(m.id) : null;
@@ -62,7 +64,8 @@ const laterThan = (milestones, nearIds) => {
   return (t) => {
     const ids = t.blocks?.milestone;
     return Array.isArray(ids) && ids.length > 0
-      && ids.every((id) => !nearIds.has(id) && (statuses.get(id) ?? []).length > 0 && statuses.get(id).every((s) => s === 'shaping'));
+      && last !== undefined
+      && ids.every((id) => compareMilestones(id, last) > 0 && (statuses.get(id) ?? []).length > 0 && statuses.get(id).every((s) => s === 'shaping'));
   };
 };
 

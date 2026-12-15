@@ -129,15 +129,19 @@ const add = (where, detail) => findings.push({ where, detail });
 // also the milestone it must be answered by (#612). Read in every file status lists parked questions from
 // (lib/doc-files.mjs), each with comments blanked and a marker whole inside inline code dropped, as FRAME.md is.
 const closedAny = milestones.some((m) => m.fm?.status === 'closed');
-const statusOf = new Map(milestones.filter((m) => milestoneId(m.fm?.id)).map((m) => [milestoneId(m.fm.id), m.fm.status]));
+// Every status an id has: two files with one id (MS1's id/duplicate) count as closed when either is.
+const statusOf = new Map();
+for (const m of milestones) if (milestoneId(m.fm?.id)) statusOf.set(milestoneId(m.fm.id), [...(statusOf.get(milestoneId(m.fm.id)) ?? []), m.fm.status]);
+const ended = (id) => ['closed', 'killed'].find((s) => statusOf.get(id).includes(s));
 const BY = new RegExp(`^by\\s+(${MILESTONE_ID})$`, 'i');
 const docs = docFiles(root);
 for (const file of docs) {
   const relFile = relative(root, file).split(sep).join('/');
-  const body_ = relFile === rel ? text : placeholderText(readFileSync(file, 'utf8'));
-  for (const m of body_.matchAll(/\[PARKED:([^\]]*)\]/g)) {
+  // One line at a time, as status reads them: a marker left open on one line never takes in the next one.
+  const lines = (relFile === rel ? text : placeholderText(readFileSync(file, 'utf8'))).split(/\r?\n/);
+  for (const [i, line] of lines.entries()) for (const m of line.matchAll(/\[PARKED:([^\]]*)\]/g)) {
     const body = m[1];
-    const at = `${relFile}:${body_.slice(0, m.index).split('\n').length}`;
+    const at = `${relFile}:${i + 1}`;
     const shown = `"${excerpt(body)}" (${at})`;
     const missing = [
       !/\bassume:\s*\S/i.test(body) && 'assume: <what you build on>',
@@ -159,8 +163,8 @@ for (const file of docs) {
             ? 'names no milestone it must be answered by, and a milestone has closed: add a by M<n> part naming a milestone that is not closed'
             : !statusOf.has(id)
               ? `is due by ${id}, which no file in docs/milestones has: name a milestone that exists`
-              : statusOf.get(id) === 'closed' || statusOf.get(id) === 'killed'
-                ? `is due by ${id}, which is ${statusOf.get(id)}: answer it, or move its by part to a later milestone`
+              : ended(id)
+                ? `is due by ${id}, which is ${ended(id)}: answer it, or ask the owner for a later milestone to name in its by part`
                 : null;
     if (why) add(`${at}#parked/deadline`, `parked question ${shown} ${why}`);
   }
