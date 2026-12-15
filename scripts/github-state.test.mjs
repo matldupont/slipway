@@ -612,6 +612,20 @@ test('an open item issue with no check left is named for closing, and never whil
   const away = openItem();
   away.issues[1].subIssues = away.issues[1].subIssues.map((s) => (s.number === 15 ? { ...s, repo: 'other/repo' } : s));
   assert.doesNotMatch(run(away).next, /^Close #/);
+  // Nor one with more than 50 sub-issues, whose others status never read.
+  const many = openItem();
+  many.issues[1] = { ...many.issues[1], subTotal: 51 };
+  assert.doesNotMatch(run(many).next, /^Close #/);
+  // Another repository's #11 is not this repository's: only the item of this one is named.
+  assert.doesNotMatch(run(openItem(), { dir: root({ contents: [CONTENTS[0], '2. Away slice (F-02) · other/repo#11', CONTENTS[2], '4. Steps (F-05) · #16'] }) }).next, /^Close #11/);
+});
+
+test('the owed-check line passes over an item with no check line only while an owed item issue is open (#772)', () => {
+  // Offline, nothing says an item issue is open: the item with no check line keeps the old line (#682).
+  const contents = [CONTENTS[0], CONTENTS[1], OWED, CONTENTS[2]];
+  assert.doesNotMatch(run(openItem(), { dir: root({ contents }), flags: [] }).next, /owed check/);
+  // Online, the item that owes is closed and the open one has no check line: the open one is named.
+  assert.equal(run(openItem(), { dir: root({ contents: [CONTENTS[0], CONTENTS[1], CONTENTS[2], OWED] }) }).next, CLOSE_11);
 });
 
 test('an item whose issue is in another repository keeps the milestone from reading as done (#772)', () => {

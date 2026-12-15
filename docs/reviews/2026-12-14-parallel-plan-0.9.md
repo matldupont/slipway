@@ -63,7 +63,7 @@ only a number read from the milestone file and checked against GitHub's answer, 
 | ID | Finding | Sev | Owner | Blocks | Tracker |
 |---|---|---|---|---|---|
 | AR-1 | When the close row or the Close row is held back, Next falls to the Clear row, which points an agent at lines that do not exist; Known limitations says the owner runs /close-milestone instead | S2 | owner | none | #787 |
-| AR-2 | The owed-checks row passes over an open, closable item issue and ends "Then run /close-milestone", and no line names that issue | S3 | owner | none | |
+| AR-2 | The owed-checks row passes over an open, closable item issue and ends "Then run /close-milestone", and no line names that issue | S3 | owner | none | #787 |
 | AR-3 | The Close row does not say which issue it names when several qualify, and its limitation names branches but not a collaborator's linked pull request | S3 | author | none | #787 |
 | AR-4 | The close row's "an item that moved aside" reads as one more case that holds the row, not the exception it is | S3 | author | none | #787 |
 | AR-5 | §9's list of Next rows and its recorded-answer cases do not name the Close row or the other-repository hold | S3 | author | none | #787 |

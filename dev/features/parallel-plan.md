@@ -732,6 +732,10 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - An item whose issue is in another repository is not read, so it holds the close row even once that issue is closed,
   as a sub-issue in another repository does. Next then prints the Clear row and no line names that item (#787; AR-1 of the
   0.9 review). The owner runs `/close-milestone` by hand.
+- The owed-check row passes over an item with no check line while an item issue with an owed check is open, so its
+  last sentence, "Then run /close-milestone", can come while another item's issue is open or in another repository;
+  that row follows once the checks have run (#787; AR-2 of the 0.9 review). An item marked with this repository's own
+  `owner/name#n` is taken as another repository's.
 - The row that closes an item issue reads no branch: it can name an issue a branch with no pull request is still
   working on, or one a collaborator's open pull request closes.
 - When the close row or the row that closes an item issue is held by an open pull request of yours naming the item
