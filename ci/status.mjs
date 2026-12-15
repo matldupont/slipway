@@ -557,7 +557,7 @@ let riskNamed = null;
 // folder, and the root manifest and lockfile (F-17 §2).
 const skeletonShaping = ms.find((m) => m.kind === 'skeleton' && m.status === 'shaping');
 const skeletonFiles = skeletonShaping ? [`docs/milestones/${skeletonShaping.file}`, ...packageDirs.map((d) => `${d}/**`), 'package.json', 'pnpm-lock.yaml'] : null;
-// The main step as the planner reads it (F-17 §4): the Next line, who does it (the step list's word, or `you`), and the files
+// The main step as the planner reads it (F-17 §4): the Next line, who does it (the step list's word, `you`, `you or an agent`, or `nobody`), and the files
 // it writes (null when unknown); `kind: 'shape'` marks the step that shapes a Contents item.
 const main = (text, who, files, extra = {}) => ({ text, who, files, ...extra });
 const CLOSING_FILES = ['docs/**', 'decisions.md', 'process/lessons/**', 'docs/features/**', 'dev/features/**'];

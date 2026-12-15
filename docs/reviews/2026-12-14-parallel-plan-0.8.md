@@ -61,11 +61,11 @@ and the Fit's line range and counts (AR-9) now match the code. The caps paragrap
 |---|---|---|---|---|---|
 | AR-1 | The Wait row prints "You." while its who is `nobody`, so In parallel can list a "(you)" item beside it | S2 | owner | none | |
 | AR-2 | The close row omits that each item's own issue must be closed; as built that state gives the Clear row | S2 | author | none | #772 |
-| AR-3 | §5's all-or-nothing paragraph now says both that a `b{k}` alias is kept and that any other `NOT_FOUND` fails | S3 | author | none | |
-| AR-4 | What an open pull request holds, and what the read keeps of a body, are stated too narrowly in three places | S3 | author | none | |
+| AR-3 | §5's all-or-nothing paragraph now says both that a `b{k}` alias is kept and that any other `NOT_FOUND` fails | S3 | author | none | #786 |
+| AR-4 | What an open pull request holds, and what the read keeps of a body, are stated too narrowly in three places | S3 | author | none | #786 |
 | AR-5 | "The Clear row writes no file" is asserted; clearing an outside blocker writes files the plan cannot see | S3 | owner | none | |
-| AR-6 | Acceptance and §9 do not ask for what 0.8 and #774 changed | S3 | author | none | |
-| AR-7 | §2's table and §5's quoted lines still differ from the code in a few words | S3 | author | none | |
+| AR-6 | Acceptance and §9 do not ask for what 0.8 and #774 changed | S3 | author | none | #786 |
+| AR-7 | §2's table and §5's quoted lines still differ from the code in a few words | S3 | author | none | #786 |
 | AR-8 | The new `Verified against:` line names a commit that does not hold the Wait and Clear code | S3 | author | none | |
 
 Tracker is the issue (`#n`), `OD-` or `D-` id a finding became, filled when the owner files it — so the

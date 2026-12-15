@@ -735,7 +735,7 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - More than 100 changed files, or a changed path outside the safe pattern, also makes a pull request hold every file, and
   no `Touches:` line frees it.
 - The Clear row is taken as reading what holds each issue. Building a blocker outside the milestone counts as work in
-  progress only once it has a pull request.
+  progress only once your own pull request for it is open.
 - The timed run with an active milestone and sub-issues was made on a project on slipway, inside the budget; its figures
   stay out of this repository (#761).
 
