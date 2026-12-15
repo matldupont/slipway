@@ -695,3 +695,18 @@ test('the item the Close row names gets no line of its own, and the next one doe
   assert.equal(held.length, 1, r.stdout);
   assert.match(held[0], /^- \(you\) Close #16 \(item 3 of M2\), or file what is left on it as a sub-issue\. Every sub-issue of it is closed\. /);
 });
+
+test('a closed item issue with a sub-issue in another repository is named too, and no held line is offered In parallel (#787)', () => {
+  const w = closed(openItem());
+  w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 15 ? { ...s, repo: 'other/repo' } : s));
+  const r = run(w);
+  assert.match(r.next, /^Clear what holds M2's open issues\./);
+  assert.equal(heldLines(r).length, 1, r.stdout);
+  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository/);
+  // Held lines have unknown files, so they stand in Needs attention and never beside the main step.
+  assert.equal(beside(r).includes('Check #11'), false, r.stdout);
+  assert.ok(r.lines.indexOf('## Needs attention') < r.lines.findIndex((l) => l.includes('Check #11')));
+  // Three or more pull requests are named by their count past three.
+  const many = run({ ...openItem(), mine: [20, 21, 22, 23].map((n) => pr(n, { isDraft: true, body: 'Part of #11' })) });
+  assert.match(heldLines(many)[0], /^- \(you\) Finish #\d+, #\d+, #\d+ and 1 more, which name #11/);
+});

@@ -102,7 +102,7 @@ readiness, checks or changed files, nor a branch.
 
 ## Contract
 
-Verified against: 4b120a8 2026-12-15 — 0.11's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
+Verified against: 4b8873b 2026-12-15 — 0.11's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
 and `ci/checks/lib/owed.mjs`.
 
 Verified against: d23f9b0 2026-12-15 — 0.10's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
@@ -340,7 +340,7 @@ the place of `nothing`.
 
 **Which row, on an active milestone:** online, a ready leaf that can be offered; else shaping the first unstarted item; else the owed checks; else, online, closing an item issue, close the milestone, Clear, Finish, Wait, in that order; else GitHub not read.
 
-**What holds the close row, in words** (#787). Online, with no leaf open, each live item that keeps Next from naming an issue to close, or from saying to close the milestone, gets one `item-held` line in Needs attention, whatever row Next is: an item whose issue is in another repository (`Check item {k} of {id}: its issue is in another repository, which status does not read. Close it there, then run /close-milestone.`); an item issue with a sub-issue in another repository; an item issue an open pull request of yours names (`Finish #{p}, which names #{n} (item {k} of {id}). Then close #{n}, or file what is left on it as a sub-issue.`, naming up to three pull requests); and an open item issue the Close row does not name because an item issue owes a check, or because it is not the first that qualifies (`Close #{n} (item {k} of {id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed`, with `; do it once the owed checks have run` when one is owed). An item issue with more than 50 sub-issues keeps its `unplannable` line, and an item issue that owes a check keeps the owed-check line: neither gets a second. The lines hold numbers and fixed words only (§7). The Clear row's "the lines below say what each waits on" is then true when only the close row is held.
+**What holds the close row, in words** (#787). Online, with no leaf open, each live item that keeps Next from naming an issue to close, or from saying to close the milestone, gets one `item-held` line in Needs attention, whatever row Next is: an item whose issue is in another repository (`Check item {k} of {id}: its issue is in another repository, which status does not read. Close it there, then run /close-milestone.`); an item issue, open or closed, with a sub-issue in another repository; an item issue an open pull request of yours names (`Finish #{p}, which names #{n} (item {k} of {id}). Then close #{n}, or file what is left on it as a sub-issue.`, naming up to three pull requests); and an open item issue the Close row does not name because an item issue owes a check, or because it is not the first that qualifies (`Close #{n} (item {k} of {id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed`, with `; do it once the owed checks have run` when one is owed). An item issue with more than 50 sub-issues keeps its `unplannable` line, and an item issue that owes a check keeps the owed-check line: neither gets a second. The lines hold numbers and fixed words only (§7).
 
 **Only the owner's open pull requests are named** (the owner, 2026-12-14). The Finish row lists the open leaves those pull requests name, then the pull requests that name no open leaf. A claim holds its leaf (§5) and is never named.
 

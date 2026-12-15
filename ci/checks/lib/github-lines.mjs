@@ -210,7 +210,8 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
   if (!openLeaf.size) {
     away.forEach((k, at) => things.push(owe('item-held', { key: `item-held:away:${at}` }, `Check item ${k} of ${id}: its issue is in another repository, which status does not read. Close it there, then run /close-milestone.`)));
     const named = open.some((i) => owes.has(i.issue)) ? null : closable[0];
-    for (const i of open) {
+    // A closed item issue with a sub-issue in another repository holds the close row too, so it is listed with the open ones.
+    for (const i of data.items.filter((x) => x.found && (x.status === 'open' || x.elsewhere))) {
       if (i.unplannable || owes.has(i.issue) || i.issue === named) continue;
       const k = itemOf.get(i.issue) ?? 'number unreadable';
       const by = data.prs.filter((p) => p.names.includes(i.issue)).map((p) => p.n);
