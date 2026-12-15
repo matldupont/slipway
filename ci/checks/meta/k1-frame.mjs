@@ -15,7 +15,10 @@
 // Once any milestone is closed, every parked question names the milestone it must be answered by (#612):
 //   parked/deadline        it has no `by M<n>` part, or its part names a closed or killed milestone, or one no file in
 //                          docs/milestones has. Closing a milestone a question names fails here until the question is
-//                          answered or moved to a later milestone (/close-milestone §2).
+//                          answered, or the owner names a later milestone for it (/close-milestone §2).
+//   parked/unread          FRAME.md holds a parked marker and is reached through a link, which status does not read.
+//   parked/unclosed        a line opens a parked marker and does not close it: status reads a question on one line
+//                          only, so a wrapped marker would be read by neither.
 //   risk/header            the Risks table has no readable column for ID, Category, Threshold or Result:
 //                          a renamed header whose template position another column holds, or whose
 //                          position an added column has shifted. Reported before any milestone, since
@@ -134,9 +137,12 @@ const statusOf = new Map();
 for (const m of milestones) if (milestoneId(m.fm?.id)) statusOf.set(milestoneId(m.fm.id), [...(statusOf.get(milestoneId(m.fm.id)) ?? []), m.fm.status]);
 const ended = (id) => ['closed', 'killed'].find((s) => statusOf.get(id).includes(s));
 const BY = new RegExp(`^by\\s+(${MILESTONE_ID})$`, 'i');
-// FRAME.md is read as every other K1 rule reads it, a link included: docFiles() follows none, and its questions are never skipped.
+// Parked questions are read through no link, as status reads them (docFiles()). A FRAME.md reached through one is said
+// to be unread, never passed in silence.
 const docs = docFiles(root);
-if (!docs.some((f) => relative(root, f).split(sep).join('/') === rel)) docs.unshift(path);
+if (!docs.some((f) => relative(root, f).split(sep).join('/') === rel) && /\[PARKED:/.test(text)) {
+  add('FRAME.md#parked/unread', `${rel} is reached through a link, so its parked questions were not read, and pnpm status does not list them: make it a regular file`);
+}
 for (const file of docs) {
   const relFile = relative(root, file).split(sep).join('/');
   // One line at a time, as status reads them: a marker left open on one line never takes in the next one.
@@ -152,23 +158,27 @@ for (const file of docs) {
     ].filter(Boolean);
     if (missing.length) add(`${relFile === rel ? 'FRAME.md' : at}#parked/incomplete`, `parked question ${shown} is missing ${missing.join(', ')}`);
     // The question is the first part; a later part that starts with `by` is its deadline.
-    const bys = body.split('·').slice(1).map((p) => p.trim()).filter((p) => /^by\s/i.test(p));
+    const bys = body.split('·').slice(1).map((p) => p.trim()).filter((p) => /^by(?![-\w])/i.test(p));
     const by = bys.length === 1 ? BY.exec(bys[0])?.[1] : undefined;
     const id = by && milestoneId(by);
     const why = bys.length > 1
-      ? `has ${bys.length} by parts: keep one, naming the milestone it must be answered by`
+      ? `has ${bys.length} by parts: keep one, the milestone the owner says it is due by`
       : bys.length === 1 && !id
-        ? `has a by part that names no milestone: write it as by M<n>, as in by M3 or by M1.1`
+        ? `has a by part that names no milestone: write the milestone the owner says as by M<n>, as in by M3 or by M1.1`
         : !closedAny
           ? null
           : !id
             ? 'names no milestone it must be answered by, and a milestone has closed: ask the owner which milestone it is due by, and add it as a by M<n> part'
             : !statusOf.has(id)
-              ? `is due by ${id}, which no file in docs/milestones has: name a milestone that exists`
+              ? `is due by ${id}, which no file in docs/milestones has: ask the owner which milestone it is due by`
               : ended(id)
                 ? `is due by ${id}, which is ${ended(id)}: answer it, or ask the owner for a later milestone to name in its by part`
                 : null;
     if (why) add(`${at}#parked/deadline`, `parked question ${shown} ${why}`);
+  }
+  // A marker opened and not closed on its line: read by nothing, so never a silent pass.
+  for (const [i, line] of lines.entries()) if (line.replace(/\[PARKED:[^\]]*\]/g, '').includes('[PARKED:')) {
+    add(`${relFile}:${i + 1}#parked/unclosed`, `a parked question opens on ${relFile}:${i + 1} and has no closing ] on that line: keep it on one line, as pnpm status reads it, so its parts are checked`);
   }
 }
 
