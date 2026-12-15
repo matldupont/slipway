@@ -67,14 +67,14 @@ finding.
 
 | ID | Finding | Sev | Owner | Blocks | Tracker |
 |---|---|---|---|---|---|
-| AR-1 | A missing design item is folded until the milestone before its own goes active, when the only places left to add it are the active milestone or a new inserted one | S2 | owner | none | |
-| AR-2 | §10 does not say the page passes `milestones` to `plan()`; without it nothing folds there, and the page and status can name different picks | S2 | author | Build map step 5 | |
-| AR-3 | The new Acceptance block on backstops cannot fail on a wrong backstop: its test accepts any string shaped like a check code | S2 | author | none | |
-| AR-4 | The owed-checks row's backstop names MS1 `checks/failed`, which MS1 does not report; and `checks/unreadable` is not limited to a closed milestone | S3 | author | none | |
-| AR-5 | The new `Verified against:` line names d23f9b0, which holds none of the code it says was read (second round running) | S3 | author | none | |
-| AR-6 | Lines outside the change still say Needs attention has one exception, and §8 does not name D-050's 2026-12-15 line; near is defined three times | S3 | author | none | |
-| AR-7 | Verify and §9 do not name the two new status fixtures, and the plan.test line lost its `(step 1)` | S3 | author | none | |
-| AR-8 | A parked question now names the milestone it is due by, yet `parked` carries no `blocks.milestone`, so it never folds | S3 | owner | none | |
+| AR-1 | A missing design item is folded until the milestone before its own goes active, when the only places left to add it are the active milestone or a new inserted one | S2 | owner | none | declined |
+| AR-2 | §10 does not say the page passes `milestones` to `plan()`; without it nothing folds there, and the page and status can name different picks | S2 | author | Build map step 5 | #786 |
+| AR-3 | The new Acceptance block on backstops cannot fail on a wrong backstop: its test accepts any string shaped like a check code | S2 | author | none | #612 |
+| AR-4 | The owed-checks row's backstop names MS1 `checks/failed`, which MS1 does not report; and `checks/unreadable` is not limited to a closed milestone | S3 | author | none | #612 (owed.mjs), #786 (§2) |
+| AR-5 | The new `Verified against:` line names d23f9b0, which holds none of the code it says was read (second round running) | S3 | author | none | #786 |
+| AR-6 | Lines outside the change still say Needs attention has one exception, and §8 does not name D-050's 2026-12-15 line; near is defined three times | S3 | author | none | #786 |
+| AR-7 | Verify and §9 do not name the two new status fixtures, and the plan.test line lost its `(step 1)` | S3 | author | none | #786 |
+| AR-8 | A parked question now names the milestone it is due by, yet `parked` carries no `blocks.milestone`, so it never folds | S3 | owner | none | #786 |
 
 Tracker is the issue (`#n`), `OD-` or `D-` id a finding became, filled when the owner files it — so the
 finding and the work that resolves it point at each other.
@@ -82,6 +82,11 @@ finding and the work that resolves it point at each other.
 ## Findings
 
 ### AR-1 — A missing design item is folded past the point where it can still go in a milestone of its own
+
+**Declined (2026-12-15, #612).** The design line offers the milestone's own item 1 as well as an earlier milestone:
+"add one to an earlier milestone, or as its item 1", and `designBefore` (`ci/checks/lib/design.mjs`) counts the
+target's own first design item before it looks at any earlier milestone. A folded M3 design item can still go in as
+M3's item 1 while M3 shapes, so it is not left without a place.
 
 **Where:** F-17 §2, "The milestone a thing blocks" (lines 220–223), and §3, "Later milestones fold" (lines 280–287).
 
