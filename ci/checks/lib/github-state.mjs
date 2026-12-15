@@ -6,8 +6,8 @@
 //   node ci/checks/lib/github-state.mjs <root> [<item issue numbers, comma separated>]
 //
 // GitHub holds other people's text. Nothing of a title, a label, a branch name, a check or a body leaves this file: the
-// model holds numbers, booleans, validated ids and versions, and changed paths, which status uses only for the overlap
-// test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it. Of a pull request
+// model holds numbers, booleans, validated ids and versions, and changed paths and the `Touches:` entries of the issues
+// a pull request closes, which status uses only for the overlap test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it. Of a pull request
 // by anyone but the owner, two fields are read, for a count (#535's), and nothing else.
 
 import { realpathSync } from 'node:fs';
@@ -39,7 +39,10 @@ class Fail extends Error {
 }
 
 const CAP_LINE = 500;
-const cut = (t) => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => l.slice(0, CAP_LINE)).join('\n') : '');
+const cut = (t, mark = '') => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => (l.length > CAP_LINE ? l.slice(0, CAP_LINE) + mark : l)).join('\n') : '');
+// `Touches:` from a cut body. A cut line ends in a mark no path holds, so a cut inside the Touches part reads as
+// unknown, never as a shorter list; a cut after that part changes nothing.
+const touchesOf = (body) => touches(cut(body, '…'));
 const COUNT = (n) => Number.isSafeInteger(n) && n >= 0;
 const OID = /^[0-9a-f]{40}$/;
 const SAFE_PATH = /^[A-Za-z0-9._/-]{1,200}$/;
@@ -80,7 +83,7 @@ function graphql(gh, query, vars) {
 }
 
 const LEAF = 'number state stateReason body closedByPullRequestsReferences(includeClosedPrs:false){totalCount}';
-const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number repository{nameWithOwner}}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}`;
+const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number body repository{nameWithOwner}}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}`;
 
 function call1(gh, repo, items) {
   const [owner, name] = repo.split('/');
@@ -118,12 +121,22 @@ const fidOf = (doc) => cut(doc).match(F_ID)?.[1] ?? null;
 const versionOf = (lines) => (lines.length === 1 ? cut(lines[0]).match(VERSION)?.[1] ?? null : null);
 
 // A pull request of the owner's, as status may hold it. An issue it closes in another repository is held back, as a
-// sub-issue there is: its number would read as this repository's #n.
+// sub-issue there is: its number would read as this repository's #n. `held` is what it holds in progress: its changed
+// paths and the `Touches:` entries of the issues it closes. Unknown (null) when its paths are, when one of those issues
+// has no readable `Touches:`, or when one was not read (past 20). An issue in another repository adds nothing: its
+// entries name that repository's files.
 function prOf(p, repo) {
   const files = p.files?.totalCount > 100 || !Array.isArray(p.files?.nodes) ? null : p.files.nodes.map((f) => f?.path);
   const safe = files && files.every((f) => typeof f === 'string' && SAFE_PATH.test(f)) ? files : null;
   const rollup = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
-  const closes = (p.closingIssuesReferences?.nodes ?? []).filter((x) => here(x, repo)).map((x) => x?.number).filter(WHOLE);
+  const nodes = p.closingIssuesReferences?.nodes ?? [];
+  const closing = nodes.filter((x) => here(x, repo) && WHOLE(x.number));
+  const closes = closing.map((x) => x.number);
+  const total = p.closingIssuesReferences?.totalCount ?? 0;
+  const elsewhere = nodes.filter((x) => typeof x?.repository?.nameWithOwner === 'string' && !here(x, repo)).length;
+  const unread = total > closes.length + elsewhere;
+  const named = closing.map((x) => touchesOf(x.body));
+  const held = safe && !unread && named.every((t) => t !== null) ? [...new Set([...safe, ...named.flat()])] : null;
   return {
     n: p.number,
     draft: p.isDraft === true,
@@ -131,9 +144,10 @@ function prOf(p, repo) {
     changesRequested: p.reviewDecision === 'CHANGES_REQUESTED',
     rollup: rollup === 'SUCCESS' ? 'green' : rollup === 'FAILURE' || rollup === 'ERROR' ? 'red' : null,
     closes,
-    closesMore: (p.closingIssuesReferences?.totalCount ?? 0) > closes.length,
+    closesMore: total > closes.length,
     names: [...new Set([...closes, ...refsIn(p.body)])].filter(WHOLE),
     files: safe,
+    held,
     head: typeof p.headRefOid === 'string' ? p.headRefOid : '',
     base: typeof p.baseRefOid === 'string' ? p.baseRefOid : '',
   };
@@ -220,7 +234,7 @@ export function readGitHub(root, gh, items = [], local = []) {
   const leaves = leafNumbers.map((n) => {
     const x = known.get(n);
     const b = parsed.get(n);
-    return { n, status: statusOf(x), touches: touches(cut(x.body)), blockers: b.numbers.map((m) => ({ n: m, status: state(m) })), unfiled: b.unfiled, linked: x.closedByPullRequestsReferences?.totalCount ?? 0 };
+    return { n, status: statusOf(x), touches: touchesOf(x.body), blockers: b.numbers.map((m) => ({ n: m, status: state(m) })), unfiled: b.unfiled, linked: x.closedByPullRequestsReferences?.totalCount ?? 0 };
   });
   for (const i of itemsOut) if (i.found) i.blockers = i.blockers.map((m) => ({ n: m, status: state(m) }));
 

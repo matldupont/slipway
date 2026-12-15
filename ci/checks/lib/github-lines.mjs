@@ -151,7 +151,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
     ready: l.status === 'open' && !l.unfiled && !owes.has(l.n) && l.blockers.every((b) => CLEARS.has(b.status)),
   }));
   const inProgress = [
-    ...data.prs.map((p) => ({ key: `pr:${p.n}`, files: p.files })),
+    ...data.prs.map((p) => ({ key: `pr:${p.n}`, files: p.held })),
     ...data.leaves.filter((l) => claimed.has(l.n) && !inPr(l.n)).map((l) => ({ key: `leaf:${l.n}`, files: l.touches })),
   ];
   // The open work Next names, only the owner's open pull requests (the owner, 2026-12-14: "Yes, name only my pull
@@ -183,7 +183,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
     const blocks = closesLeaf ? { rank: 1, words: CLOSING } : { rank: 5, words: NOTHING };
     if (p.closesMore) blocks.words = `${blocks.words}, and more`;
     if (!p.draft && p.rollup === 'green' && p.mergeable && !p.changesRequested) things.push(owe('merge', { key: `merge:${p.n}`, ...blocks }, `Merge #${p.n} yourself. It is ready and its checks are green. An agent asks you and never merges it.`));
-    if (!p.draft && p.rollup === 'red') things.push({ ...owe('red-check', { key: `red-check:${p.n}`, files: p.files, ...blocks }, `Look at the red check on #${p.n}. It is marked ready and a check failed.`), self: `pr:${p.n}` });
+    if (!p.draft && p.rollup === 'red') things.push({ ...owe('red-check', { key: `red-check:${p.n}`, files: p.held, ...blocks }, `Look at the red check on #${p.n}. It is marked ready and a check failed.`), self: `pr:${p.n}` });
     for (const o of p.owed) {
       const fid = typeof o.fid === 'string' && F_ID.test(o.fid) ? o.fid : 'the doc';
       const version = typeof o.version === 'string' && VERSION.test(o.version) ? o.version : 'a version';

@@ -20,7 +20,12 @@ const vars = (args) => {
 
 // Every field the world gives, a title included, whatever the query asks: a read that took more would show it.
 const leaf = (i) => ({ number: i.number, title: i.title ?? '', state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null, body: i.body ?? '', closedByPullRequestsReferences: { totalCount: i.linked ?? 0 }, repository: { nameWithOwner: i.repo ?? 'acme/harbour' } });
-const pr = (p) => ({
+// A closing issue's body is the world's issue's (or the entry's own), and only when the query asks for it.
+const closingNode = (c, all, asked) => {
+  const n = typeof c === 'number' ? c : c.number;
+  return { number: n, title: all.find((i) => i.number === n)?.title ?? '', repository: { nameWithOwner: c.repo ?? 'acme/harbour' }, ...(asked ? { body: c.body ?? all.find((i) => i.number === n)?.body ?? '' } : {}) };
+};
+const pr = (p, all, asked) => ({
   number: p.number,
   isDraft: p.isDraft ?? false,
   mergeable: p.mergeable ?? 'MERGEABLE',
@@ -28,7 +33,7 @@ const pr = (p) => ({
   headRefOid: p.head ?? 'a'.repeat(40),
   baseRefOid: p.base ?? 'b'.repeat(40),
   body: p.body ?? '',
-  closingIssuesReferences: { totalCount: p.closesTotal ?? (p.closes ?? []).length, nodes: (p.closes ?? []).map((c) => (typeof c === 'number' ? { number: c, repository: { nameWithOwner: 'acme/harbour' } } : { number: c.number, repository: { nameWithOwner: c.repo } })) },
+  closingIssuesReferences: { totalCount: p.closesTotal ?? (p.closes ?? []).length, nodes: (p.closes ?? []).map((c) => closingNode(c, all, asked)) },
   files: { totalCount: p.filesTotal ?? (p.files ?? []).length, nodes: (p.files ?? []).map((path) => ({ path })) },
   commits: { nodes: [{ commit: { statusCheckRollup: p.rollup ? { state: p.rollup } : null } }] },
 });
@@ -42,13 +47,14 @@ export function answer(w, args) {
   const all = (w.issues ?? []).flatMap((i) => [i, ...(i.subIssues ?? [])]);
   const repository = {};
   const errors = [...(w.extraErrors?.[call] ?? [])];
+  const asked = q.includes('nodes{number body repository');
   if (call === 1) {
     const mine = w.mine ?? [];
     // Other people's pull requests carry every field the world gives them, and a search not limited to the owner finds
     // them: a read that took their readiness or checks would show it.
     const theirs = (w.others ?? []).filter((o) => o.number);
     Object.assign(repository, {
-      pullRequests: { totalCount: w.othersTotal ?? mine.length + (w.others ?? []).length, nodes: [...mine.map((p) => ({ ...pr(p), isCrossRepository: false, author: { login: w.viewer ?? 'owner' } })), ...(w.others ?? []).map((o) => ({ ...(o.number ? pr(o) : {}), isCrossRepository: o.isCrossRepository ?? false, author: { login: o.login ?? 'someone' } }))].slice(0, 100) },
+      pullRequests: { totalCount: w.othersTotal ?? mine.length + (w.others ?? []).length, nodes: [...mine.map((p) => ({ ...pr(p, all, asked), isCrossRepository: false, author: { login: w.viewer ?? 'owner' } })), ...(w.others ?? []).map((o) => ({ ...(o.number ? pr(o, all, asked) : {}), isCrossRepository: o.isCrossRepository ?? false, author: { login: o.login ?? 'someone' } }))].slice(0, 100) },
       issues: { totalCount: w.shapeAll ?? (w.shaped ?? []).length },
       refs: { totalCount: w.refsTotal ?? (w.refs ?? []).length, nodes: (w.refs ?? []).slice(0, 100).map((b) => ({ name: b.name, target: { committedDate: b.date } })) },
     });
@@ -61,7 +67,7 @@ export function answer(w, args) {
       viewer: { login: w.viewer ?? 'owner' },
       mine: (() => {
         const found = String(v.mine ?? '').includes('author:@me') ? mine : [...mine, ...theirs];
-        return { issueCount: w.mineCount ?? found.length, nodes: found.slice(0, 100).map(pr) };
+        return { issueCount: w.mineCount ?? found.length, nodes: found.slice(0, 100).map((p) => pr(p, all, asked)) };
       })(),
       shaped: { issueCount: w.shapedCount ?? (w.shaped ?? []).length, nodes: (w.shaped ?? []).slice(0, 100).map((number) => ({ number })) },
       repository,

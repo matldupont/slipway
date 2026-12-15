@@ -172,11 +172,13 @@ test('a sentinel planted wherever GitHub text reaches the read appears nowhere i
   const w = world({
     issues: world().issues.map((i) => (i.number === 16 ? { ...i, title: 'SENTINEL title', body: body({ touches: 'ci/b.mjs, SENTINEL/x', blockedBy: '#10 SENTINEL' }) } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => ({ ...s, title: `SENTINEL leaf ${s.number}` })) } : i)),
     // Ready and green, so its merge line prints beside the review-owed line: both are built from its number only.
-    mine: [pr(20, { body: 'Closes #13 SENTINEL', files: [doc, rev, 'src/SENTINEL.mjs'] })],
+    mine: [pr(20, { body: 'Closes #13 SENTINEL', closes: [30], files: [doc, rev, 'src/SENTINEL.mjs'] })],
     refs: [{ name: 'i13-SENTINEL', date: iso(Date.now()) }],
     others: [{ login: 'SENTINEL' }],
     blobs: { [`${a}:${doc}`]: '# F-9 SENTINEL\n\nVersion: 0.2 SENTINEL\n', [`${a}:${rev}`]: '# SENTINEL\n\nReviewed: SENTINEL @ x\nVersion line: SENTINEL\n' },
   });
+  // #30 is closed by the pull request and is no leaf: its title, body and Touches entries stay inside the read.
+  w.issues.push({ ...issue(30, { touches: 'SENTINEL/y', extra: '\nSENTINEL-closing' }), title: 'SENTINEL closing' });
   const r = run(w);
   assert.match(r.stdout, /GitHub: read/);
   assert.match(r.stdout, /Merge #20 yourself/);
@@ -189,6 +191,70 @@ test('Next names the next ready issue, skipping one whose files an open pull req
   const r = run(world({ mine: [pr(20, { isDraft: true, files: ['ci/c/x.mjs'] })] }));
   assert.equal(r.next, 'Start #15 in a fresh session with /work-ticket 15. It is ready, and it shares no file with work in progress. Agent, one issue per session.');
   assert.deepEqual(nextFormBreaks(r.next), []);
+});
+
+test("an open pull request holds its closing issue's Touches as well as its changed paths, and no more (#774)", () => {
+  // #30 is outside the milestone. The draft changes only #16's file, so #13 is held by #30's Touches alone, and #15 is free.
+  const w = world({ mine: [pr(20, { isDraft: true, closes: [30], files: ['ci/b.mjs'] })] });
+  w.issues.push(issue(30, { touches: 'ci/c/x.mjs' }));
+  assert.match(run(w).next, /^Start #15 /);
+  // An issue closed in another repository adds nothing: #15 is still free.
+  assert.match(run({ ...w, mine: [pr(20, { isDraft: true, closes: [30, { number: 31, repo: 'other/repo' }], files: ['ci/b.mjs'] })] }).next, /^Start #15 /);
+  // A closing issue that is a leaf of the milestone holds its Touches too: #13's files hold #16.
+  w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, body: body({ touches: 'ci/c/y.mjs' }) } : i));
+  assert.match(run({ ...w, mine: [pr(20, { isDraft: true, closes: [13], files: ['ci/a/x.mjs'] })] }).next, /^Finish the open work on M2 \(#13\)\./);
+});
+
+test('a pull request whose closing issues are not all read with a readable Touches holds every file (#774)', () => {
+  const cases = [
+    ['no Touches line', {}, {}],
+    ['an unreadable Touches line', { touches: 'the docs (note)' }, {}],
+    ['a closing issue past the 20 read', { touches: 'ci/z.mjs' }, { closesTotal: 21 }],
+    ['a closing issue counted but not returned', { touches: 'ci/z.mjs' }, { closesTotal: 2 }],
+    ['more changed files than were read', { touches: 'ci/z.mjs' }, { filesTotal: 101 }],
+  ];
+  for (const [name, closing, f] of cases) {
+    const w = world({ mine: [pr(20, { isDraft: true, closes: [30], files: ['src/x.mjs'], ...f })] });
+    w.issues.push(issue(30, closing));
+    const r = run(w);
+    assert.equal(r.next, 'Finish the open work on M2 (#20). No other issue of M2 can start beside it yet. Agent, one issue per session.', name);
+    assert.doesNotMatch(r.stdout, /Start #1[356]/, name);
+  }
+});
+
+test('a Touches line cut at 500 characters is unknown only when the cut falls inside it, for a leaf and a closing issue (#774)', () => {
+  // The cut falls inside a path, so what is left of the line still reads as a list: only the cut mark makes it unknown.
+  const inside = `${Array.from({ length: 20 }, (_, k) => `lib/a-long-folders/file-${k}.mjs`).join(', ')}, ci/b.mjs`;
+  assert.match(`Part of: #9 · Blocked by: none · Touches: ${inside}`.slice(0, 500), /[a-z]$/);
+  const after = (t) => `${t} · Note: ${'x'.repeat(600)}`;
+  const closing = (touches) => {
+    const w = world({ mine: [pr(20, { isDraft: true, closes: [30], files: ['src/x.mjs'] })] });
+    w.issues.push(issue(30, { touches }));
+    return run(w).next;
+  };
+  assert.match(closing(inside), /^Finish the open work on M2 \(#20\)\./);
+  assert.match(closing(after('ci/c/x.mjs')), /^Start #15 /);
+  // A leaf, #13, beside a pull request of yours on other files: unknown is not picked beside it, a whole list is.
+  const leaf = (touches) => {
+    const w = world({ mine: [pr(20, { isDraft: true, files: ['src/x.mjs'] })] });
+    w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 13 ? { ...s, body: body({ touches }) } : s));
+    return run(w).next;
+  };
+  assert.match(leaf(inside), /^Start #15 /);
+  assert.match(leaf(after('ci/c/**')), /^Start #13 /);
+});
+
+test("a red check is held by its closing issue's Touches too (#774)", () => {
+  // #13 makes the row block the milestone, so it may run beside the main step; #30 is outside it.
+  const mine = [pr(20, { rollup: 'FAILURE', closes: [13, 30], files: ['src/x.mjs'] }), pr(21, { isDraft: true, files: ['lib/y.mjs'] })];
+  const beside = (touches) => {
+    const w = world({ mine });
+    w.issues.push(issue(30, { touches }));
+    const par = run(w).stdout.split('**In parallel:**')[1]?.split('## Where')[0] ?? '';
+    return par.includes('Look at the red check on #20');
+  };
+  assert.equal(beside('docs/z.md'), true);
+  assert.equal(beside('lib/y.mjs'), false);
 });
 
 test("claims: a fresh remote claim and a stale local one hold their issues, and only the stale one gets a line", () => {
