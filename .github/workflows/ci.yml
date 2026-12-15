@@ -11,6 +11,7 @@ permissions:
   contents: read
 
 concurrency:
+  # Per commit on a push: a ref-wide group keeps only one waiting run, so a third quick merge would cancel the second (#777).
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
