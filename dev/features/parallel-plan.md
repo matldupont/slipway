@@ -102,7 +102,7 @@ readiness, checks or changed files, nor a branch.
 
 ## Contract
 
-Verified against: 58cdccb 2026-12-14 — 0.9's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
+Verified against: af1be39 2026-12-14 — 0.9's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
 and `github-state.mjs`.
 
 Verified against: 6043360 2026-12-14 — 0.8's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`,
@@ -730,9 +730,13 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   file; adding a `Touches:` line to the issue frees the rest. A `Part of #n` pull request closes nothing, so it holds
   its changed paths only (#774).
 - An item whose issue is in another repository is not read, so it holds the close row even once that issue is closed,
-  as a sub-issue in another repository does. The owner runs `/close-milestone` by hand.
+  as a sub-issue in another repository does. Next then prints the Clear row and no line names that item (AR-1 of the
+  0.9 review). The owner runs `/close-milestone` by hand.
 - The row that closes an item issue reads no branch: it can name an issue a branch with no pull request is still
-  working on.
+  working on, or one a collaborator's open pull request closes.
+- When the close row or the row that closes an item issue is held by an open pull request of yours naming the item
+  issue, or by a sub-issue in another repository, Next prints the Clear row and no line says why (AR-1 of the 0.9
+  review).
 - The local branch read is outside the 5-second budget, and costs a few git runs per branch named for an open ticket.
 - The Wait row ends "You." though its who is `nobody`, so In parallel can list a "(you)" line beside it: the Next form
   needs a last sentence that says who, and there it names who watches.
@@ -1024,4 +1028,4 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   limitations.
 - 2026-12-14 · MODIFIED · 0.9 (#772): an item issue left open over closed sub-issues is named, for closing or for its
   owed checks (§4); an item issue in another repository holds the close row; §4's close row says each item's own issue
-  is closed, as #767 built it (AR-2 of the 0.7 review).
+  is closed, as #767 built it (AR-2 of the 0.8 review). The other-repository hold is AR-2 of the 0.7 review.
