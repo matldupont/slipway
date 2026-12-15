@@ -42,8 +42,8 @@
 //                          issue}` (the wrong case, a bullet, no indent, a pull request's comment,
 //                          another issue's), or any check line under an item with no ` · #n` marker.
 //                          After {environment} an Owed: line may carry ` · after #n` or ` · after deploy`,
-//                          ` · by: you` and ` · → #n`, in that order; a Ran: line keeps the last two, not
-//                          · after. With → the URL is a comment on #n.
+//                          ` · by: you` and ` · → #n`, in that order; a Ran: line should keep only the last two
+//                          (· after still reads, unreported). With → the URL is a comment on #n.
 //                          A line nothing can read is owed, never a pass
 //
 // Warnings — printed, never red:
