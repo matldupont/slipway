@@ -849,6 +849,39 @@ test('/close-milestone §4 step 3 with no GitHub milestone shows each open issue
   assert.match(step, /With no GitHub milestone, show each open issue by number and title and ask: "Which of these open issues belong to \{milestone id\}\?" Each one that does gets the same three choices/, 'with no GitHub milestone the owner is asked which open issues belong');
 });
 
+// D-063 lives in §4 steps 2 and 3, so each test reads its own step, not all of §4.
+const closeStep = (n) => {
+  const s4 = stepOf(read('.claude/skills/close-milestone/SKILL.md'), '4. Update the record');
+  const at = (k, after = 0) => { const m = new RegExp(`(^| )${k}\\. `).exec(s4.slice(after)); return m ? after + m.index : -1; };
+  const from = at(n);
+  const to = from < 0 ? -1 : at(n + 1, from + 1);
+  return from < 0 ? '' : s4.slice(from, to < 0 ? undefined : to);
+};
+
+test('/close-milestone §4 step 2 marks a doc shipped when a section still owes a check, names it, and moves no Version for it (D-063)', () => {
+  const step = closeStep(2);
+  assert.ok(step.includes('A doc with a section whose check is still open on an issue is marked shipped all the same, with a `## Changes` line'), 'a doc with an owed section must be marked shipped with a Changes line');
+  assert.ok(step.includes('First read the issue with `gh issue view {n} --repo {repo} --json state,url`: anything but an open issue (a closed one, or a pull request, whose `url` holds `/pull/`) leaves the doc\'s status as it is'), 'the close must read the issue and fail closed on anything but an open issue');
+  assert.ok(step.includes('When `{repo}` is not the checkout\'s repository, the line writes `{repo}#<issue>`.'), 'the line must name the issue repository when it is not the checkout\'s');
+  assert.ok(step.includes('The OWED line moves no `Version:`, since it records no change of behaviour (D-063).'), 'the OWED line must move no Version');
+  assert.ok(step.includes('A check that ran and failed is never OWED: that is behaviour that differs from the Contract, and takes the `## Changes` line that moves `Version:`.'), 'a failed check must take the line that moves Version');
+  assert.ok(step.includes('leaves the doc\'s status as it is, and the close says so in one line.'), 'a doc left unshipped must be said in the close');
+  assert.ok(step.includes('A section the milestone did not build is never OWED either: it differs from the Contract too, so it takes `- <date> · REMOVED · <section> not built, left to <milestone> · #<issue>` and moves `Version:`.'), 'an unbuilt section must be recorded as a change that moves Version');
+  assert.ok(step.includes('This never covers a Gate line or an `Owed:` line under Contents, which §2 holds.'), 'the OWED line must never stand in for a gate line');
+  assert.ok(step.includes('Step 3 moves the issue it names to the next milestone and never closes it.'), 'the close must never close the issue that holds the owed check');
+  assert.ok(closeStep(3).includes('An issue an OWED line names (step 2) is moved, never closed or declined, unless it is in a later milestone already; one that stays where it is, by a no below or with no next milestone to go to, puts its doc\'s status back as it was, and the close says so in one line.'), 'step 3 must move the OWED issue, never close it, and fail closed when it cannot');
+});
+
+test('the OWED line\'s wording: /close-milestone writes it and its cleared line, and the feature doc template shows both (D-063)', () => {
+  const step = closeStep(2);
+  const owed = '- <date> · OWED · <section> still owes <check> · #<issue>';
+  assert.ok(step.includes(`\`${owed}\``), '/close-milestone must give the OWED line\'s wording');
+  assert.ok(step.includes('It is never removed: the pull request that passes the check adds `- <date> · OWED cleared · <section> · #<PR>` under it.'), 'the check\'s pull request must add a cleared line, never remove the OWED one');
+  const changes = section(read('docs/features/TEMPLATE.md'), 'Changes', 2) ?? '';
+  assert.ok(changes.includes(owed), 'the feature doc template must show the OWED line');
+  assert.ok(changes.includes('- <date> · OWED cleared · <section> · #PR'), 'the feature doc template must show the cleared line');
+});
+
 test('process/intake.md → Deferred check: `Part of #n`, `## Owed after merge`, the `Owed:` line, and no PR closes the item\'s issue while it owes', () => {
   const d = (section(intake, 'Deferred check', 2) ?? '').replace(/\s+/g, ' ');
   assert.ok(d, 'process/intake.md has no ## Deferred check');

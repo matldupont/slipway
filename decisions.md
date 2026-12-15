@@ -1853,6 +1853,18 @@ A deferred check's result goes in a comment on the item's issue (D-024). On a pr
 
 Declined: `→ #n` changing the status row only, with the result still on the item's issue. The row and the rule would disagree.
 
+## D-063 — A shipped doc names a section that still owes a check in an OWED Changes line *(decided 2026-12-15)*
+
+`/close-milestone` marks a feature doc `status: shipped` as a whole. On its first real run on a project on slipway, a doc went to shipped while one section still owed a staging run on an open issue, and nothing in the doc said so (#284). The owner chose on 2026-12-15: "Mark it shipped (Orchestrator's pick)".
+
+- **The doc is marked shipped, and its exception is named in it.** A section whose check is still open on an issue gets a `## Changes` line `- <date> · OWED · <section> still owes <check> · #<issue>`. The pull request that passes the check adds `- <date> · OWED cleared · <section> · #<PR>` under it; the OWED line is never removed.
+- **An OWED line moves no `Version:`.** It records no change of behaviour, and the version moves only for one (D-041). D-040 is the precedent for a line that leaves the version.
+- **The close checks the issue first, and fails closed.** It reads the issue the line names: anything but an open issue (a closed one, or a pull request) leaves the doc's status as it was. The line writes `{repo}#n` when the issue repository is not the checkout's. An issue an OWED line names is moved to the next milestone, never closed or declined, unless it is in a later milestone already; one that cannot be moved puts the doc's status back as it was.
+- **An OWED line is for a late check only.** It is for behaviour that matches the Contract with only its evidence missing. A check that ran and failed differs from the Contract, so it takes the Changes line that moves `Version:`. So does a section the milestone did not build: `- <date> · REMOVED · <section> not built, left to <milestone> · #<issue>`. The owner chose this on 2026-12-15: "Record it as a change (Orchestrator's pick)".
+- **It never covers a gate line.** A Gate line or an `Owed:` line under the closing milestone's Contents is held by the close's gate proof, not by this line. The issue an OWED line names moves to the next milestone and is never closed by the close.
+
+Declined: leaving the doc's status as it was until every section's check passed. A doc that had nearly all shipped would read as unshipped, and anything that waits on "is shipped" would wait on one late check. Declined too: a narrower status word, which every check that reads `status: shipped` would have to learn.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
