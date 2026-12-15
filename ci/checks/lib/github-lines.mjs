@@ -217,7 +217,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
       const k = itemOf.get(i.issue) ?? 'number unreadable';
       const by = data.prs.filter((p) => p.names.includes(i.issue)).map((p) => p.n);
       const text = i.elsewhere
-        ? `Check #${i.issue} (item ${k} of ${id}): it has a sub-issue in another repository, which status does not read. Close that one, then ${i.status === 'open' ? `close #${i.issue}` : 'run /close-milestone'}.`
+        ? `Check #${i.issue} (item ${k} of ${id}): it has a sub-issue in another repository, which status does not read. Close that one${i.status === 'open' ? `, then close #${i.issue}` : ''}.`
         : by.length
           ? `Finish ${numberList(by)}, which ${by.length === 1 ? 'names' : 'name'} #${i.issue} (item ${k} of ${id}). Then close #${i.issue}, or file what is left on it as a sub-issue.`
           : `Close #${i.issue} (item ${k} of ${id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed${owing ? '; do it once the owed checks have run' : ''}.`;

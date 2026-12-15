@@ -711,7 +711,7 @@ test('a closed item issue with a sub-issue in another repository is named too, a
   const r = run(w);
   assert.match(r.next, /^Clear what holds M2's open issues\./);
   assert.equal(heldLines(r).length, 1, r.stdout);
-  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository[^\n]*Close that one, then run \/close-milestone\./);
+  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository[^\n]*Close that one\.(?! Then)/);
   // Held lines have unknown files, so they stand in Needs attention and never beside the main step.
   assert.equal(beside(r).includes('Check #11'), false, r.stdout);
   assert.ok(r.lines.indexOf('## Needs attention') < r.lines.findIndex((l) => l.includes('Check #11')));
