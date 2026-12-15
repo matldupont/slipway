@@ -216,7 +216,7 @@ gives as `null`. Any other error, beside it or alone, fails the run as above.
    `https://github.com/{repo}/issues/{n}`, its title, status, "Blocked by #a (open), #b (done), #c (pull request,
    open), #d (unknown)" (a pull request blocker linked to `https://github.com/{repo}/pull/{n}`), the leaf's findings, its start command `/work-ticket {n}` when `open`, and its designation in a closed `<details>`. An unstarted item shows
    `/log-feature {id}#{k}`. Done and dropped leaves of an open item fold into a closed `<details>` inside it.
-4. **Finished:** items whose leaves are all done or dropped, in one closed `<details>` at the end.
+4. **Finished:** items whose own issue is closed and whose leaves are all done or dropped, in one closed `<details>` at the end.
 
 Every link is built from a validated repo and a number; no URL is taken from GitHub or the repository. Every
 text value (Contents text, titles, designation, touches, stderr) goes through `escapeControl`, then HTML
@@ -472,3 +472,4 @@ Reload stays the `--watch` refresh tag: no websockets, no HTTPS, no opening the 
   AR-3 is taken in F-17 0.5, AR-4 is a follow-up through the orchestrator. #607
 - 2026-11-04 · FIXED · the hostile-text Acceptance block was deleted by mistake in 0.3 and restored unchanged (the
   owner, 2026-11-04); the 0.3 review's AR-1. No version move. #607
+- 2026-12-14 · FIXED · 0.3: Finished also needs the item's own issue closed (the owner, 2026-12-14). No version move. #775
