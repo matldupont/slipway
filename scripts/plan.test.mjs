@@ -5,7 +5,7 @@
 // Internal: `pnpm meta` runs it in slipway, never in a project.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { STEPS } from '../ci/checks/lib/steps.mjs';
 import { form, isKey, KIND_ORDER, KINDS, line, ownerBusy, thing, WHO } from '../ci/checks/lib/owed.mjs';
@@ -279,6 +279,15 @@ test('every kind names its backstop: a check, none needed and why, or the follow
   for (const [kind, k] of Object.entries(KINDS)) {
     assert.equal(typeof k.backstop, 'string', kind);
     assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+    // A named check reports each code it is said to hold the kind with: a segment is `{ID} {code}[ and {code}]…`.
+    for (const segment of k.backstop.replace(/\(.*?\)/g, '').split(';')) {
+      const id = segment.trim().match(/^([A-Z]+\d+) /)?.[1];
+      if (!id) continue;
+      const file = readdirSync('ci/checks/meta').find((f) => f.startsWith(`${id.toLowerCase()}-`) && f.endsWith('.mjs'));
+      assert.ok(file, `${kind}: no check ${id}`);
+      const source = readFileSync(`ci/checks/meta/${file}`, 'utf8');
+      for (const [code] of segment.matchAll(/\b[a-z]+\/[a-z-]+\b/g)) assert.ok(source.includes(code), `${kind}: ${id} reports no ${code}`);
+    }
   }
   assert.match(KINDS.parked.backstop, /^K1 parked\/deadline/);
 });
