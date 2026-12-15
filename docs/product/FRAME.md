@@ -16,9 +16,10 @@ status: draft
 > An open question is written `[NEEDS CLARIFICATION: <question>]` and **blocks**. A question you can
 > honestly build without is **parked** instead, and does not block:
 >
-> `[PARKED: <question> · assume: <what we build on> · if wrong: <the cost> · #12]`
+> `[PARKED: <question> · assume: <what we build on> · if wrong: <the cost> · #12 · by M2]`
 >
-> All three parts are required — assumption, cost, tracker (an issue, or a decision's id). `/clarify`
+> All three parts are required — assumption, cost, tracker (an issue, or a decision's id). `by M2` names the
+> milestone it must be answered by; once any milestone has closed, the frame check (`K1`) requires it. `/clarify`
 > walks them; `pnpm status` lists both kinds with their text.
 
 ## Job story

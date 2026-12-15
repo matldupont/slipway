@@ -10,11 +10,12 @@ nothing is left dangling. Run it with the owner present — every answer is thei
 
 ```
 [NEEDS CLARIFICATION: <question>]                                    blocks: no honest assumption yet
-[PARKED: <question> · assume: <what we build on> · if wrong: <cost> · #12]   does not block
+[PARKED: <question> · assume: <what we build on> · if wrong: <cost> · #12 · by M2]   does not block
 ```
 
 K1 refuses a framed document holding a `NEEDS CLARIFICATION`, and refuses a `PARKED` missing any of
-its three parts. That is the whole rule: **you may proceed without an answer, but not without saying
+its three parts. Once a milestone has closed, it also refuses one with no `by M<n>`, the milestone it is due by. That
+milestone is neither closed nor killed (`process/intake.md` → Parked question). That is the whole rule: **you may proceed without an answer, but not without saying
 what you are assuming, what it costs if you are wrong, and where the real answer is being chased.**
 
 ## 1 — Collect
@@ -44,7 +45,8 @@ For each question, in the order they block things (frame before PRD before evide
      removed from the heading, and the condition kept as body prose beneath, where the sync note counts it. A re-read
      that leaves the decision open writes `open — reopened YYYY-MM-DD` as the heading's status and
      `Reopened YYYY-MM-DD: open again` in place of the condition.
-   - **Parked** → rewrite as `[PARKED: … · assume: … · if wrong: … · <ref>]`. The assumption must be
+   - **Parked** → rewrite as `[PARKED: … · assume: … · if wrong: … · <ref> · by M<n>]`, `M<n>` the milestone the
+     owner says it must be answered by. The assumption must be
      something you would actually build on today; the cost must be concrete ("the sample is not
      strangers, so the threshold means nothing"), not "we might have to change it".
    - **Blocking** → leave it as `NEEDS CLARIFICATION` and say plainly that the frame cannot be

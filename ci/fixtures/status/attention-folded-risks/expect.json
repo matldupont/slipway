@@ -1,0 +1,11 @@
+{
+  "_note": "#612, cold review round 1: the existential and risk-test kinds carry their milestones. M1 (skeleton) active, M2 a started test milestone for RISK-1 and RISK-2, M3 the first bet. Near is M1 and M2, so the test of the untested value risk (it holds M3) and the existential risk (it blocks the first bet, M3) fold into one line.",
+  "today": "2026-03-10",
+  "next": "Pick the next slice from M1's Contents. Then size the process it needs (process/slipway-rules.md#Lanes). Agent, days.",
+  "frame": "framed · risks: RISK-1 scheduled (#2), being tested in M2, RISK-2 untested · blocks M3 activation",
+  "attention": [
+    "(fresh session) Run /review-doc docs/PRD.md in a fresh session. PRD 1.0.0 has no adversarial review, and it needs one before it leaves draft. It can start now, after the steps above. It blocks the PRD's approval, which a milestone needs. It waits on nothing.",
+    "2 items for a later milestone (M3)."
+  ],
+  "parallel": []
+}

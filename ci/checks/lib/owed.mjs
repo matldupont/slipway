@@ -1,12 +1,14 @@
 // An owed thing: one line of what `pnpm status` asks of a person, as data (F-17 §1 and §2, dev/features/parallel-plan.md).
 // Every line status prints for a person, bar the Next line, the state lines and the headers that stand over check rows, is
 // built here by thing() from the kind's row in KINDS, so who acts, what it blocks, what it waits on and which files it writes are said once per kind and read
-// by the planner (plan.mjs). Zero dependencies, no process.exit.
+// by the planner (plan.mjs). No package dependencies, no process.exit.
 //
-//   { kind, key, who, text, blocks: { rank, words, date }, waits, files }
+//   { kind, key, who, text, blocks: { rank, words, date, milestone? }, waits, files }
 //
 // A thing may also carry `line`: the whole line status printed before the plan existed. Until status prints the plan,
 // line() gives that text unchanged, so a thing built with one prints as it did; a thing without one prints in §1's form.
+
+import { milestoneId } from './milestones.mjs';
 
 export const WHO = ['you', 'you and an agent', 'agent', 'you or an agent', 'fresh session', 'nobody'];
 // The owner is busy on the main step when its who, read from §4's table, is one of these (`yours` is STEPS' word for step 2).
@@ -21,50 +23,52 @@ const NOTHING = 'nothing status tracks';
 
 // §2's table, in the order status prints the kinds; plan.mjs sorts a rank by it. A row with no `files` writes a file set
 // the caller reads from the tree and passes in; `[]` writes none. §5's and §6's kinds follow §2's, with the rows' own facts.
+// `backstop` says what holds the kind while it is open (#612): the check that fails, `none needed:` and why, or the
+// follow-up (#791) that gives it a deadline or records the owner's no.
 export const KINDS = {
-  'prd-review': { who: 'fresh session', rank: 2, words: "the PRD's approval, which a milestone needs", files: DOCS_REVIEWS },
-  'prd-approve': { who: 'you', rank: 2, words: "the PRD's approval, which the next milestone needs", files: ['docs/PRD.md'] },
-  'agent-rows': { who: 'you', rank: 5, words: 'the skills that read them', files: ['AGENT.md'] },
-  'risk-test': { who: 'you', rank: 2, words: 'every milestone past the skeleton', files: ['docs/product/evidence/**', 'docs/product/FRAME.md'] },
-  'build-ahead': { who: 'you', rank: 5, words: 'nothing: it is a choice, not owed', files: ['decisions.md', 'docs/product/FRAME.md'] },
-  'risk-tracker': { who: 'you or an agent', rank: 2, words: 'the checks, once a milestone past the skeleton is underway', files: ['docs/product/FRAME.md'] },
-  skeleton: { who: 'agent', rank: 2, words: 'the skeleton milestone, which every later milestone builds on' },
-  register: { who: 'you or an agent', rank: 5, words: NOTHING },
-  'feature-review': { who: 'fresh session', rank: 3, words: "the feature's build tickets", files: DOCS_REVIEWS },
-  design: { who: 'you or an agent', rank: 2, words: 'a milestone going active', files: ['docs/milestones/**'] },
-  'design-frame': { who: 'you', rank: 2, words: "every shaping milestone's design check", files: ['docs/product/FRAME.md'] },
-  existential: { who: 'you', rank: 2, words: 'the first bet going active', files: ['docs/PRD.md', 'docs/product/FRAME.md'] },
+  'prd-review': { who: 'fresh session', rank: 2, words: "the PRD's approval, which a milestone needs", files: DOCS_REVIEWS, backstop: 'R1 review/missing once the PRD leaves draft' },
+  'prd-approve': { who: 'you', rank: 2, words: "the PRD's approval, which the next milestone needs", files: ['docs/PRD.md'], backstop: 'follow-up: #791 (F1 and R1 start only once the PRD leaves draft)' },
+  'agent-rows': { who: 'you', rank: 5, words: 'the skills that read them', files: ['AGENT.md'], backstop: 'follow-up: #791' },
+  'risk-test': { who: 'you', rank: 2, words: 'every milestone past the skeleton', files: ['docs/product/evidence/**', 'docs/product/FRAME.md'], backstop: 'K1 risk/unresolved when a milestone past the skeleton is underway' },
+  'build-ahead': { who: 'you', rank: 5, words: 'nothing: it is a choice, not owed', files: ['decisions.md', 'docs/product/FRAME.md'], backstop: 'none needed: a choice, not owed' },
+  'risk-tracker': { who: 'you or an agent', rank: 2, words: 'the checks, once a milestone past the skeleton is underway', files: ['docs/product/FRAME.md'], backstop: 'K1 risk/untracked once a milestone is underway' },
+  skeleton: { who: 'agent', rank: 2, words: 'the skeleton milestone, which every later milestone builds on', backstop: "none needed: the Next line's own step" },
+  register: { who: 'you or an agent', rank: 5, words: NOTHING, backstop: 'follow-up: #791' },
+  'feature-review': { who: 'fresh session', rank: 3, words: "the feature's build tickets", files: DOCS_REVIEWS, backstop: 'P1 spec/unreviewed; R1 review/owed once a doc has reviews' },
+  design: { who: 'you or an agent', rank: 2, words: 'a milestone going active', files: ['docs/milestones/**'], backstop: 'DS1 design/missing and gate/accessibility when the milestone goes active' },
+  'design-frame': { who: 'you', rank: 2, words: "every shaping milestone's design check", files: ['docs/product/FRAME.md'], backstop: 'DS1 frontend/unrecorded when a milestone goes active' },
+  existential: { who: 'you', rank: 2, words: 'the first bet going active', files: ['docs/PRD.md', 'docs/product/FRAME.md'], backstop: "follow-up: #791 (K1 risk/overdue holds it only when the PRD's Resolves by names a milestone)" },
   // Not in §2: a milestone whose `id:` is not text. Status skips it and says so, and the file is the milestone's own.
-  'odd-id': { who: 'you', rank: 5, words: NOTHING },
-  'open-decision': { who: 'you', rank: 5, words: NOTHING, files: ['decisions.md'] },
-  'owed-citation': { who: 'you or an agent', rank: 3, words: "the feature's review and build" },
-  'decision-reopens': { who: 'you', rank: 3, words: 'anything new built on it', files: ['decisions.md'] },
-  'decision-closes': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'] },
-  'decision-unreadable': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'] },
-  'decision-stray': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'] },
-  'decision-folder': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'] },
-  'open-question': { who: 'you', rank: 5, words: NOTHING },
-  'owed-check': { who: 'you or an agent', rank: 1, words: CLOSING },
-  'failed-check': { who: 'you or an agent', rank: 1, words: CLOSING },
-  'unreadable-check': { who: 'you or an agent', rank: 1, words: CLOSING },
-  parked: { who: 'nobody', rank: 5, words: NOTHING, waits: 'its tracker', files: [] },
-  lesson: { who: 'you', rank: 4, words: 'its date' },
-  shape: { who: 'you and an agent', rank: 1, words: "the milestone's next builds", files: ['docs/milestones/**', 'docs/features/**', 'dev/features/**', 'docs/PRD.md', 'decisions.md'] },
-  'github-unread': { who: 'you', rank: 5, words: NOTHING, waits: 'GitHub', files: [] },
-  'stale-claim': { who: 'you', rank: 5, words: NOTHING, files: [] },
-  unplannable: { who: 'you', rank: 5, words: NOTHING, files: [] },
-  'review-unchecked': { who: 'you', rank: 5, words: NOTHING, files: [] },
-  'branches-unread': { who: 'you', rank: 5, words: NOTHING, files: [] },
-  'other-account': { who: 'you', rank: 5, words: NOTHING, files: [] },
-  merge: { who: 'you', rank: 5, words: NOTHING, files: [] },
-  'review-owed': { who: 'fresh session', rank: 3, words: 'a pull request going ready, which the pull-request check holds', files: DOCS_REVIEWS },
-  'red-check': { who: 'you or an agent', rank: 5, words: NOTHING },
-  'needs-shape': { who: 'you and an agent', rank: 3, words: "the issue's build", files: ['docs/features/**', 'dev/features/**', 'docs/milestones/**', 'decisions.md'] },
+  'odd-id': { who: 'you', rank: 5, words: NOTHING, backstop: 'follow-up: #791 (MS1 tests only that id: is present)' },
+  'open-decision': { who: 'you', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791' },
+  'owed-citation': { who: 'you or an agent', rank: 3, words: "the feature's review and build", backstop: "follow-up: #791 (only status's order holds it)" },
+  'decision-reopens': { who: 'you', rank: 3, words: 'anything new built on it', files: ['decisions.md'], backstop: 'P1 decision/awaits-outcome on the pull request that closes the named issue' },
+  'decision-closes': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
+  'decision-unreadable': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
+  'decision-stray': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
+  'decision-folder': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
+  'open-question': { who: 'you', rank: 5, words: NOTHING, backstop: 'K1 placeholder/present in FRAME.md and F1 placeholder/present in the PRD; follow-up: #791 for other files' },
+  'owed-check': { who: 'you or an agent', rank: 1, words: CLOSING, backstop: 'MS1 checks/owed on a closed milestone' },
+  'failed-check': { who: 'you or an agent', rank: 1, words: CLOSING, backstop: 'MS1 checks/owed on a closed milestone, which counts a failed Ran: line with no bug named' },
+  'unreadable-check': { who: 'you or an agent', rank: 1, words: CLOSING, backstop: 'MS1 checks/unreadable in any milestone' },
+  parked: { who: 'nobody', rank: 5, words: NOTHING, waits: 'its tracker', files: [], backstop: 'K1 parked/deadline once a milestone has closed (#612)' },
+  lesson: { who: 'you', rank: 4, words: 'its date', backstop: 'L1 review/due' },
+  shape: { who: 'you and an agent', rank: 1, words: "the milestone's next builds", files: ['docs/milestones/**', 'docs/features/**', 'dev/features/**', 'docs/PRD.md', 'decisions.md'], backstop: "none needed: the Next line's own step" },
+  'github-unread': { who: 'you', rank: 5, words: NOTHING, waits: 'GitHub', files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'stale-claim': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  unplannable: { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'review-unchecked': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'branches-unread': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'other-account': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  merge: { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'review-owed': { who: 'fresh session', rank: 3, words: 'a pull request going ready, which the pull-request check holds', files: DOCS_REVIEWS, backstop: 'P1 spec/unreviewed' },
+  'red-check': { who: 'you or an agent', rank: 5, words: NOTHING, backstop: "the pull request's own failing check" },
+  'needs-shape': { who: 'you and an agent', rank: 3, words: "the issue's build", files: ['docs/features/**', 'dev/features/**', 'docs/milestones/**', 'decisions.md'], backstop: 'none needed: status reads it from GitHub on every online run' },
   // #607: a milestone item whose issue GitHub does not hold, and a leaf's Blocked by line naming a number it does not
   // hold or a pull request closed unmerged. Each is the owner's to correct; a leaf's line says which leaf it holds back.
-  'item-not-found': { who: 'you', rank: 1, words: CLOSING, files: ['docs/milestones/**'] },
-  'blocker-unknown': { who: 'you', rank: 5, words: NOTHING, files: [] },
-  'blocker-closed': { who: 'you', rank: 5, words: NOTHING, files: [] },
+  'item-not-found': { who: 'you', rank: 1, words: CLOSING, files: ['docs/milestones/**'], backstop: "follow-up: #791 (only status's close row holds it)" },
+  'blocker-unknown': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'blocker-closed': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },
 };
 
 export const KIND_ORDER = Object.keys(KINDS);
@@ -76,7 +80,7 @@ export const isKey = (w) => typeof w === 'string' && /^[a-z][a-z-]*(?::[^\s:]+)*
 const stopped = (text) => (text === '' || /[.!?]$/.test(text) ? text : `${text}.`);
 
 // An owed thing of `kind`, with the kind's facts and the caller's: `text`, plus whatever the line knows that the kind does
-// not (`key`, `who`, `rank`, `words`, `date`, `waits`, `waitsWords`, `files`, `line`). `files` has no default for a kind
+// not (`key`, `who`, `rank`, `words`, `date`, `milestone`, `waits`, `waitsWords`, `files`, `line`). `files` has no default for a kind
 // whose set depends on the tree: leaving it out is a mistake, and null says the files are unknown.
 export function thing(kind, f = {}) {
   const k = KINDS[kind];
@@ -96,6 +100,12 @@ export function thing(kind, f = {}) {
     waits,
     files,
   };
+  // The milestones the thing blocks going active or closing (#612), as ids the readers compare: the planner folds a thing
+  // whose every milestone is later than near. Anything that is not an id is dropped, so a thing never folds on it.
+  if (f.milestone !== undefined) {
+    const ids = (Array.isArray(f.milestone) ? f.milestone : [f.milestone]).map(milestoneId).filter(Boolean);
+    if (ids.length) t.blocks.milestone = [...new Set(ids)];
+  }
   if (f.waitsWords) t.waitsWords = f.waitsWords;
   if (f.line !== undefined) t.line = f.line;
   return t;

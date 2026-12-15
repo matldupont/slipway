@@ -1,5 +1,5 @@
 {
-  "_note": "Framed and complete; a category legend table sits above the risk table and must not be read as its header; the Tracker header is bold and must still be found; the clarification marker is inside an HTML comment and must not count. RISK-1 is met, RISK-3 is not a value risk, RISK-4 is overridden by a decision. RISK-6 has neither threshold nor result, and its Tracker cell names a person, not an issue or decision, so it is untracked too; RISK-2 is tracked but still unresolved. One parked question is complete (assumption, cost, tracker); the second is missing the cost and the tracker. A clarification marker between two inline-code spans on one line is still a question (placeholder/present).",
+  "_note": "Framed and complete; a category legend table sits above the risk table and must not be read as its header; the Tracker header is bold and must still be found; the clarification marker is inside an HTML comment and must not count. RISK-1 is met, RISK-3 is not a value risk, RISK-4 is overridden by a decision. RISK-6 has neither threshold nor result, and its Tracker cell names a person, not an issue or decision, so it is untracked too; RISK-2 is tracked but still unresolved. One parked question is complete (assumption, cost, tracker); the second is missing the cost and the tracker. A clarification marker between two inline-code spans on one line is still a question (placeholder/present). M1 is closed, so both parked questions also fail for having no by part (#612).",
   "exit": 1,
   "findings": [
     "FRAME.md#parked/incomplete",
@@ -7,6 +7,8 @@
     "RISK-2#risk/unresolved",
     "RISK-5#risk/no-threshold",
     "RISK-6#risk/unresolved",
-    "RISK-6#risk/untracked"
+    "RISK-6#risk/untracked",
+    "docs/product/FRAME.md:19#parked/deadline",
+    "docs/product/FRAME.md:20#parked/deadline"
   ]
 }

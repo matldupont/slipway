@@ -1,0 +1,8 @@
+{
+  "_note": "#612. /close-milestone's pull request has just set M2 to closed. Each parked question due by M2, in M2's own file and in a feature doc, fails until it is answered, or the owner names a later milestone for it. FRAME's question is due by M3 and passes.",
+  "exit": 1,
+  "findings": [
+    "docs/features/F-01-reminders.md:5#parked/deadline",
+    "docs/milestones/M2.md:14#parked/deadline"
+  ]
+}

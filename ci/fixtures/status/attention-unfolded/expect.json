@@ -1,0 +1,15 @@
+{
+  "_note": "#612. The same plan a milestone on: M1 closed, M2 active, so M3 is near and its two design lines are listed in full, with no fold line.",
+  "today": "2026-03-11",
+  "now": "2026-03-10T22:00:00-04:00",
+  "next": "Start item 1 of M2 in a fresh session with /log-feature M2#1. It reads \"Booking (F-2)\". You and an agent, one issue per session.",
+  "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (acme/research#3), RISK-3 untested (no tracker) · M2 underway with it untested — pnpm meta is red until it has a Result",
+  "attention": [
+    "(you) Test the untested value risks (RISK-2, RISK-3). M2 is underway with it untested, so the checks stay red until it has a result, or until its test runs in a `kind: test` milestone (the owner's call, D-047). It can start now, after the steps above. It blocks the checks, which stay red until it has a result. It waits on nothing.",
+    "(you or an agent) M3 has no design item before it: add one to an earlier milestone, or as its item 1. It can start now, after the steps above. It blocks M3 going active. It waits on nothing.",
+    "(you or an agent) M3's Gate does not say how its screens meet WCAG 2.2 AA: write the line with what holds it, or set screens: none. It can start now, after the steps above. It blocks M3 going active. It waits on nothing."
+  ],
+  "parallel": [
+    "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. Status did not read open pull requests, so check them for the same files first. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing."
+  ]
+}

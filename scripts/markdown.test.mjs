@@ -73,3 +73,46 @@ test('a comment opener with no closer hides no heading, and a long run of spaces
   repeatedHeadings(body('## a' + ' '.repeat(100000) + 'b', '## a' + '\t '.repeat(50000) + 'b', '## a' + '#'.repeat(100000) + 'b', '## a ' + '#'.repeat(100000) + 'b'));
   assert.ok(Date.now() - start < 1000);
 });
+
+// #612: status and K1 read questions from the same files, through docFiles().
+test('docFiles: every docs/**/*.md but TEMPLATE.md, through no link, regular files only', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, relative } = await import('node:path');
+  const { docFiles } = await import('../ci/checks/lib/doc-files.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'docfiles-'));
+  try {
+    mkdirSync(join(dir, 'docs/features'), { recursive: true });
+    mkdirSync(join(dir, 'outside'));
+    writeFileSync(join(dir, 'docs/PRD.md'), '#');
+    writeFileSync(join(dir, 'docs/TEMPLATE.md'), '#');
+    writeFileSync(join(dir, 'docs/features/F-01.md'), '#');
+    writeFileSync(join(dir, 'docs/features/notes.txt'), '#');
+    writeFileSync(join(dir, 'outside/F-02.md'), '#');
+    symlinkSync(join(dir, 'outside'), join(dir, 'docs/linked'));
+    symlinkSync(join(dir, 'outside/F-02.md'), join(dir, 'docs/F-02.md'));
+    assert.deepEqual(docFiles(dir).map((f) => relative(dir, f)).sort(), ['docs/PRD.md', 'docs/features/F-01.md']);
+    assert.deepEqual(docFiles(join(dir, 'outside')), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('K1 says a linked FRAME.md\'s parked questions were not read, never passes them in silence (#612)', async () => {
+  const { mkdtempSync, cpSync, renameSync, symlinkSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'k1-link-'));
+  try {
+    cpSync('ci/fixtures/known-bad/k1/past-skeleton', join(dir, 'p'), { recursive: true });
+    const frame = join(dir, 'p', 'docs', 'product', 'FRAME.md');
+    renameSync(frame, join(dir, 'FRAME.md'));
+    symlinkSync(join(dir, 'FRAME.md'), frame);
+    const r = spawnSync(process.execPath, ['ci/checks/meta/k1-frame.mjs', join(dir, 'p')], { encoding: 'utf8' });
+    assert.match(r.stdout, /FRAME\.md#parked\/unread/);
+    assert.equal(r.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

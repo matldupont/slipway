@@ -1,0 +1,11 @@
+{
+  "_note": "#612. M1 closed. A by part naming a milestone no file has (M9) fails; so do two by parts in one marker and a by part that names no milestone. A due-by-M2 question passes, and the words 'by M2' inside the question text are not its deadline: M3's question is due by M3. A by: M3 part and a bare by part each name no milestone, and fail.",
+  "exit": 1,
+  "findings": [
+    "docs/features/F-01-reminders.md:10#parked/deadline",
+    "docs/features/F-01-reminders.md:11#parked/deadline",
+    "docs/features/F-01-reminders.md:6#parked/deadline",
+    "docs/features/F-01-reminders.md:7#parked/deadline",
+    "docs/product/FRAME.md:19#parked/deadline"
+  ]
+}

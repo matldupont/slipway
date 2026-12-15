@@ -480,6 +480,22 @@ run, an idea or a milestone item. No file: say so, and go on.
 - Phase 3's output gains one line: `Decisions: {id} — {what it decides} · {how the feature touches it} … ·
   Conflicts: {A} vs {B} — {subject} | none`, or `Decisions: none`.
 
+## Parked question
+
+A question you can build without is parked: `[PARKED: <question> · assume: <what we build on> · if wrong: <the cost> · #12 · by M3]`.
+It may sit in any `docs/**/*.md` but a TEMPLATE.md. The frame check (`K1`) reads it in each of those files, the same
+files `pnpm status` lists it from.
+
+- **The parts.** The question comes first. The working assumption, the cost if wrong and a tracker (an issue, or a
+  decision id) are required. `by M<n>` names the milestone it must be answered by, and `M<n>.<k>` counts (`by M1.1`).
+  It is a part of its own, between `·` marks; the words "by M2" inside the question are not a deadline.
+- **When `by` is required.** Once any milestone has `status: closed`, the frame check (`K1`) fails a parked question
+  with no `by` part. It also fails one whose `by` names a closed or killed milestone, or a milestone no file in
+  `docs/milestones` has. Two `by` parts in one marker fail at any time, and so does a `by` part
+  that names no milestone.
+- **Closing a milestone.** Each parked question naming it is answered, or the owner names a later milestone for its `by`, in the
+  pull request that closes it (`/close-milestone` §2).
+
 ## Milestone item
 
 `/log-feature {milestone id}#{item}`, e.g. `/log-feature M1#2` or `/log-feature M1.1#3`: shape an item of a

@@ -1,0 +1,10 @@
+{
+  "_note": "#612. M1 closed, M2 active. A parked question with no by part fails once any milestone has closed, in FRAME.md and in a feature doc alike: K1 reads parked questions in every docs/**/*.md status lists them from. FRAME's second question is due by M3, which is shaping, and passes. A marker left open on line 7 fails as unclosed, and is read on its own line only, as status reads it: line 8's question, with no by part, still fails (the 2026-12-15 security reviews).",
+  "exit": 1,
+  "findings": [
+    "docs/features/F-01-reminders.md:5#parked/deadline",
+    "docs/features/F-01-reminders.md:7#parked/unclosed",
+    "docs/features/F-01-reminders.md:8#parked/deadline",
+    "docs/product/FRAME.md:19#parked/deadline"
+  ]
+}

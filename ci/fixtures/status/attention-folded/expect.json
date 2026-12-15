@@ -1,0 +1,16 @@
+{
+  "_note": "#612. design-plan-gaps with M3 added, shaping: M1 active, M2 next and near, M3 later. M3's two design lines fold into one line that counts them and names M3; neither is an In parallel pick. The value-risk line names M2 and M3, and M2 is near, so it is listed in full.",
+  "today": "2026-03-11",
+  "now": "2026-03-10T22:00:00-04:00",
+  "next": "Start item 1 of M1 in a fresh session with /log-feature M1#1. It reads \"Sign-in and the core action (no feature: skeleton)\". You and an agent, one issue per session.",
+  "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (acme/research#3), RISK-3 untested (no tracker) · blocks M2, M3 activation",
+  "attention": [
+    "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2, M3 activation. It waits on nothing.",
+    "(you or an agent) M2 has no design item before it: add one to an earlier milestone, or as its item 1. It can start now, after the steps above. It blocks M2 going active. It waits on nothing.",
+    "(you or an agent) M2's Gate does not say how its screens meet WCAG 2.2 AA: write the line with what holds it, or set screens: none. It can start now, after the steps above. It blocks M2 going active. It waits on nothing.",
+    "2 items for a later milestone (M3)."
+  ],
+  "parallel": [
+    "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. Status did not read open pull requests, so check them for the same files first. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing."
+  ]
+}
