@@ -402,7 +402,7 @@ test("an item's own issue left open over closed sub-issues keeps the milestone f
   const open = { ...all, issues: all.issues.map((i) => (i.number === 11 ? { ...i, state: 'OPEN', stateReason: null } : i)) };
   const r = run(open);
   assert.match(r.stdout, /GitHub: read/);
-  assert.match(r.next, /^Clear what holds M2's open issues\./);
+  assert.equal(r.next, 'Close #11, or file what is left on it as a sub-issue. Every sub-issue of it is closed. You.');
   assert.equal(run(all).next, 'Run /close-milestone for M2. Every issue of it is closed. You, an afternoon.');
 });
 
@@ -574,4 +574,66 @@ test('the Clear row writes no file, so file-writing work is offered beside it (#
   const r = run(held, { dir: owingRoot() });
   assert.match(r.next, /^Clear what holds M2's open issues\./);
   assert.match(beside(r), /Run \/review-doc docs\/features\/thing\.md/);
+});
+
+// #772: M2 with every issue closed but item #11's own.
+const openItem = () => {
+  const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  const w = world();
+  w.issues = w.issues.map((i) => ({ ...i, ...shut, subIssues: i.subIssues?.map((s) => ({ ...s, ...shut })), ...(i.number === 11 ? { state: 'OPEN', stateReason: null } : {}) }));
+  return w;
+};
+const CLOSE_11 = 'Close #11, or file what is left on it as a sub-issue. Every sub-issue of it is closed. You.';
+const OWED = '   Owed: journey "x" — local';
+
+test('an open item issue with an owed check is named by the owed-check line, even when another item has no check line (#772)', () => {
+  const contents = [CONTENTS[0], CONTENTS[1], OWED, CONTENTS[2]];
+  const r = run(openItem(), { dir: root({ contents }) });
+  assert.match(r.next, /^Run the 1 owed check on #11\. /);
+  assert.doesNotMatch(r.next, /Close #/);
+  assert.deepEqual(nextFormBreaks(r.next), []);
+});
+
+test('an open item issue with no check left is named for closing, and never while any open item has a check not passed (#772)', () => {
+  const r = run(openItem());
+  assert.equal(r.next, CLOSE_11);
+  assert.deepEqual(nextFormBreaks(r.next), []);
+  // A passed check is not owed.
+  const passed = '   Ran: journey "x" — local 2026-12-01 pass https://github.com/o/r/issues/11#issuecomment-1';
+  assert.equal(run(openItem(), { dir: root({ contents: [CONTENTS[0], CONTENTS[1], passed, CONTENTS[2]] }) }).next, CLOSE_11);
+  // A second open item with no check line never names #11 for closing while #11 owes, nor the second while #11 owes.
+  const two = openItem();
+  two.issues = two.issues.map((i) => (i.number === 16 ? { ...i, state: 'OPEN', stateReason: null, subIssues: [issue(12, { issue: { state: 'CLOSED', stateReason: 'COMPLETED' } })] } : i));
+  const unreadable = '   Owed: journey';
+  for (const line of [OWED, unreadable]) assert.doesNotMatch(run(two, { dir: root({ contents: [CONTENTS[0], CONTENTS[1], line, CONTENTS[2]] }) }).next, /Close #/);
+  // Your open pull request naming the issue keeps it off the line.
+  assert.doesNotMatch(run({ ...openItem(), mine: [pr(20, { isDraft: true, body: 'Part of #11' })] }).next, /^Close #/);
+  // Nor is an issue with a sub-issue in another repository, which status does not read.
+  const away = openItem();
+  away.issues[1].subIssues = away.issues[1].subIssues.map((s) => (s.number === 15 ? { ...s, repo: 'other/repo' } : s));
+  assert.doesNotMatch(run(away).next, /^Close #/);
+  // Nor one with more than 50 sub-issues, whose others status never read.
+  const many = openItem();
+  many.issues[1] = { ...many.issues[1], subTotal: 51 };
+  assert.doesNotMatch(run(many).next, /^Close #/);
+  // Another repository's #16, listed first, is not this repository's #16: the first item of this one is named.
+  assert.equal(run(two, { dir: root({ contents: [CONTENTS[0], '2. Away slice (F-05) · other/repo#16', CONTENTS[1], CONTENTS[2]] }) }).next, CLOSE_11);
+});
+
+test('the owed-check line passes over an item with no check line only while an owed item issue is open (#772)', () => {
+  // Offline, nothing says an item issue is open: the item with no check line keeps the old line (#682).
+  const contents = [CONTENTS[0], CONTENTS[1], OWED, CONTENTS[2]];
+  assert.doesNotMatch(run(openItem(), { dir: root({ contents }), flags: [] }).next, /owed check/);
+  // Online, the item that owes is closed and the open one has no check line: the open one is named.
+  assert.equal(run(openItem(), { dir: root({ contents: [CONTENTS[0], CONTENTS[1], CONTENTS[2], OWED] }) }).next, CLOSE_11);
+});
+
+test('an item whose issue is in another repository keeps the milestone from reading as done (#772)', () => {
+  const all = openItem();
+  all.issues = all.issues.map((i) => (i.number === 11 ? { ...i, state: 'CLOSED', stateReason: 'COMPLETED' } : i));
+  const r = run(all, { dir: root({ contents: [...CONTENTS, '4. Away slice (F-05) · other/repo#7'] }) });
+  assert.match(r.stdout, /GitHub: read/);
+  assert.doesNotMatch(r.next, /Run \/close-milestone/);
+  // Moved on, it is another milestone's.
+  assert.match(run(all, { dir: root({ contents: [...CONTENTS, '4. Away slice (F-05) · other/repo#7 · moved to M3#1'] }) }).next, /^Run \/close-milestone/);
 });

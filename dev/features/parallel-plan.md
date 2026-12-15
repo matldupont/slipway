@@ -5,7 +5,7 @@ status: draft
 
 # F-17 — Parallel plan: `pnpm status` names the work that can start now, who does it, and what waits on you
 
-Version: 0.8 (2026-12-14)
+Version: 0.9 (2026-12-14)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -101,6 +101,9 @@ work-order reads the issues of milestone items and which pull request names each
 readiness, checks or changed files, nor a branch.
 
 ## Contract
+
+Verified against: af1be39 2026-12-14 — 0.9's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
+and `github-state.mjs`.
 
 Verified against: 6043360 2026-12-14 — 0.8's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`,
 `github-state.mjs`, `owed.mjs`, `ci/work-order.mjs` and `ci/checks/meta/i1-issue-shape.mjs`.
@@ -295,13 +298,14 @@ person rule carries `It can start now, after the steps above.`, and is never dro
 | some leaf is ready but none can be offered, and the owner has an open pull request (online): every ready leaf is claimed, overlaps work in progress, or has unknown files | `Finish the open work on {id} ({#a, #b and N more}). No other issue of {id} can start beside it yet. {whoLine(5)}` | agent | the files of all work in progress, or unknown |
 | the same, and the owner has no open pull request but a claim holds a leaf (online) | `Wait for the open work on {id}. Every ready issue of it is claimed or shares files with work in progress. You.` | nobody: waiting takes none of the owner's time (#771) | none |
 | no leaf is ready (online), whatever else is open | `Clear what holds {id}'s open issues. None is ready, and the lines below say what each waits on. {whoLine(5)}` | agent | none |
-| every leaf done or dropped, and no sub-issue in another repository (online) | `Run /close-milestone for {id}. Every issue of it is closed. {whoLine(6)}` | you | `docs/**`, `decisions.md`, `process/lessons/**`, the feature docs folder |
-| no leaf offered, no unstarted item, every started item not moved has check lines and nothing left but `Owed:` lines, at least one of them owed, and no check line sits under a moved or placeholder item (online and offline, #682) | `Run the {N} owed checks on {#a, #b, #c, and M more} ({environments}). Run each once its code has merged{ and its wait is over}, comment the result {on its issue \| where its row says}, and change Owed to Ran. Then run /close-milestone once its gate is green. {You \| You or an agent}.` | you when an owed check is in staging or production or says `by: you`, else you or an agent | the milestone's file |
+| no leaf open, an item issue of this repository open, and no open item issue with a check not passed. The named issue has no sub-issue in another repository, at most 50 sub-issues, and no open pull request of yours naming it (online, #772) | `Close #{n}, or file what is left on it as a sub-issue. Every sub-issue of it is closed. You.` | you | none |
+| every leaf done or dropped, each item's own issue closed, and no sub-issue or item issue in another repository, an item that moved aside (online) | `Run /close-milestone for {id}. Every issue of it is closed. {whoLine(6)}` | you | `docs/**`, `decisions.md`, `process/lessons/**`, the feature docs folder |
+| no leaf offered, no unstarted item, every started item not moved has check lines and nothing left but `Owed:` lines (online, an item with no check line is passed over when an item issue with an owed check is open and no leaf is, #772), at least one of them owed, and no check line sits under a moved or placeholder item (online and offline, #682) | `Run the {N} owed checks on {#a, #b, #c, and M more} ({environments}). Run each once its code has merged{ and its wait is over}, comment the result {on its issue \| where its row says}, and change Owed to Ran. Then run /close-milestone once its gate is green. {You \| You or an agent}.` | you when an owed check is in staging or production or says `by: you`, else you or an agent | the milestone's file |
 | GitHub not read | `Finish {id}'s open issues, then run /close-milestone once its gate is green. Status did not read GitHub, so it cannot name the next issue. {whoLine(5)}` | agent | unknown |
 
 `{ and its wait is over}` is printed when a line has `after`, and `where its row says` when a line has `→ #m` (#706).
 
-**Which row, on an active milestone:** online, a ready leaf that can be offered; else shaping the first unstarted item; else the owed checks; else, online, close, Clear, Finish, Wait, in that order; else GitHub not read.
+**Which row, on an active milestone:** online, a ready leaf that can be offered; else shaping the first unstarted item; else the owed checks; else, online, closing an item issue, close the milestone, Clear, Finish, Wait, in that order; else GitHub not read.
 
 **Only the owner's open pull requests are named** (the owner, 2026-12-14). The Finish row lists the open leaves those pull requests name, then the pull requests that name no open leaf. A claim holds its leaf (§5) and is never named.
 
@@ -725,13 +729,21 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - An open pull request that closes an issue with no readable `Touches:`, or more issues than the 20 read, holds every
   file; adding a `Touches:` line to the issue frees the rest. A `Part of #n` pull request closes nothing, so it holds
   its changed paths only (#774).
-- An item whose issue is in another repository is not read and does not hold the close row, so Next can say every issue
-  is closed while that one is open (#772).
+- An item whose issue is in another repository is not read, so it holds the close row even once that issue is closed,
+  as a sub-issue in another repository does. Next then prints the Clear row and no line names that item (#787; AR-1 of the
+  0.9 review). The owner runs `/close-milestone` by hand.
+- The owed-check row passes over an item with no check line while an item issue with an owed check is open, so its
+  last sentence, "Then run /close-milestone", can come while another item's issue is open or in another repository;
+  that row follows once the checks have run (#787; AR-2 of the 0.9 review). An item marked with this repository's own
+  `owner/name#n` is taken as another repository's.
+- The row that closes an item issue reads no branch: it can name an issue a branch with no pull request is still
+  working on, or one a collaborator's open pull request closes.
+- When the close row or the row that closes an item issue is held by an open pull request of yours naming the item
+  issue, or by a sub-issue in another repository, Next prints the Clear row and no line says why (#787; AR-1 of the
+  0.9 review).
 - The local branch read is outside the 5-second budget, and costs a few git runs per branch named for an open ticket.
 - The Wait row ends "You." though its who is `nobody`, so In parallel can list a "(you)" line beside it: the Next form
   needs a last sentence that says who, and there it names who watches.
-- §4's close row does not say that each item's own issue must be closed; with one open, status prints the Clear row
-  (#772).
 - More than 100 changed files, or a changed path outside the safe pattern, also makes a pull request hold every file, and
   no `Touches:` line frees it.
 - The Clear row is taken as reading what holds each issue. Building a blocker outside the milestone counts as work in
@@ -825,6 +837,18 @@ Then  neither #15 nor #16 is offered, no line calls #15's branch stale, and one 
 
 Given the same #16 branch with a collaborator's open pull request linked to #16, or status offline
 Then  #16 is not offered, and no line calls its branch stale
+
+Given no open leaf, an item issue open with an owed check, and another live item with no check line
+Then  Next is the owed-check sentence for the items that owe, and it names no issue to close
+
+Given no open leaf and an item issue open with no check line, or with every check passed
+Then  Next is "Close #{n}, or file what is left on it as a sub-issue. …" and it holds the Next form
+
+Given two item issues open with no open leaf, one of them with an owed or unreadable check line
+Then  Next contains no "Close #"
+
+Given every issue closed and a live item whose issue is in another repository
+Then  Next does not say to run /close-milestone; once the item has moved to another milestone, it does
 
 Given --refresh, S1, --hook under CI=1 and --hook with CHECK_TODAY set, and a recording gh stub on the PATH
 Then  the stub records no call
@@ -1006,3 +1030,6 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
 - 2026-12-14 · MODIFIED · 0.8 (#771): the Wait and Clear rows write no file, and waiting leaves the owner free (§4); the
   0.7 review's text findings AR-2 to AR-4 and AR-6 to AR-9, and what #774 changed in §5, §9, the Threat model and Known
   limitations.
+- 2026-12-14 · MODIFIED · 0.9 (#772): an item issue left open over closed sub-issues is named, for closing or for its
+  owed checks (§4); an item issue in another repository holds the close row; §4's close row says each item's own issue
+  is closed, as #767 built it (AR-2 of the 0.8 review). The other-repository hold is AR-2 of the 0.7 review.

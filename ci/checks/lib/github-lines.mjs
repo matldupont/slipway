@@ -199,7 +199,12 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), lo
   else for (const n of outside) things.push(owe('needs-shape', { key: `needs-shape:${n}` }, `Shape #${n} in a fresh session with /log-feature #${n}. It reshapes #${n} in place and asks you its open questions.`));
 
   const allDone = data.items.length > 0 && data.items.every((i) => i.found && i.status !== 'open' && !i.unplannable && !i.elsewhere) && data.leaves.length > 0 && data.leaves.every((l) => l.status !== 'open');
-  return { leaves, inProgress, anyReady: leaves.some((l) => l.ready), pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
+  // Item issues left open when no leaf is open (#772), so every sub-issue status holds is closed. `closable` leaves out one
+  // whose sub-issues status does not all hold, and one an open pull request of the owner's names.
+  const open = openLeaf.size ? [] : data.items.filter((i) => i.found && i.status === 'open');
+  const openItems = open.map((i) => i.issue);
+  const closable = open.filter((i) => !i.unplannable && !i.elsewhere && !inPr(i.issue)).map((i) => i.issue);
+  return { openItems, closable, leaves, inProgress, anyReady: leaves.some((l) => l.ready), pick: pick ? pick.n : null, pickFiles: pick?.touches ?? null, wip, allDone, things };
 }
 
 // What an owed row of an item waits on (#706): the item issue's open Blocked by numbers when GitHub was read, else unknown.

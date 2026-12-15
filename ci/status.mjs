@@ -432,6 +432,8 @@ const CHECK_DOES = {
 // says which of the same label it is, by count only (never project text).
 const curContents = cur ? contents(cur.md) : [];
 const checkItems = curContents.map((item) => ({ item, owes: owing(item) })).filter((c) => c.owes.length);
+// The item issues of this repository with a check line not passed: an owed, failed or unreadable one.
+const owingIssues = new Set(checkItems.map((c) => marker(c.item.text)).filter((m) => m && !m.repo).map((m) => m.issue));
 // The GitHub read (F-17 §5, D-050): once, on --hook and --online, for the plan only; never under CI, a fixed test clock or
 // the turn-end refresh. Its model holds numbers, validated ids and paths, and nothing it holds is printed but those.
 const ghWhen = shouldRead(args);
@@ -441,7 +443,7 @@ const online = gh.state === 'read'
   ? fromGitHub(gh.data, {
     cur: cur && MID.test(String(cur.id)) ? { id: cur.id } : null,
     itemOf: new Map(curItems.map(({ i, m }) => [m.issue, itemNumber(i) ?? 'number unreadable'])),
-    owes: new Set(checkItems.map((c) => marker(c.item.text)).filter((m) => m && !m.repo).map((m) => m.issue)),
+    owes: owingIssues,
     local: localBranches(root),
     holds: (name, n) => holdsClaim(root, name, n),
   })
@@ -605,24 +607,33 @@ function next() {
       if (!item) {
         // Every started item owes only `Owed:` lines, or has nothing left: the checks are what is left, so Next names them (#682).
         // An item with no check line may still be open, and a check line under a moved or placeholder item is unreadable: both keep the old line.
+        // Online, an item issue left open over closed sub-issues with a check still owed is named whatever the others hold (#772).
         const live = items.filter((i) => !moved(i.text));
         const owesOf = new Map(checkItems.map((c) => [c.item, c.owes]));
         const left = live.map((i) => owesOf.get(i) ?? (i.checks?.length ? [] : null));
         const liveSet = new Set(live);
+        const openOwed = live.some((i) => { const m = marker(i.text); return m && !m.repo && online?.openItems.includes(m.issue) && owesOf.get(i)?.some((c) => c.kind === 'owed'); });
         const stray = curContents.some((i) => !liveSet.has(i) && i.checks?.length);
-        if (!stray && left.every((o) => o?.every((c) => c.kind === 'owed')) && left.some((o) => o.length)) {
-          const count = left.reduce((n, o) => n + o.length, 0);
-          const envs = CHECK_ENVS.filter((e) => left.some((o) => o.some((c) => c.env === e)));
-          const at = live.filter((_, k) => left[k].length).map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });
+        if (!stray && left.every((o) => (o === null ? openOwed : o.every((c) => c.kind === 'owed'))) && left.some((o) => o?.length)) {
+          const count = left.reduce((n, o) => n + (o?.length ?? 0), 0);
+          const envs = CHECK_ENVS.filter((e) => left.some((o) => o?.some((c) => c.env === e)));
+          const at = live.filter((_, k) => left[k]?.length).map((i) => { const m = marker(i.text); return m && !m.repo ? `#${m.issue}` : `item ${itemNumber(i) ?? 'number unreadable'}`; });
           const named = `${at.slice(0, 3).join(', ')}${at.length > 3 ? `, and ${at.length - 3} more` : ''}${envs.length ? ` (${envs.join(', ')})` : ''}.`;
-          const all = left.flat();
+          const all = left.flatMap((o) => o ?? []);
           const who = envs.length || all.some((c) => c.by) ? 'you' : 'you or an agent';
           const over = all.some((c) => c.after !== undefined) ? ' and its wait is over' : '';
           const where = all.some((c) => c.record) ? 'where its row says' : 'on its issue';
           return main(`Run the ${plural(count, 'owed check', 'owed checks')} on ${named} Run each once its code has merged${over}, comment the result ${where}, and change Owed to Ran. Then run /close-milestone once its gate is green. ${who[0].toUpperCase()}${who.slice(1)}.`, who, [`docs/milestones/${cur.file}`]);
         }
+        // Closing that issue is what is left (#772). Never offered while any open item issue has a check not passed, since
+        // an owed one keeps its issue open.
+        const close = online && !online.openItems.some((n) => owingIssues.has(n))
+          ? live.map((i) => marker(i.text)).find((m) => m && !m.repo && online.closable.includes(m.issue))
+          : null;
+        if (close) return main(`Close #${close.issue}, or file what is left on it as a sub-issue. Every sub-issue of it is closed. You.`, 'you', []);
       }
-      if (!item && online?.allDone) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
+      // An item whose issue is in another repository is never read, so it holds this row as a sub-issue there does (#772).
+      if (!item && online?.allDone && !items.some((i) => marker(i.text)?.repo)) return main(`Run /close-milestone for ${cur.id}. Every issue of it is closed. ${whoLine(6)}`, STEPS[6].who, CLOSING_FILES);
       // No issue of it ready: what holds them comes first, whatever else is open (the owner, 2026-12-14: "Clear row").
       if (!item && online && !online.anyReady) return main(`Clear what holds ${cur.id}'s open issues. None is ready, and the lines below say what each waits on. ${whoLine(5)}`, STEPS[5].who, []);
       if (!item && online?.wip.length) {
