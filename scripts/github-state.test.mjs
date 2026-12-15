@@ -686,14 +686,23 @@ test('an owed check on one open item issue is named beside a line for the other 
   assert.ok(!held.some((l) => /#11/.test(l)));
 });
 
-test('the item the Close row names gets no line of its own, and the next one does (#787)', () => {
+test('every open item issue has its line, the one the Close row names too, so the list is whole whatever row leads (#787)', () => {
   const two = openItem();
   two.issues = two.issues.map((i) => (i.number === 16 ? reopened(i) : i));
   const r = run(two);
   assert.equal(r.next, CLOSE_11);
-  const held = heldLines(r);
-  assert.equal(held.length, 1, r.stdout);
-  assert.match(held[0], /^- \(you\) Close #16 \(item 3 of M2\), or file what is left on it as a sub-issue\. Every sub-issue of it is closed\. /);
+  assert.equal(heldLines(r).length, 2, r.stdout);
+  assert.match(heldLines(r).join('\n'), /Close #11 \(item 2 of M2\)[^\n]*\n- \(you\) Close #16 \(item 3 of M2\), or file what is left on it as a sub-issue\. Every sub-issue of it is closed\. /);
+  // An unstarted item leads Next, and the open item issues are listed all the same.
+  const unstarted = run(two, { dir: root({ contents: [...CONTENTS, '4. New slice (F-04)'] }) });
+  assert.match(unstarted.next, /^Start item 4 of M2/);
+  assert.equal(heldLines(unstarted).length, 2, unstarted.stdout);
+  // An item issue over 50 sub-issues keeps its unplannable line and gets no second one.
+  const many = openItem();
+  many.issues[1] = { ...many.issues[1], subTotal: 51 };
+  const big = run(many);
+  assert.deepEqual(heldLines(big), [], big.stdout);
+  assert.match(big.stdout, /more than 50 sub-issues/);
 });
 
 test('a closed item issue with a sub-issue in another repository is named too, and no held line is offered In parallel (#787)', () => {
@@ -702,7 +711,7 @@ test('a closed item issue with a sub-issue in another repository is named too, a
   const r = run(w);
   assert.match(r.next, /^Clear what holds M2's open issues\./);
   assert.equal(heldLines(r).length, 1, r.stdout);
-  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository/);
+  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository[^\n]*Close that one, then run \/close-milestone\./);
   // Held lines have unknown files, so they stand in Needs attention and never beside the main step.
   assert.equal(beside(r).includes('Check #11'), false, r.stdout);
   assert.ok(r.lines.indexOf('## Needs attention') < r.lines.findIndex((l) => l.includes('Check #11')));
