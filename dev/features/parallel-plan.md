@@ -102,7 +102,7 @@ readiness, checks or changed files, nor a branch.
 
 ## Contract
 
-Verified against: b1864231 2026-12-15 — 0.11's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
+Verified against: 9ffe5455 2026-12-15 — 0.11's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
 and `ci/checks/lib/owed.mjs`.
 
 Verified against: d23f9b0 2026-12-15 — 0.10's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
