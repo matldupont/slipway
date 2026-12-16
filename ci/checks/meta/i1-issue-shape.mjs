@@ -15,8 +15,8 @@
 //   designation/trailer         (warning) the body's last non-empty line starts `Per `: a sentence after the
 //                               designation block, which the block is without (`process/intake.md` → Issue body)
 //   touches/unreadable          (warning) a `Touches:` entry `touches()` cannot read, named; the line reads as unknown
-//   links/cut/<part>            (warning) the Links line runs its `Blocked by:` or `Touches:` part past the character
-//                               where status cuts a line, so status reads that part as unknown (#781)
+//   links/cut/<part>            (warning) the Links `Blocked by:` or `Touches:` part reads differently once status cuts
+//                               each line at 500 characters, so status reads that part as unknown (#781)
 //   contract/missing            Links says Lane: feature, no Contract section
 //   contract/link-only          Contract has fewer than 8 non-link words — nothing copied in
 //   verify/missing              Links says Lane: feature, no Verify section
@@ -284,7 +284,7 @@ for (const f of bodies) {
   if (broke) warnings.push({ where: `${f}#touches/unreadable`, detail: broke.tooMany ? `The Touches: line has more than ${broke.tooMany} entries, so it reads as unknown.` : `${broke.entry ? `The Touches: entry ${codeSpan(excerpt(broke.entry))} is not a path or glob` : 'The Touches: line has an empty entry'}, so the line reads as unknown.`, fix: broke.tooMany ? 'Name a folder in place of the files (process/intake.md → Issue body).' : 'Keep paths and globs only, and put any note outside the line (process/intake.md → Issue body).' });
 
   for (const part of readCut(md).parts) {
-    warnings.push({ where: `${f}#links/cut/${part.toLowerCase().replace(' ', '-')}`, detail: `The \`${part}:\` part of the Links line runs past character ${LINE_CAP}, where status cuts the line, so status reads ${part === 'Touches' ? 'the files as unknown' : 'what blocks the issue as unknown'}.`, fix: `Cut the Links line shorter, or move \`${part}:\` nearer its start.` });
+    warnings.push({ where: `${f}#links/cut/${part.toLowerCase().replace(' ', '-')}`, detail: `A line over ${LINE_CAP} characters changes how status reads the \`${part}:\` part, so ${part === 'Touches' ? 'the files read' : 'the blockers read'} as unknown.`, fix: 'Cut the long line shorter: the Links line, or a line with a long HTML comment.' });
   }
 
   const links = section(md, 'Links', 3);

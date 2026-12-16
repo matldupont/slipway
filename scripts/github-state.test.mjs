@@ -261,15 +261,15 @@ test('a Blocked by part past the cut at 500 characters holds its leaf, with the 
   for (const text of [past, labelPast]) {
     const r = leaf(text);
     assert.match(r.next, /^Start #16 /);
-    assert.ok(r.lines.includes("- (you) Shorten #13's Links line. Its Blocked by part runs past 500 characters, so status cannot read what blocks it. It blocks #13 being offered. It waits on nothing."), r.stdout);
+    assert.ok(r.lines.includes("- (you) Shorten the line over 500 characters in #13's issue, its Links line or one with a long HTML comment. Status cuts lines there, so it cannot read what blocks #13. It blocks #13 being offered. It waits on nothing."), r.stdout);
   }
   // The same long line, cut after the part: a done blocker leaves #13 ready, and an open one holds it.
   const done = leaf(links(`Part of: #9 · Touches: ci/c/** · Blocked by: #10 · Note: ${long}`));
   assert.match(done.next, /^Start #13 /);
-  assert.doesNotMatch(done.stdout, /Shorten #13/);
+  assert.doesNotMatch(done.stdout, /Shorten the line/);
   const open = leaf(links(`Part of: #9 · Touches: ci/c/** · Blocked by: #16 · Note: ${long}`));
   assert.match(open.next, /^Start #16 /);
-  assert.doesNotMatch(open.stdout, /Shorten #13/);
+  assert.doesNotMatch(open.stdout, /Shorten the line/);
   // A part that ends on character 500 is whole, with the separator itself cut.
   const head = 'Part of: #9 · Touches: ci/c/** · Blocked by: ';
   const exact = `${head}${' '.repeat(500 - head.length - 3)}#10 · Note: ${long}`;
