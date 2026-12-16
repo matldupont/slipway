@@ -547,7 +547,7 @@ const MEANING = {
   'seeded: upstream changed': "your file (started from slipway's template), which slipway's template has since changed. --apply never rewrites it: it writes slipway's diff under .slipway/upstream/ as a reference to apply by hand, not a patch (it is against the template's copy); /sync-slipway walks you through it",
   'merged: key updated': 'a package.json script you left at the base value: --apply updates it',
   'merged: key reported': "a package.json script you changed: --apply keeps yours and shows slipway's",
-  [COUNT_ROW]: 'your file, where counts that may only go down are kept: --apply counts what was there before a check arrived (feature docs with no Fit section filled in yet, closed milestones with no Consolidation section) and records each number in it once, changing no other entry',
+  [COUNT_ROW]: 'your file, where the counts your checks allow are kept: --apply counts what was there before a check arrived (feature docs with no Fit section filled in yet, closed milestones with no Consolidation section) and records each number in it once, changing no other entry',
   unchanged: 'the same on both sides: nothing to do',
 };
 

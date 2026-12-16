@@ -20,7 +20,7 @@
 //                          placeholder, whatever the recorded count (#49)
 //   consolidation/missing  more closed milestones have no `## Consolidation` section than `consolidation` in
 //                          ci/baselines.json allows (none when the key is absent). Sync records the count once, for
-//                          milestones closed before the section existed. Sync records it once
+//                          milestones closed before the section existed
 //   consolidation/unreadable  ci/baselines.json cannot be read, or its `consolidation` is not a whole number
 //   appetite/overrun       active past the last day of its appetite, with no extension — the
 //                          circuit breaker: by default a bet does not get more time
@@ -181,7 +181,7 @@ if (unconsolidatedN) {
     allowed = Object.hasOwn(baselines, CONSOLIDATION_KEY) ? baselines[CONSOLIDATION_KEY] : 0;
   } catch { /* reported below */ }
   const outcome = compare(unconsolidatedN, allowed, isCount);
-  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Put back the ${CONSOLIDATION_KEY} number sync recorded in ${BASELINES}; raising it is the owner's call.` });
+  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Put back ${BASELINES} as sync wrote it, in plain JSON; raising its ${CONSOLIDATION_KEY} number is the owner's call.` });
   else if (outcome === 'above') {
     for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidatedN} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'Run the consolidation step of /close-milestone for the milestone being closed, and write its section.' });
   }
