@@ -163,7 +163,7 @@ Every line status prints for a person, bar the Next line and the state lines, co
 Status prints `(who) {text} It blocks {words}. It waits on {waits in words, or nothing}.` A thing of rank 1 to 4
 that waits on nothing and was not taken adds `It can start now, after the steps above.` before `It blocks`; rank 5
 never does. `who: 'nobody'` prints no parenthesis: a parked question reads `Parked: … — nothing to do now. It blocks
-nothing. It waits on #12.` The page (§10) renders the same things in its own form.
+nothing status tracks. It waits on #12.` The page (§10) renders the same things in its own form.
 
 **Ranks**, soonest first:
 
@@ -198,7 +198,7 @@ in this table are the files the thing writes.
 | `build-ahead` | To build ahead of the risk | you | nothing: it is a choice, not owed (5) | nothing | `decisions.md`, `docs/product/FRAME.md` | none needed: a choice, not owed |
 | `risk-tracker` | File the issue that runs each untested value risk | you or an agent | the checks, once a milestone past the skeleton is underway (2) | nothing | `docs/product/FRAME.md` | K1 `risk/untracked` once a milestone is underway |
 | `skeleton` | (from Also unblocked) Activate the walking skeleton | agent | the skeleton milestone, which every later milestone builds on (2) | nothing | the skeleton's milestone file, each workspace package folder `discoverWorkspace()` reports, `package.json`, `pnpm-lock.yaml` (the owner, Q4) | none needed: the Next line's own step |
-| `register` | Review register / Review finding | you or an agent | the milestone its Blocks cell names when it is active (1); else nothing (5) | nothing | that review's file | follow-up #791 |
+| `register` | Review register / Review finding | you or an agent | the milestone its Blocks cell names when it is active (1); else nothing status tracks (5) | nothing | that review's file | follow-up #791 |
 | `feature-review` | Run /review-doc {doc} | fresh session | the feature's build tickets (3) | the `owed-citation` for that feature, when one is listed | `docs/reviews/**` | P1 `spec/unreviewed`; R1 `review/owed` once a doc has reviews |
 | `design` | {id} has no design item / {id}'s Gate | you or an agent | {id} going active (2) | nothing | `docs/milestones/**` | DS1 `design/missing` and `gate/accessibility` when the milestone goes active |
 | `design-frame` | docs/product/FRAME.md does not say where | you | every shaping milestone's design check (2) | nothing | `docs/product/FRAME.md` | DS1 `frontend/unrecorded` when a milestone goes active |
@@ -207,11 +207,11 @@ in this table are the files the thing writes.
 | `open-decision` | Decide / Answer | you | nothing status tracks (5) | nothing | `decisions.md` | follow-up #791 |
 | `owed-citation` | (F-15) Write what the decision … changes | you or an agent | the feature's review and build (3) | nothing; "its doc" when no doc carries the feature | that doc, or the milestone file | follow-up #791 |
 | `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` | P1 `decision/awaits-outcome` on the pull request that closes the named issue |
-| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | nothing status tracks (5) | nothing | `decisions.md` | follow-up #791: DC1 warns, never fails |
-| `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing (5) | nothing | that file | K1 and F1 `placeholder/present` for FRAME.md and the PRD; follow-up #791 for other files |
+| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | as F-15's lines say (5) | nothing | `decisions.md` | follow-up #791: DC1 warns, never fails |
+| `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing status tracks (5) | nothing | that file | K1 and F1 `placeholder/present` for FRAME.md and the PRD; follow-up #791 for other files |
 | `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines, ending `result on #m` where the check line has `→ #m`) | you or an agent; you for an owed check in staging or production (#682), and for a check whose line says `by: you` | the active milestone closing (1) | the check line's `after #m` (`#m`) or `after deploy` (`a deploy`); else, for an owed check, the item issue's open `Blocked by` numbers, or `an unknown issue` with why when status cannot read them; else nothing (#706). Status never clears an `after` part: its row waits until the part is removed | the active milestone's file | MS1 `checks/owed` on a closed milestone, a failed `Ran:` line with no bug named included; MS1 `checks/unreadable` in any milestone |
 | `parked` | Parked: | nobody | nothing status tracks (5) | its tracker | none | K1 `parked/deadline` once a milestone has closed (#612) |
-| `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing (5) | nothing | that lesson's file, or the reviews file | L1 `review/due` |
+| `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing status tracks (5) | nothing | that lesson's file, or the reviews file | L1 `review/due` |
 | `shape` | (§3) Shape item {k} of {id} with /log-feature {id}#{k} | you and an agent | the milestone's next builds (1, sorted as §3 says) | nothing | `docs/milestones/**`, `docs/features/**`, `dev/features/**`, `docs/PRD.md`, `decisions.md` | none needed: the Next line's own step |
 | `github-unread`, `stale-claim`, `review-unchecked`, `branches-unread` | (§5) | you | nothing status tracks (5), or §5's words | GitHub, or nothing | none | none needed: status reads them from GitHub on every online run |
 | `unplannable` | (§5) Split {id} item {k} | you or an agent | nothing status tracks (5) | nothing | none | none needed: status reads it from GitHub on every online run |
@@ -946,14 +946,16 @@ Then  "Review owed: …" is the first line of Needs attention, the section stand
 
 Given no ready issue that can be offered, a claim on the only ready one, and no open pull request of the owner's
 Then  Next reads "Wait for the open work on M2. …" and holds the Next form
-And   the review of a feature doc status owes, sharing no file with the claim, is listed in In parallel
+And   the review of a feature doc with no earlier review, waiting on nothing and sharing no file with the claim, is
+      listed in In parallel
 
 Given the owner's open pull request naming #15, the only ready issue
 Then  Next reads "Finish the open work on M2 (#15). …", naming no other person's work and no local claim
 
 Given no ready issue, and the owner's open pull request or a claim
 Then  Next is the Clear row
-And   the review of a feature doc status owes, sharing no file with work in progress, is listed in In parallel
+And   the review of a feature doc with no earlier review, waiting on nothing and sharing no file with work in progress,
+      is listed in In parallel
 
 Given slipway's own tree
 When  pnpm meta
