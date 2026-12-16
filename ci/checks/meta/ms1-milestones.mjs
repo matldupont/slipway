@@ -80,7 +80,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { frontmatter, hasPlaceholder, isUnreadable } from '../lib/frontmatter.mjs';
 import { plain, section, table } from '../lib/markdown.mjs';
-import { contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, readMilestones } from '../lib/milestones.mjs';
+import { contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
 import { today as localToday } from '../lib/clock.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 import { resolveDecision } from '../lib/decision-ref.mjs';
@@ -171,16 +171,19 @@ for (const { file: f, md, fm } of milestones) {
 
 // Closed milestones with no section at all, against the count the project recorded for the ones it closed before the
 // section existed. No key is a count of 0. A file or a key that cannot be read is a finding, never a pass.
-if (unconsolidated.length) {
+// The number is the shared one sync records; the list above only names the files. A refused milestone file is a finding
+// of its own, so then the files that were read are what is compared.
+const unconsolidatedN = unconsolidatedCount(root) ?? unconsolidated.length;
+if (unconsolidatedN) {
   let allowed = null;
   try {
     const baselines = readBaselines(root);
     allowed = Object.hasOwn(baselines, CONSOLIDATION_KEY) ? baselines[CONSOLIDATION_KEY] : 0;
   } catch { /* reported below */ }
-  const outcome = compare(unconsolidated.length, allowed, isCount);
+  const outcome = compare(unconsolidatedN, allowed, isCount);
   if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Fix ${BASELINES} so it is a plain JSON file whose ${CONSOLIDATION_KEY} is a whole number, 0 or more.` });
   else if (outcome === 'above') {
-    for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidated.length} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'Run the consolidation step of /close-milestone for the milestone being closed, and write its section.' });
+    for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidatedN} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'Run the consolidation step of /close-milestone for the milestone being closed, and write its section.' });
   }
 }
 
