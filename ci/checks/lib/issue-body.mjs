@@ -63,6 +63,24 @@ export function touchesBreak(body) {
   return entry === undefined ? null : { entry };
 }
 
+// Status cuts every line of an issue body at this many characters (github-state.mjs).
+export const LINE_CAP = 500;
+const LINE_ENDS = /\r\n|[\n\r\u2028\u2029]/;
+// What stands where a line was cut: a separator, so a part that ended before the cut still ends there, then text, so
+// section()'s trim does not take the separator away.
+const CUT_END = ' · …';
+
+// The body as status reads its Links parts, and the parts the cut changes (#781). A part is named when segment() reads
+// it differently from the whole body than from the cut one, so whatever moves it past the cut (length, a hidden comment,
+// indentation, a comment the cut leaves open) is covered without measuring it. Status reads a named part as unknown and
+// I1 warns on it.
+export function readCut(body) {
+  const lines = String(body ?? '').split(LINE_ENDS).map((l) => l.trimEnd());
+  const short = lines.map((l) => (l.length > LINE_CAP ? l.slice(0, LINE_CAP) + CUT_END : l)).join('\n');
+  const [whole, cut] = [lines.join('\n'), short].map((t) => section(t, 'Links', 3) ?? '');
+  return { short, parts: ['Blocked by', 'Touches'].filter((label) => segment(whole, label) !== segment(cut, label)) };
+}
+
 // Two entries overlap when one's key (its text up to the first `*`) is a prefix of the other's: a false overlap is
 // the safe mistake. Unknown (null) overlaps everything.
 const key = (e) => e.split('*')[0];

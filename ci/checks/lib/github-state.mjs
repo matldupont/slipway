@@ -7,14 +7,14 @@
 //
 // GitHub holds other people's text. Nothing of a title, a label, a branch name, a check or a body leaves this file: the
 // model holds numbers, booleans, validated ids and versions, and changed paths and the `Touches:` entries of the issues
-// a pull request closes, which status uses only for the overlap test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it. Of a pull request
+// a pull request closes, which status uses only for the overlap test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it, bar readCut(), which compares a Links part with and without the cut. Of a pull request
 // by anyone but the owner, two fields are read, for a count (#535's), and nothing else.
 
 import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blockerOf, realGh, settings, statusOf } from '../../work-order.mjs';
-import { blockers, touches } from './issue-body.mjs';
+import { blockers, LINE_CAP as CAP_LINE, readCut, touches } from './issue-body.mjs';
 import { WHOLE } from './plan.mjs';
 import { reviewProvenance, versionLines } from './review-header.mjs';
 import { readReviews, reviewedNow, SPEC_PATH } from './spec-review.mjs';
@@ -38,11 +38,16 @@ class Fail extends Error {
   }
 }
 
-const CAP_LINE = 500;
 const cut = (t, mark = '') => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => (l.length > CAP_LINE ? l.slice(0, CAP_LINE) + mark : l)).join('\n') : '');
-// `Touches:` from a cut body. A cut line ends in a mark no path holds, so a cut inside the Touches part reads as
-// unknown, never as a shorter list; a cut after that part changes nothing.
-const touchesOf = (body) => touches(cut(body, '…'));
+// `Touches:` and `Blocked by:` from a cut body. A part the cut changes is unknown, never a shorter list (#774, #781).
+const touchesOf = (body) => {
+  const { short, parts } = readCut(body);
+  return parts.includes('Touches') ? null : touches(short);
+};
+const blockersOf = (body) => {
+  const { short, parts } = readCut(body);
+  return parts.includes('Blocked by') ? { numbers: [], unfiled: true, cut: true } : { ...blockers(short), cut: false };
+};
 const COUNT = (n) => Number.isSafeInteger(n) && n >= 0;
 const OID = /^[0-9a-f]{40}$/;
 const SAFE_PATH = /^[A-Za-z0-9._/-]{1,200}$/;
@@ -224,9 +229,9 @@ export function readGitHub(root, gh, items = [], local = []) {
     const subs = all.filter((x) => here(x, repo));
     for (const x of [top, ...subs]) if (WHOLE(x?.number)) known.set(x.number, x);
     const unplannable = (top.subIssues?.totalCount ?? 0) > 50;
-    return { issue: n, found: true, status: statusOf(top), blockers: blockers(cut(top.body)).numbers, unplannable, elsewhere: all.length - subs.length, leaves: unplannable ? [] : (all.length ? subs : [top]).filter((x) => WHOLE(x?.number)).map((x) => x.number) };
+    return { issue: n, found: true, status: statusOf(top), blockers: blockersOf(top.body).numbers, cut: blockersOf(top.body).cut, unplannable, elsewhere: all.length - subs.length, leaves: unplannable ? [] : (all.length ? subs : [top]).filter((x) => WHOLE(x?.number)).map((x) => x.number) };
   });
-  const parsed = new Map([...known.values()].map((x) => [x.number, blockers(cut(x.body))]));
+  const parsed = new Map([...known.values()].map((x) => [x.number, blockersOf(x.body)]));
   const need = [...new Set([...parsed.values()].flatMap((b) => b.numbers))].filter((n) => !known.has(n));
   const later = need.length ? call2(gh, repo, need) : {};
   const state = (n) => (known.has(n) ? statusOf(known.get(n)) : blockerOf(later[`p${n}`]));
@@ -234,7 +239,7 @@ export function readGitHub(root, gh, items = [], local = []) {
   const leaves = leafNumbers.map((n) => {
     const x = known.get(n);
     const b = parsed.get(n);
-    return { n, status: statusOf(x), touches: touchesOf(x.body), blockers: b.numbers.map((m) => ({ n: m, status: state(m) })), unfiled: b.unfiled, linked: x.closedByPullRequestsReferences?.totalCount ?? 0 };
+    return { n, status: statusOf(x), touches: touchesOf(x.body), blockers: b.numbers.map((m) => ({ n: m, status: state(m) })), unfiled: b.unfiled, cut: b.cut, linked: x.closedByPullRequestsReferences?.totalCount ?? 0 };
   });
   for (const i of itemsOut) if (i.found) i.blockers = i.blockers.map((m) => ({ n: m, status: state(m) }));
 

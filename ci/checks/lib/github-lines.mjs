@@ -25,6 +25,7 @@ const VERSION = /^\d{1,4}(?:\.\d{1,4}){0,3}$/;
 // and when GitHub was read but its issue is in another repository or not found.
 export const WAIT_UNKNOWN = 'an unknown issue, since status did not read GitHub';
 export const WAIT_UNREAD_ISSUE = 'an unknown issue, since status could not read its issue';
+export const WAIT_CUT = "an unknown issue, since a line over 500 characters in its issue hides its Blocked by part: shorten that line";
 
 // Whether this run reads GitHub (§5 When): on --hook and --online, never under CI, a fixed test clock or the turn-end
 // refresh. `{ read: false, why }` says why not, in the words the GitHub line prints.
@@ -170,6 +171,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
     const closed = l.blockers.filter((b) => b.status === 'pr-closed').map((b) => b.n);
     const words = `#${l.n} being offered`;
     if (unknown.length) things.push(owe('blocker-unknown', { key: `blocker-unknown:${l.n}`, words }, `Correct or remove ${numberList(unknown)} on #${l.n}'s Blocked by line. GitHub holds no issue or pull request by ${unknown.length > 1 ? 'those numbers' : 'that number'} in this repository.`));
+    if (l.cut) things.push(owe('blocker-unknown', { key: `blocker-unknown:${l.n}:cut`, words }, `Shorten the line over 500 characters in #${l.n}'s issue, its Links line or one with a long HTML comment. Status cuts lines there, so it cannot read what blocks #${l.n}.`));
     if (closed.length) things.push(owe('blocker-closed', { key: `blocker-closed:${l.n}`, words }, `#${l.n} is held: PR ${numberList(closed)} closed unmerged; check the wait.`));
   }
   for (const i of data.items) {
@@ -233,6 +235,7 @@ export function itemWaits(gh, issue, elsewhere = false) {
   if (gh?.state !== 'read') return WAIT_UNKNOWN;
   const i = elsewhere ? null : gh.data.items.find((x) => x.issue === issue);
   if (!i?.found) return WAIT_UNREAD_ISSUE;
+  if (i.cut) return WAIT_CUT;
   const open = i.blockers.filter((b) => !CLEARS.has(b.status)).map((b) => b.n);
   return open.length ? numberList(open) : null;
 }

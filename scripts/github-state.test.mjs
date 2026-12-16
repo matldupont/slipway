@@ -9,7 +9,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { localBranches } from '../ci/checks/lib/github-lines.mjs';
+import { itemWaits, localBranches, WAIT_CUT } from '../ci/checks/lib/github-lines.mjs';
+import { readGitHub } from '../ci/checks/lib/github-state.mjs';
+import { answer } from './fixtures/github-state/gh-stub.mjs';
 import { nextFormBreaks } from '../ci/checks/lib/next-form.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -242,6 +244,75 @@ test('a Touches line cut at 500 characters is unknown only when the cut falls in
   };
   assert.match(leaf(inside), /^Start #15 /);
   assert.match(leaf(after('ci/c/**')), /^Start #13 /);
+});
+
+test('a Blocked by part past the cut at 500 characters holds its leaf, with the reason; one that ends before it is read as today (#781)', () => {
+  // #15 is closed, so #13 is the only leaf that could be offered ahead of #16.
+  const leaf = (text) => {
+    const w = world();
+    w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 13 ? { ...s, body: text } : s.number === 15 ? { ...s, state: 'CLOSED', stateReason: 'COMPLETED' } : s));
+    return run(w);
+  };
+  const links = (l) => `### Links\n\n${l}\n`;
+  const long = 'x'.repeat(600);
+  // Every number before the cut is a done issue: read short, the leaf would be ready.
+  const past = links(`Part of: #9 · Touches: ci/c/** · Blocked by: ${'#10, '.repeat(100)}#16 · Lane: bounded`);
+  const labelPast = links(`Part of: #9 · Touches: ci/c/** · Note: ${long} · Blocked by: #16`);
+  for (const text of [past, labelPast]) {
+    const r = leaf(text);
+    assert.match(r.next, /^Start #16 /);
+    assert.ok(r.lines.includes("- (you) Shorten the line over 500 characters in #13's issue, its Links line or one with a long HTML comment. Status cuts lines there, so it cannot read what blocks #13. It blocks #13 being offered. It waits on nothing."), r.stdout);
+  }
+  // The same long line, cut after the part: a done blocker leaves #13 ready, and an open one holds it.
+  const done = leaf(links(`Part of: #9 · Touches: ci/c/** · Blocked by: #10 · Note: ${long}`));
+  assert.match(done.next, /^Start #13 /);
+  assert.doesNotMatch(done.stdout, /Shorten the line/);
+  const open = leaf(links(`Part of: #9 · Touches: ci/c/** · Blocked by: #16 · Note: ${long}`));
+  assert.match(open.next, /^Start #16 /);
+  assert.doesNotMatch(open.stdout, /Shorten the line/);
+  // A part that ends on character 500 is whole, with the separator itself cut.
+  const head = 'Part of: #9 · Touches: ci/c/** · Blocked by: ';
+  const exact = `${head}${' '.repeat(500 - head.length - 3)}#10 · Note: ${long}`;
+  assert.equal(exact.indexOf(' · Note'), 500);
+  assert.match(leaf(links(exact)).next, /^Start #13 /);
+});
+
+test('a Links part is unknown whatever moves it past the cut, and read as today when the cut leaves it whole (#781)', () => {
+  // The read alone, with the stub answering in process: #13's body, then what status holds for it.
+  const read = (text) => {
+    const w = world();
+    w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 13 ? { ...s, body: text } : s));
+    const dir = root();
+    writeFileSync(join(dir, 'AGENT.md'), readFileSync(join(FIX, 'root', 'AGENT.md')));
+    return readGitHub(dir, (args) => answer(w, args).stdout, [11]);
+  };
+  const leaf = (text) => read(text).leaves.find((l) => l.n === 13);
+  const long = 'x'.repeat(600);
+  const hide = `<!-- ${long} -->`;
+  const held = [
+    ['a comment before the label', `### Links\n\nPart of: #9 · Touches: ci/c/** · ${hide} Blocked by: #16\n`],
+    ['a comment inside the part', `### Links\n\nPart of: #9 · Touches: ci/c/** · Blocked by: #10, ${hide} #16\n`],
+    ['indentation', `### Links\n\n${' '.repeat(470)}Part of: #9 · Touches: ci/c/** · Blocked by: #10, #16\n`],
+    ['lone CR line ends', `### Links\r\rPart of: #9 · Touches: ci/c/** · Blocked by: ${'#10, '.repeat(100)}#16\r`],
+    ['a comment the cut leaves open, closed on the Links line', `### Problem\n\n${hide}\n\n### Links\n\nBlocked by: #16 <!-- why -->\n`],
+  ];
+  for (const [name, text] of held) assert.deepEqual([leaf(text).cut, leaf(text).unfiled], [true, true], name);
+  // Touches: a comment before the part pushes its last entries past the cut.
+  const paths = Array.from({ length: 14 }, (_, k) => `ci/file-${k}.mjs`).join(', ');
+  assert.equal(leaf(`### Links\n\nBlocked by: none · <!-- ${'x'.repeat(330)} --> · Touches: ${paths}\n`).touches, null);
+  assert.deepEqual(leaf(`### Links\n\nBlocked by: none · Touches: ${paths}\n`).touches?.length, 14);
+  // Whole, with the separator after the part cut at each of its characters, or the heading padded past the cut.
+  const head = 'Part of: #9 · Touches: ci/c/** · Blocked by: ';
+  for (const end of [497, 498, 499, 500]) {
+    const l = leaf(`### Links\n\n${head}${' '.repeat(end - head.length - 3)}#10 · Note: ${long}\n`);
+    assert.deepEqual([l.cut, l.unfiled, l.blockers], [false, false, [{ n: 10, status: 'done' }]], String(end));
+  }
+  assert.equal(leaf(`### Links${' '.repeat(600)}\n\n${head}#10\n`).cut, false);
+  // An item issue's own Blocked by: what it owes waits on an unknown issue, with the reason.
+  const w = world();
+  w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, body: `### Links\n\nNote: ${long} · Blocked by: #13\n` } : i));
+  const data = readGitHub(root(), (args) => answer(w, args).stdout, [16]);
+  assert.equal(itemWaits({ state: 'read', data }, 16), WAIT_CUT);
 });
 
 test("a red check is held by its closing issue's Touches too (#774)", () => {
