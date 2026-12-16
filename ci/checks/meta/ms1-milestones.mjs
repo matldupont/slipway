@@ -49,8 +49,14 @@
 //                          another issue's), or any check line under an item with no ` · #n` marker.
 //                          After {environment} an Owed: line may carry ` · after #n` or ` · after deploy`,
 //                          ` · by: you` and ` · → #n`, in that order; a Ran: line should keep only the last two
-//                          (· after still reads, unreported). With → the URL is a comment on #n.
+//                          (· after still reads, and is checks/ran-after). With → the URL is a comment on #n.
 //                          A line nothing can read is owed, never a pass
+//   checks/ran-after:<id>#<n>  a `Ran:` line under item n that keeps ` · after` (#782). In a shaping or active
+//                          milestone, any such line. In closed milestones, only when they hold more such lines
+//                          together than `ran-after` in ci/baselines.json allows (none when the key is absent):
+//                          sync records the count once, for lines written before this was reported. A killed
+//                          milestone is exempt
+//   ran-after/unreadable   ci/baselines.json cannot be read, or its `ran-after` is not a whole number
 //
 // Warnings — printed, never red:
 //
@@ -80,11 +86,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { frontmatter, hasPlaceholder, isUnreadable } from '../lib/frontmatter.mjs';
 import { plain, section, table } from '../lib/markdown.mjs';
-import { consolidationSection, contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
+import { consolidationSection, contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, ranAfter, ranAfterCount, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
 import { today as localToday } from '../lib/clock.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 import { resolveDecision } from '../lib/decision-ref.mjs';
-import { BASELINES, compare, CONSOLIDATION_KEY, isCount, readBaselines } from '../lib/ratchet.mjs';
+import { BASELINES, compare, CONSOLIDATION_KEY, isCount, RAN_AFTER_KEY, readBaselines } from '../lib/ratchet.mjs';
 
 const REQUIRED_SECTIONS = ['No-gos', 'Gate', 'Kill criteria'];
 const TEMPLATE_KEYS = ['id', 'status', 'kind', 'appetite'];
@@ -107,6 +113,7 @@ const findings = refused.map((path) => ({
 const seen = new Map();
 const active = [];
 const unconsolidated = [];
+const closedRanAfter = [];
 
 if (files.includes('TEMPLATE.md')) {
   const md = readFileSync(join(dir, 'TEMPLATE.md'), 'utf8');
@@ -142,6 +149,11 @@ for (const { file: f, md, fm } of milestones) {
     for (const c of item.checks.filter((c) => c.kind === 'unreadable')) {
       add(`checks/unreadable:${fm.id}#${item.n}`, `"${excerpt(c.line, 120)}" is not a check line anything can read: ${at ? `write it, indented under its item (500 characters at most when it has a part), as "Owed: {check} — {environment}[ · after #n| · after deploy][ · by: you][ · → #n]" or "Ran: {check} — {environment}[ · by: you][ · → #n] {yyyy-mm-dd} pass|fail {link to the comment on ${at.repo ? "the item's issue, which is in another repository" : `#${at.issue}`}, or, with a → #n part, on #n in that item's repository}"` : moved(item.text) ? `item ${item.n} was moved to another milestone, so it owes nothing here: move this line, indented under its item, to the item it moved to, which keeps the same issue marker, so a Ran: link still reads`  : `item ${item.n} has no issue yet (its line does not end with · #n), so nothing can owe a check for it`}`);
     }
+    const kept = ranAfter(item);
+    if (kept.length && fm.status === 'closed') closedRanAfter.push({ where: `${f}#checks/ran-after:${fm.id}#${item.n}`, lines: kept.length });
+    else if (kept.length && fm.status !== 'killed') {
+      findings.push({ where: `${f}#checks/ran-after:${fm.id}#${item.n}`, detail: `"${excerpt(kept[0].line, 120)}" records a run and still says what the check waited on.`, fix: 'Delete the " · after …" part from each Ran: line under this item.' });
+    }
     const owes = owing(item).filter((c) => c.kind !== 'unreadable');
     if (fm.status === 'closed' && owes.length) {
       add(`checks/owed:${fm.id}#${item.n}`, `a closed milestone still owes ${owes.length} check(s) on item ${item.n}, the first "${excerpt(owes[0].check)}": run it and record the result as a Ran: line${owes[0].kind === 'ran' ? ', or name the bug filed for the failure on its line, or, when the owner accepts the result, remove its line in a pull request that records that decision' : ''}, or reopen the milestone`);
@@ -169,23 +181,32 @@ for (const { file: f, md, fm } of milestones) {
   }
 }
 
-// Closed milestones with no section at all, against the count the project recorded for the ones it closed before the
-// section existed. No key is a count of 0. A file or a key that cannot be read is a finding, never a pass.
-// The number is the shared one sync records; the list above only names the files. A refused milestone file is a finding
-// of its own, so then the files that were read are what is compared.
-const unconsolidatedN = unconsolidatedCount(root) ?? unconsolidated.length;
-if (unconsolidatedN) {
+// What closed milestones may still hold, against the count the project recorded for what it held before the check
+// existed. No key is a count of 0. A file or a key that cannot be read is a finding, never a pass. `count` is the
+// shared number sync records; a refused milestone file is a finding of its own, so then `read`, from the files that
+// were read, is what is compared.
+function ratchet({ key, count, read, unreadable, what, above }) {
+  const n = count(root) ?? read;
+  if (!n) return;
   let allowed = null;
   try {
     const baselines = readBaselines(root);
-    allowed = Object.hasOwn(baselines, CONSOLIDATION_KEY) ? baselines[CONSOLIDATION_KEY] : 0;
+    allowed = Object.hasOwn(baselines, key) ? baselines[key] : 0;
   } catch { /* reported below */ }
-  const outcome = compare(unconsolidatedN, allowed, isCount);
-  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Put back ${BASELINES} as sync wrote it, in plain JSON; raising its ${CONSOLIDATION_KEY} number is the owner's call.` });
-  else if (outcome === 'above') {
-    for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidatedN} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'Run the consolidation step of /close-milestone for the milestone being closed, and write its section.' });
-  }
+  const outcome = compare(n, allowed, isCount);
+  if (outcome === 'none') findings.push({ where: `${BASELINES}#${unreadable}`, detail: `${BASELINES} cannot be read, or its ${key} count is not a whole number, so the ${what} cannot be compared with it`, fix: `Put back ${BASELINES} as sync wrote it, in plain JSON; raising its ${key} number is the owner's call.` });
+  else if (outcome === 'above') findings.push(...above(n, allowed));
 }
+ratchet({
+  key: CONSOLIDATION_KEY, count: unconsolidatedCount, read: unconsolidated.length,
+  unreadable: 'consolidation/unreadable', what: 'closed milestones with no ## Consolidation section',
+  above: (n, allowed) => unconsolidated.map((f) => ({ where: `${f}#consolidation/missing`, detail: `${n} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'Run the consolidation step of /close-milestone for the milestone being closed, and write its section.' })),
+});
+ratchet({
+  key: RAN_AFTER_KEY, count: ranAfterCount, read: closedRanAfter.reduce((sum, c) => sum + c.lines, 0),
+  unreadable: 'ran-after/unreadable', what: 'Ran: lines that keep · after in closed milestones',
+  above: (n, allowed) => closedRanAfter.map(({ where }) => ({ where, detail: `${n} Ran: line(s) in closed milestones still say what the check waited on and ${allowed} may.`, fix: 'Delete the " · after …" part from the Ran: lines of the milestone being closed.' })),
+});
 
 // The PRD restates each milestone twice: a one-liner in §10 and an estimate in §9.
 const prdPath = join(root, 'docs', 'PRD.md');

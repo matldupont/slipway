@@ -68,12 +68,17 @@ export const targetName = (version, sha) => (version ? `use-slipway ${oneLine(ve
 // No text of the project's reaches a line: no file name, no path, no error text. The notes are read to the owner
 // by an agent, and a file name is a sentence someone else wrote. The folders are named from this list alone.
 const FEATURE_FOLDERS = ['docs/features/', 'dev/features/'];
-export function countLines({ n, noStatus = 0, drafts = 0, others = {}, notFiles = {}, prose, closed }) {
+export function countLines({ n, noStatus = 0, drafts = 0, others = {}, notFiles = {}, prose, closed, ranAfter }) {
   const lines = [];
   if (Number.isInteger(closed)) {
     lines.push(closed === 0
       ? 'No closed milestone is missing its Consolidation section, which closing a milestone now asks for. The count is recorded at 0 and may not go up.'
       : `${plural(closed, 'closed milestone')} ${closed === 1 ? 'has' : 'have'} no Consolidation section, which closing a milestone now asks for. ${closed === 1 ? 'It stays as it is' : 'They stay as they are'}: the count is recorded at ${closed}, and one more fails the checks.`);
+  }
+  if (Number.isInteger(ranAfter)) {
+    lines.push(ranAfter === 0
+      ? 'No run record in a closed milestone still says what its check waited on, which the checks now report. The count is recorded at 0 and may not go up.'
+      : `${plural(ranAfter, 'run record')} in closed milestones still ${ranAfter === 1 ? 'says what its check' : 'say what their check'} waited on, which the checks now report. ${ranAfter === 1 ? 'It stays as it is' : 'They stay as they are'}: the count is recorded at ${ranAfter}, and one more fails the checks.`);
   }
   const closedLines = lines.splice(0);
   if (Number.isInteger(prose)) {
@@ -144,7 +149,7 @@ export function versionNote(docs) {
 export const codeNote = (e) => (/^[A-Z][A-Z0-9_]{1,30}$/.test(e?.code ?? '') ? ` (${e.code})` : '');
 // The title names the one number recorded, once applied; with both counts, each line names its own.
 const countTitle = (count, applied) => {
-  const counts = [count.n, count.prose, count.closed].filter(Number.isInteger);
+  const counts = [count.n, count.prose, count.closed, count.ranAfter].filter(Number.isInteger);
   return counts.length > 1 ? 'counts recorded' : `count recorded${applied ? ` at ${counts[0]}` : ''}`;
 };
 const countSection = (u, count, applied) => [u.section('◇', `${count.file} — ${countTitle(count, applied)}`), ...countLines(count).map((l) => u.line(l)), gap(u)];

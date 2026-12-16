@@ -102,13 +102,21 @@ export function readMilestones(root) {
 // text behind a `<!--` nobody closed is not text in it.
 export const consolidationSection = (md) => section(prose(md), 'Consolidation', 2);
 
-// How many closed milestones under `root` have no `## Consolidation` section: the number sync records once and MS1
-// compares (#49). null when a milestone document or the folder is refused unread, since the count would leave it out.
-export function unconsolidatedCount(root) {
+// A count over the closed milestones under `root`, `per` giving each one's share: a number sync records once and MS1
+// compares. null when a milestone document or the folder is refused unread, since the count would leave it out.
+function closedCount(root, per) {
   const { milestones, refused } = readMilestones(root);
   if (refused.some((p) => !/\/(?:TEMPLATE|README)\.md$/.test(p))) return null; // neither is a milestone
-  return milestones.filter(({ md, fm }) => fm?.status === 'closed' && consolidationSection(md) === null).length;
+  return milestones.reduce((sum, { md, fm }) => sum + (fm?.status === 'closed' ? per(md) : 0), 0);
 }
+
+// Closed milestones with no `## Consolidation` section (#49).
+export const unconsolidatedCount = (root) => closedCount(root, (md) => (consolidationSection(md) === null ? 1 : 0));
+
+// The `Ran:` lines of one Contents item that keep the ` · after` part of the `Owed:` line they replaced, and how many
+// a milestone holds (#782).
+export const ranAfter = (item) => item.checks.filter((c) => c.kind === 'ran' && c.after !== undefined);
+export const ranAfterCount = (root) => closedCount(root, (md) => contents(md).reduce((sum, item) => sum + ranAfter(item).length, 0));
 
 // Contents items: a line starting `N.` opens an item; indented lines continue it. `n` is the number
 // written, so a list numbered `1. 1. 1.` gives three items numbered 1. Check lines: check-lines.mjs.

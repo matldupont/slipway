@@ -12,6 +12,8 @@ export const BASELINES = 'ci/baselines.json';
 export const FIT_KEY = 'feature-fit';
 // The name the count of closed milestones with no `## Consolidation` section is kept under (MS1, #49).
 export const CONSOLIDATION_KEY = 'consolidation';
+// The name the count of `Ran:` lines that keep ` · after` in closed milestones is kept under (MS1, #782).
+export const RAN_AFTER_KEY = 'ran-after';
 
 // The file's text as an object of name → number. Throws, naming why, on text that is not JSON or not an object:
 // a file nobody can read is never an empty one. The parser's own message is never passed on: it quotes the text.
