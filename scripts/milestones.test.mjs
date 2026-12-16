@@ -566,7 +566,7 @@ test('status: one row per set of parts, another repository\'s → issue is never
 });
 
 // #782: a Ran: line that keeps `· after` is reported; in closed milestones, only above the count the project recorded.
-test('MS1 reports a Ran: line that keeps · after: always in a shaping or active milestone, in closed ones only above the recorded count, never in a killed one', () => {
+test('MS1 reports a Ran: line that keeps · after: red in a shaping or active milestone, a warning in a closed or killed one, and red in closed ones above the recorded count', () => {
   const ran = (part) => `   Ran: x — staging${part} 2026-01-10 pass ${URL13}`;
   const ms = (n, status, ...parts) => `---\nid: M${n}\nstatus: ${status}\nappetite: 2026-0${n}-01..2026-0${n}-14\n---\n\n# M${n} — x\n\n## Contents\n\n1. A (F-01) · #13\n${parts.map(ran).join('\n')}\n\n## No-gos\n\n- Payments\n\n## Gate\n\n- green\n\n## Kill criteria\n\n- nobody books\n\n## Retro\n\nShipped.\n\n## Consolidation\n\nNone.\n`;
   const ms1 = (files, baselines) => {
@@ -578,7 +578,8 @@ test('MS1 reports a Ran: line that keeps · after: always in a shaping or active
       if (baselines !== null) writeFileSync(join(dir, 'ci/baselines.json'), baselines);
       const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/meta/ms1-milestones.mjs'), dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1', CHECK_TODAY: '2026-01-10' } });
       const json = JSON.parse(flat(r.stdout).split('\n').findLast((l) => l.startsWith('@@json ')).slice('@@json '.length));
-      return [r.status, json.findings.map((f) => f.where)];
+      const warned = json.warnings.map((f) => f.where).filter((w) => w.includes('ran-after'));
+      return [r.status, json.findings.map((f) => f.where), ...(warned.length ? [warned] : [])];
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
   const at = (i, n) => `f${i}.md#checks/ran-after:M${n}#1`;
@@ -587,15 +588,16 @@ test('MS1 reports a Ran: line that keeps · after: always in a shaping or active
     for (const part of [' · after #12', ' · after deploy', ' · after #12 · by: you']) assert.deepEqual(ms1([ms(1, status, part)], roomy), [1, [at(0, 1)]], `${status}${part}`);
     assert.deepEqual(ms1([ms(1, status, '', ' · by: you')], null), [0, []], `${status}, no · after`);
   }
-  assert.deepEqual(ms1([ms(1, 'killed', ' · after #12')], null), [0, []], 'a killed milestone');
+  assert.deepEqual(ms1([ms(1, 'killed', ' · after #12')], null), [0, [], [at(0, 1)]], 'a killed milestone prints it and passes');
+  assert.deepEqual(ms1([ms(1, 'active', '').replace('\n\n## No-gos', '\n   Owed: y — staging · after #12\n\n## No-gos')], null), [0, []], 'an Owed: line may say what it waits on');
   const closed = [ms(1, 'closed', ' · after #12', ' · after deploy'), ms(2, 'closed', ' · after #12'), ms(3, 'closed', '')];
   const both = [at(0, 1), at(1, 2)];
-  assert.deepEqual(ms1(closed, '{ "ran-after": 3 }'), [0, []], 'at the recorded count');
-  assert.deepEqual(ms1(closed, '{ "ran-after": 4 }'), [0, []], 'below it');
-  assert.deepEqual(ms1(closed, '{ "ran-after": 2 }'), [1, both], 'one above it, counted in lines across milestones');
-  assert.deepEqual(ms1(closed, '{ "consolidation": 0 }'), [1, both], 'no key is a count of 0');
-  assert.deepEqual(ms1(closed, null), [1, both], 'no file is a count of 0');
-  for (const bad of ['{ "ran-after": "3" }', 'not json']) assert.deepEqual(ms1(closed, bad), [1, ['ci/baselines.json#ran-after/unreadable']], bad);
+  assert.deepEqual(ms1(closed, '{ "ran-after": 3 }'), [0, [], both], 'at the recorded count: printed, and passes');
+  assert.deepEqual(ms1(closed, '{ "ran-after": 4 }'), [0, [], both], 'below it');
+  assert.deepEqual(ms1(closed, '{ "ran-after": 2 }'), [1, both, both], 'one above it, counted in lines across milestones');
+  assert.deepEqual(ms1(closed, '{ "consolidation": 0 }'), [1, both, both], 'no key is a count of 0');
+  assert.deepEqual(ms1(closed, null), [1, both, both], 'no file is a count of 0');
+  for (const bad of ['{ "ran-after": "3" }', 'not json']) assert.deepEqual(ms1(closed, bad), [1, ['ci/baselines.json#ran-after/unreadable'], both], bad);
 });
 
 // #49: a closed milestone with no `## Consolidation` section is counted against `consolidation` in ci/baselines.json.

@@ -634,6 +634,11 @@ Amended 2026-12-15 (#49; decided by decision-defaults §1; not the owner's words
 many closed milestones have no such section, and `MS1` fails above that count (none with no key) and on a section that
 is there but empty. Nothing lowers the count afterwards. A killed milestone is not counted. `new-project` writes 0.
 
+Amended 2026-12-16 (#782; decided by decision-defaults §1 and §5; not the owner's words). The same rollout holds for a
+`Ran:` line that keeps `· after`: sync records once, as `ran-after` in `ci/baselines.json`, how many such lines the closed
+milestones hold, and `MS1` fails above that count (none with no key) and on any such line in a shaping or active
+milestone. Below it, and in a killed milestone, which is not counted, the line is a warning. `new-project` writes 0.
+
 ## D-037 — A pull request's new tests must each fail on a change to the code; slipway's own mutator checks it, within 5 minutes *(decided 2026-10-08)*
 
 Amends: F-13

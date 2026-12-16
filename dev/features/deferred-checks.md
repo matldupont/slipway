@@ -359,7 +359,8 @@ their own escapes; neither is read by every session.
   no network (D-022). `/close-milestone` reads the linked comments when it proves the gate.
 - With `→ #n`, whoever writes the line chooses the issue, and MS1 cannot tell whether #n exists or belongs to this
   work. The owner reads the link when the `Ran:` pull request merges, as before (D-062).
-- A `Ran:` line that keeps `· after` still reads, and MS1 reports it (#782). While such a failed run is owed, status
+- A `Ran:` line that keeps `· after` still reads. MS1 reports it (#782): red in a shaping or active milestone and in
+  closed ones above the recorded count, otherwise a warning. While such a failed run is owed, status
   says it waits on that, although the run has happened, and does not offer it in parallel.
 - Under a bare ` · #13` marker, MS1 compares the URL's issue number, not its repository.
 - A bug named on a fail line is read by its shape. `pnpm status` and `pnpm meta` read no network (D-022), and

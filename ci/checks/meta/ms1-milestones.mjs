@@ -51,11 +51,10 @@
 //                          ` · by: you` and ` · → #n`, in that order; a Ran: line should keep only the last two
 //                          (· after still reads, and is checks/ran-after). With → the URL is a comment on #n.
 //                          A line nothing can read is owed, never a pass
-//   checks/ran-after:<id>#<n>  a `Ran:` line under item n that keeps ` · after` (#782). In a shaping or active
-//                          milestone, any such line. In closed milestones, only when they hold more such lines
-//                          together than `ran-after` in ci/baselines.json allows (none when the key is absent):
-//                          sync records the count once, for lines written before this was reported. A killed
-//                          milestone is exempt
+//   checks/ran-after:<id>#<n>  a `Ran:` line under item n that keeps ` · after` (#782). Red in a shaping or active
+//                          milestone. A closed or killed milestone's is a warning, and a closed one's is also red
+//                          when the closed milestones hold more such lines together than `ran-after` in
+//                          ci/baselines.json allows (none when the key is absent): sync records the count once
 //   ran-after/unreadable   ci/baselines.json cannot be read, or its `ran-after` is not a whole number
 //
 // Warnings — printed, never red:
@@ -114,6 +113,7 @@ const seen = new Map();
 const active = [];
 const unconsolidated = [];
 const closedRanAfter = [];
+const warnings = [];
 
 if (files.includes('TEMPLATE.md')) {
   const md = readFileSync(join(dir, 'TEMPLATE.md'), 'utf8');
@@ -150,9 +150,10 @@ for (const { file: f, md, fm } of milestones) {
       add(`checks/unreadable:${fm.id}#${item.n}`, `"${excerpt(c.line, 120)}" is not a check line anything can read: ${at ? `write it, indented under its item (500 characters at most when it has a part), as "Owed: {check} — {environment}[ · after #n| · after deploy][ · by: you][ · → #n]" or "Ran: {check} — {environment}[ · by: you][ · → #n] {yyyy-mm-dd} pass|fail {link to the comment on ${at.repo ? "the item's issue, which is in another repository" : `#${at.issue}`}, or, with a → #n part, on #n in that item's repository}"` : moved(item.text) ? `item ${item.n} was moved to another milestone, so it owes nothing here: move this line, indented under its item, to the item it moved to, which keeps the same issue marker, so a Ran: link still reads`  : `item ${item.n} has no issue yet (its line does not end with · #n), so nothing can owe a check for it`}`);
     }
     const kept = ranAfter(item);
-    if (kept.length && fm.status === 'closed') closedRanAfter.push({ where: `${f}#checks/ran-after:${fm.id}#${item.n}`, lines: kept.length });
-    else if (kept.length && fm.status !== 'killed') {
-      findings.push({ where: `${f}#checks/ran-after:${fm.id}#${item.n}`, detail: `"${excerpt(kept[0].line, 120)}" records a run and still says what the check waited on.`, fix: 'Delete the " · after …" part from each Ran: line under this item.' });
+    if (kept.length) {
+      const reported = { where: `${f}#checks/ran-after:${fm.id}#${item.n}`, detail: `"${excerpt(kept[0].line, 120)}" records a run and still says what the check waited on.`, fix: 'Delete the " · after …" part from each Ran: line under this item.' };
+      (fm.status === 'closed' || fm.status === 'killed' ? warnings : findings).push(reported);
+      if (fm.status === 'closed') closedRanAfter.push({ where: reported.where, lines: kept.length });
     }
     const owes = owing(item).filter((c) => c.kind !== 'unreadable');
     if (fm.status === 'closed' && owes.length) {
@@ -205,13 +206,12 @@ ratchet({
 ratchet({
   key: RAN_AFTER_KEY, count: ranAfterCount, read: closedRanAfter.reduce((sum, c) => sum + c.lines, 0),
   unreadable: 'ran-after/unreadable', what: 'Ran: lines that keep · after in closed milestones',
-  above: (n, allowed) => closedRanAfter.map(({ where }) => ({ where, detail: `${n} Ran: line(s) in closed milestones still say what the check waited on and ${allowed} may.`, fix: 'Delete the " · after …" part from the Ran: lines of the milestone being closed.' })),
+  above: (n, allowed) => closedRanAfter.map(({ where }) => ({ where, detail: `${n} Ran: line(s) in closed milestones still say what the check waited on and ${allowed} may.`, fix: 'Delete the " · after …" part from each Ran: line that gained one since the count was recorded.' })),
 });
 
 // The PRD restates each milestone twice: a one-liner in §10 and an estimate in §9.
 const prdPath = join(root, 'docs', 'PRD.md');
 const prd = existsSync(prdPath) ? readFileSync(prdPath, 'utf8') : null;
-const warnings = [];
 const squash = (s) => s.replace(/\s+/g, ' ').trim();
 const column = (header, re) => header.findIndex((h) => re.test(h));
 // Hours as a range: `50`, `~50 h`, `40–60`, `40-60h`, `40 to 60 hours`, `1,200`. The whole cell
