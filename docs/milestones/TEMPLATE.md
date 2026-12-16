@@ -90,4 +90,4 @@ filed.
 
 ## Consolidation
 
-<…filled when the milestone closes, by `/close-milestone`: each shared-looking construct its pull requests left, with its paths and one outcome (the pull request that consolidated it, the issue filed for it, or declined and why), then the two counts. A milestone that left none says so…>
+<…filled when the milestone closes, by `/close-milestone`. List each shared-looking construct its pull requests left, with its paths. Give each one outcome: a pull request, an issue, or declined and why. Then write the two counts. A milestone that left none says so…>
