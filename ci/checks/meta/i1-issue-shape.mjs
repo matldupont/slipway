@@ -284,7 +284,7 @@ for (const f of bodies) {
   if (broke) warnings.push({ where: `${f}#touches/unreadable`, detail: broke.tooMany ? `The Touches: line has more than ${broke.tooMany} entries, so it reads as unknown.` : `${broke.entry ? `The Touches: entry ${codeSpan(excerpt(broke.entry))} is not a path or glob` : 'The Touches: line has an empty entry'}, so the line reads as unknown.`, fix: broke.tooMany ? 'Name a folder in place of the files (process/intake.md → Issue body).' : 'Keep paths and globs only, and put any note outside the line (process/intake.md → Issue body).' });
 
   for (const part of cutParts(md)) {
-    warnings.push({ where: `${f}#links/cut/${part.toLowerCase().replace(' ', '-')}`, detail: `The \`${part}:\` part of the Links line runs past character ${LINE_CAP}, where status cuts the line, so status reads ${part === 'Touches' ? 'the files as unknown' : 'what blocks the issue as unknown'}.`, fix: `Shorten the Links line, or move \`${part}:\` nearer its start.` });
+    warnings.push({ where: `${f}#links/cut/${part.toLowerCase().replace(' ', '-')}`, detail: `The \`${part}:\` part of the Links line runs past character ${LINE_CAP}, where status cuts the line, so status reads ${part === 'Touches' ? 'the files as unknown' : 'what blocks the issue as unknown'}.`, fix: `Cut the Links line shorter, or move \`${part}:\` nearer its start.` });
   }
 
   const links = section(md, 'Links', 3);
