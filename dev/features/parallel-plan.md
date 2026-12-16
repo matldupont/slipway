@@ -108,7 +108,7 @@ Verified against: 12e5239 2026-12-16 — 0.12's code claims, read in `ci/work-or
 Verified against: 9ffe5455 2026-12-15 — 0.11's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
 and `ci/checks/lib/owed.mjs`.
 
-Verified against: 8e2557c 2026-12-15 — 0.10's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
+Verified against: 4d7fa31b 2026-12-15 — 0.10's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
 `plan.mjs` and `ci/checks/meta/k1-frame.mjs`.
 
 Verified against: af1be39 2026-12-14 — 0.9's code claims, read in `ci/status.mjs`, `ci/checks/lib/github-lines.mjs`
@@ -202,15 +202,15 @@ in this table are the files the thing writes.
 | `feature-review` | Run /review-doc {doc} | fresh session | the feature's build tickets (3) | the `owed-citation` for that feature, when one is listed | `docs/reviews/**` | P1 `spec/unreviewed`; R1 `review/owed` once a doc has reviews |
 | `design` | {id} has no design item / {id}'s Gate | you or an agent | {id} going active (2) | nothing | `docs/milestones/**` | DS1 `design/missing` and `gate/accessibility` when the milestone goes active |
 | `design-frame` | docs/product/FRAME.md does not say where | you | every shaping milestone's design check (2) | nothing | `docs/product/FRAME.md` | DS1 `frontend/unrecorded` when a milestone goes active |
-| `odd-id` | {file} has an id: line that is not text | you | nothing (5) | nothing | that milestone's file | follow-up #791 |
+| `odd-id` | {file} has an id: line that is not text | you | nothing status tracks (5) | nothing | that milestone's file | follow-up #791 |
 | `existential` | Existential risk | you | the first bet ({id}) going active (2) | nothing | `docs/PRD.md`, `docs/product/FRAME.md` | follow-up #791; K1 `risk/overdue` when the PRD's Resolves by names a milestone |
 | `open-decision` | Decide / Answer | you | nothing status tracks (5) | nothing | `decisions.md` | follow-up #791 |
 | `owed-citation` | (F-15) Write what the decision … changes | you or an agent | the feature's review and build (3) | nothing; "its doc" when no doc carries the feature | that doc, or the milestone file | follow-up #791 |
 | `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` | P1 `decision/awaits-outcome` on the pull request that closes the named issue |
-| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | nothing (5) | nothing | `decisions.md` | follow-up #791: DC1 warns, never fails |
+| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | nothing status tracks (5) | nothing | `decisions.md` | follow-up #791: DC1 warns, never fails |
 | `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing (5) | nothing | that file | K1 and F1 `placeholder/present` for FRAME.md and the PRD; follow-up #791 for other files |
 | `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines, ending `result on #m` where the check line has `→ #m`) | you or an agent; you for an owed check in staging or production (#682), and for a check whose line says `by: you` | the active milestone closing (1) | the check line's `after #m` (`#m`) or `after deploy` (`a deploy`); else, for an owed check, the item issue's open `Blocked by` numbers, or `an unknown issue` with why when status cannot read them; else nothing (#706). Status never clears an `after` part: its row waits until the part is removed | the active milestone's file | MS1 `checks/owed` on a closed milestone, a failed `Ran:` line with no bug named included; MS1 `checks/unreadable` in any milestone |
-| `parked` | Parked: | nobody | nothing (5) | its tracker | none | K1 `parked/deadline` once a milestone has closed (#612) |
+| `parked` | Parked: | nobody | nothing status tracks (5) | its tracker | none | K1 `parked/deadline` once a milestone has closed (#612) |
 | `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing (5) | nothing | that lesson's file, or the reviews file | L1 `review/due` |
 | `shape` | (§3) Shape item {k} of {id} with /log-feature {id}#{k} | you and an agent | the milestone's next builds (1, sorted as §3 says) | nothing | `docs/milestones/**`, `docs/features/**`, `dev/features/**`, `docs/PRD.md`, `decisions.md` | none needed: the Next line's own step |
 | `github-unread`, `stale-claim`, `review-unchecked`, `branches-unread` | (§5) | you | nothing status tracks (5), or §5's words | GitHub, or nothing | none | none needed: status reads them from GitHub on every online run |
@@ -398,7 +398,8 @@ has type `NOT_FOUND` and a `path` of `["repository", alias]`, for an alias the a
 an answer by that shape alone, whatever the alias. The aliases expected to answer so are a not-found item issue of call 1
 and a not-found `Blocked by` number's `p{n}` of call 2, the two the owner excepted on 2026-11-04 (#607; D-050); a `b{k}`
 blob alias of call 3 that answers so is kept too. An answer with any other error fails the read: another error type,
-alone or beside one, a `NOT_FOUND` on another path, or one on an alias the answer gives data for.
+alone or beside one, a `NOT_FOUND` on another path, or one on an alias the answer gives data for. A kept answer still
+fails the read when a field the read needs is `null` (`pullRequests`, `refs`, `issues`).
 
 **A not-found item issue** (call 1, #607) shows as F-07 shows it, `#n not found`: it is never offered, as Next or In
 parallel, and Needs attention gains one `item-not-found` line: `(you) Check item {k} of {id}: its issue #{n} is not
@@ -488,14 +489,14 @@ with `and more` (AR-12 of the 0.2 review).
 `statusCheckRollup.state` `SUCCESS` is green, `FAILURE` or `ERROR` red, anything else neither. The child keeps, per
 pull request: number, draft, mergeable, review decision, rollup, closing issue numbers, the issue numbers its body
 names (`Closes`, `Fixes`, `Resolves`, `Part of #n`, as work-order reads them), changed paths, what it holds (its
-changed paths and the `Touches:` entries of the issues it closes; unknown when its changed paths are, when a closing
+changed paths and the `Touches:` entries of the issues it closes in this repository; unknown when its changed paths are, when a closing
 issue was not read, or when one in this repository has no readable `Touches:`) and, for each feature doc,
 whether its `Version:` line at the head differs from the base's (a doc with no line at the base counts as moved) and
 whether a review at the head quotes the head's line as current (`quotedVersion()`). The reviews at the head are those
 the pull request changes and those in the session's own `docs/reviews/`. Text is cut at 500 characters a line before
 a pattern reads it. Of a pull request's or a closing issue's body, nothing reaches status but those numbers and the
 closing issue's `Touches:` entries; of a leaf's or an item's body, nothing but its `Touches:` entries (a leaf's), its
-`Blocked by:` numbers and whether that line could be read. Nothing of a title, a label, a branch name or a check does.
+`Blocked by:` numbers, whether that line could be read and whether it names work not yet filed. Nothing of a title, a label, a branch name or a check does.
 
 **Claims** (the owner, AR-7). A branch claims leaf `#n` when its name matches `(^|/)i{n}-` (so `i15-` never matches
 `i150-` or a word that contains it). A local branch also needs a commit with the subject `claim #n` above the base
@@ -945,14 +946,14 @@ Then  "Review owed: …" is the first line of Needs attention, the section stand
 
 Given no ready issue that can be offered, a claim on the only ready one, and no open pull request of the owner's
 Then  Next reads "Wait for the open work on M2. …" and holds the Next form
-And   a file-writing item status owes is listed in In parallel when §3 takes it
+And   the review of a feature doc status owes, sharing no file with the claim, is listed in In parallel
 
 Given the owner's open pull request naming #15, the only ready issue
 Then  Next reads "Finish the open work on M2 (#15). …", naming no other person's work and no local claim
 
 Given no ready issue, and the owner's open pull request or a claim
 Then  Next is the Clear row
-And   a file-writing item status owes is listed in In parallel when §3 takes it
+And   the review of a feature doc status owes, sharing no file with work in progress, is listed in In parallel
 
 Given slipway's own tree
 When  pnpm meta
