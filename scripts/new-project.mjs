@@ -34,7 +34,7 @@ import { today as localToday } from '../ci/checks/lib/clock.mjs';
 import { fitCount } from '../ci/checks/lib/fit.mjs';
 import { MANIFEST } from '../ci/checks/lib/manifest.mjs';
 import { classify, listSource, MAP } from '../ci/checks/lib/ownership.mjs';
-import { CONSOLIDATION_KEY, FIT_KEY, readBaselines, writeBaselines } from '../ci/checks/lib/ratchet.mjs';
+import { CONSOLIDATION_KEY, FIT_KEY, RAN_AFTER_KEY, readBaselines, writeBaselines } from '../ci/checks/lib/ratchet.mjs';
 import { KEY as PROSE_KEY, ownHeld } from '../ci/prose.mjs';
 import { buildManifest, derivePackageJson, gitignoreText, publicSource, resolveSlipway, SOURCE, templateFiles } from './lib/install.mjs';
 import { CI_WORKFLOW, countWarnings, notRecorded, valeAtPin, valePin } from './lib/prose-count.mjs';
@@ -168,8 +168,8 @@ if (!opts.dryRun) {
   edit('package.json', (s) => JSON.stringify(derivePackageJson(JSON.parse(s), { name: slug, rules }), null, 2) + '\n');
   writeFileSync(join(dest, 'process', 'anchor'), today + '\n');
   // The project's own count of feature docs with no Fit section, never slipway's (F-12): 0 in a new project.
-  // And of closed milestones with no Consolidation section (MS1, #49): a new project has closed none.
-  writeBaselines(dest, { [FIT_KEY]: fitCount(dest).count, [CONSOLIDATION_KEY]: 0 });
+  // And MS1's two counts over closed milestones (#49, #782): a new project has closed none.
+  writeBaselines(dest, { [FIT_KEY]: fitCount(dest).count, [CONSOLIDATION_KEY]: 0, [RAN_AFTER_KEY]: 0 });
   writeFileSync(join(dest, '.gitignore'), gitignoreText(SRC));
   writeFileSync(join(dest, 'README.md'), `# ${name}
 

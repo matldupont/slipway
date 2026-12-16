@@ -1,0 +1,10 @@
+{
+  "_note": "#782. An active milestone with a Ran: line that keeps · after is named, whatever count is recorded: the count is for closed milestones.",
+  "exit": 1,
+  "env": {
+    "CHECK_TODAY": "2026-09-21"
+  },
+  "findings": [
+    "a-active.md#checks/ran-after:M1#1"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "_note": "#782. a and b are closed and each holds a Ran: line that keeps · after: two against a recorded count of 1, so both are red. Each is also a warning, as a closed one is at any count. c is killed: a warning only. At the recorded count the same tree passes (scripts/milestones.test.mjs).",
+  "exit": 1,
+  "env": {
+    "CHECK_TODAY": "2026-09-21"
+  },
+  "findings": [
+    "a-closed.md#checks/ran-after:M1#1",
+    "b-closed.md#checks/ran-after:M2#1"
+  ],
+  "warnings": [
+    "a-closed.md#checks/ran-after:M1#1",
+    "b-closed.md#checks/ran-after:M2#1",
+    "c-killed.md#checks/ran-after:M3#1"
+  ]
+}

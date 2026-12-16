@@ -38,9 +38,9 @@ import { FEATURE_DIRS } from '../ci/checks/lib/feature-docs.mjs';
 import { readDecisions } from '../ci/checks/lib/decisions.mjs';
 import { isShipped, owedReviews, unversioned } from '../ci/checks/lib/spec-review.mjs';
 import { fitCount } from '../ci/checks/lib/fit.mjs';
-import { unconsolidatedCount } from '../ci/checks/lib/milestones.mjs';
+import { ranAfterCount, unconsolidatedCount } from '../ci/checks/lib/milestones.mjs';
 import { classify, MAP } from '../ci/checks/lib/ownership.mjs';
-import { BASELINES, CONSOLIDATION_KEY, FIT_KEY, isCount, parseBaselines, serialiseBaselines } from '../ci/checks/lib/ratchet.mjs';
+import { BASELINES, CONSOLIDATION_KEY, FIT_KEY, isCount, RAN_AFTER_KEY, parseBaselines, serialiseBaselines } from '../ci/checks/lib/ratchet.mjs';
 import { HELD, KEY as PROSE_KEY, ownHeld, PROSE_INPUTS } from '../ci/prose.mjs';
 import { readList, skippable } from '../ci/checks/lib/yaml-list.mjs';
 import { commitFiles, readBlob, releaseTag, resolveBase, resolveTarget, sourceClone } from './lib/base.mjs';
@@ -62,8 +62,15 @@ export const KINDS = [
 // The one file sync computes (F-12, dev/features/feature-fit.md §3): the project's ci/baselines.json gets its
 // `feature-fit` count once, from the project's own feature docs, and its `prose` count once, from its own text with
 // Vale at the version CI pins (F-16 §10, #549), and its `consolidation` count once, from its closed milestones with no
-// `## Consolidation` section (#49). Sync never raises any of them. Slipway's copy of the file never travels.
+// `## Consolidation` section (#49) and its `ran-after` count once, from the `Ran:` lines in them that keep ` · after`
+// (#782). Sync never raises any of them. Slipway's copy of the file never travels.
 const COUNT_ROW = 'computed: count recorded';
+// The counts taken over a project's closed milestones: the key, how it is counted, its name in countLines(), and what
+// is counted, for the refusal when a milestone cannot be read.
+const CLOSED_COUNTS = [
+  { key: CONSOLIDATION_KEY, count: unconsolidatedCount, as: 'closed', what: 'the closed ones with no Consolidation section' },
+  { key: RAN_AFTER_KEY, count: ranAfterCount, as: 'ranAfter', what: 'the run records in closed ones that still say what the check waited on' },
+];
 
 // A named reason to stop: printed as `sync: <reason>`, exit 1. Adopt (adopt.mjs) throws it too.
 export class Refusal extends Error {}
@@ -451,7 +458,7 @@ export function plan({ root, manifest, overrides, source, base, gitDir, target, 
       // Before any other rule, so it is never a collision and never "slipway's template changed": the row depends
       // on the project's file alone. A count already there is the project's, and nothing is written.
       const counts = projectBaselines(root);
-      add(isCount(counts?.[FIT_KEY]) && isCount(counts?.[CONSOLIDATION_KEY]) && !(prose.record && !Object.hasOwn(counts, PROSE_KEY)) ? 'unchanged' : COUNT_ROW, p);
+      add(isCount(counts?.[FIT_KEY]) && CLOSED_COUNTS.every(({ key }) => isCount(counts?.[key])) && !(prose.record && !Object.hasOwn(counts, PROSE_KEY)) ? 'unchanged' : COUNT_ROW, p);
       continue;
     }
     const m = manifest.files[p];
@@ -547,7 +554,7 @@ const MEANING = {
   'seeded: upstream changed': "your file (started from slipway's template), which slipway's template has since changed. --apply never rewrites it: it writes slipway's diff under .slipway/upstream/ as a reference to apply by hand, not a patch (it is against the template's copy); /sync-slipway walks you through it",
   'merged: key updated': 'a package.json script you left at the base value: --apply updates it',
   'merged: key reported': "a package.json script you changed: --apply keeps yours and shows slipway's",
-  [COUNT_ROW]: 'your file, where the counts your checks allow are kept: --apply counts what was there before a check arrived (feature docs with no Fit section filled in yet, closed milestones with no Consolidation section) and records each number in it once, changing no other entry',
+  [COUNT_ROW]: 'your file, where the counts your checks allow are kept: --apply counts what was there before a check arrived (feature docs with no Fit section filled in yet, closed milestones with no Consolidation section, run records that still say what the check waited on) and records each number in it once, changing no other entry',
   unchanged: 'the same on both sides: nothing to do',
 };
 
@@ -846,8 +853,8 @@ function compute({ root, manifest, overrides, source, base, gitDir, target, targ
       const was = projectBaselines(root, { bytes: true });
       const fitDue = !(was && isCount(was.json[FIT_KEY]));
       const proseDue = prose.record && !(was && Object.hasOwn(was.json, PROSE_KEY));
-      const closedDue = !(was && isCount(was.json[CONSOLIDATION_KEY]));
-      if (!fitDue && !proseDue && !closedDue) throw moved(p);
+      const closedDue = CLOSED_COUNTS.filter(({ key }) => !(was && isCount(was.json[key])));
+      if (!fitDue && !proseDue && !closedDue.length) throw moved(p);
       let inForm = !was;
       try {
         inForm ||= was.bytes.equals(Buffer.from(serialiseBaselines(was.json)));
@@ -858,17 +865,21 @@ function compute({ root, manifest, overrides, source, base, gitDir, target, targ
         throw new Refusal(`${BASELINES} is not in the form slipway writes it in (two-space JSON, each entry once and as slipway would write it, one final newline), and sync does not rewrite a file of yours to record a count in it — put the file back in that form (if a formatter changed it, keep the formatter off this file), commit, then sync again; nothing was written`);
       }
       todo.baselines = { path: p, json: { ...was?.json }, prose: proseDue };
-      let closed = null;
-      const countClosed = () => {
-        closed = unconsolidatedCount(root);
-        if (closed === null) throw new Refusal('docs/milestones/ holds, or is, a link, an entry under a link, or an entry that is not a plain folder or file, so the milestones cannot all be read to count the closed ones with no Consolidation section — make each a plain folder or file, commit, then sync again; nothing was written');
-      };
+      // Records each closed-milestone count that is due, and returns them under their countLines() names.
+      const countClosed = () => Object.fromEntries(closedDue.map(({ key, count, as, what }) => {
+        const n = count(root);
+        if (n === null) throw new Refusal(`docs/milestones/ holds, or is, a link, an entry under a link, or an entry that is not a plain folder or file, so the milestones cannot all be read to count ${oneLine(what)} — make each a plain folder or file, commit, then sync again; nothing was written`);
+        todo.baselines.json[key] = n;
+        return [as, n];
+      }));
+      const nonZero = (counts) => Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
       if (!fitDue) {
-        if (closedDue) {
-          countClosed();
-          todo.baselines.json[CONSOLIDATION_KEY] = closed;
-          // A count of 0 is said only when it is the one count this sync records; the plan stays short otherwise.
-          if (closed > 0 || !proseDue) todo.count = { file: p, closed };
+        if (closedDue.length) {
+          const counted = countClosed();
+          // A count of 0 is said only when this sync records nothing but zeros here and no prose count; the plan stays short otherwise.
+          const said = nonZero(counted);
+          if (Object.keys(said).length) todo.count = { file: p, ...said };
+          else if (!proseDue) todo.count = { file: p, ...counted };
         }
         continue;
       }
@@ -885,11 +896,10 @@ function compute({ root, manifest, overrides, source, base, gitDir, target, targ
         throw new Refusal(`${oneLine(where)} holds, or is, a link, an entry under a link, or an entry that is not a plain folder or file, so the feature docs and milestones cannot all be read to count the feature docs with no Fit section — make each a plain folder or file, commit, then sync again; nothing was written`);
       }
       todo.baselines.json[FIT_KEY] = fit.count;
-      if (closedDue) countClosed(); // after the Fit count, whose refusal covers the same folder
-      if (closedDue) todo.baselines.json[CONSOLIDATION_KEY] = closed;
+      const counted = countClosed(); // after the Fit count, whose refusal covers the same folder
       todo.count = {
         file: p,
-        ...(closed > 0 && { closed }),
+        ...nonZero(counted),
         n: fit.count,
         noStatus: fit.docs.filter((d) => d.reasons.includes('frontmatter/unreadable')).length,
         drafts: fit.drafts.length,
