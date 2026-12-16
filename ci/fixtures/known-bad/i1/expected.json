@@ -104,6 +104,7 @@
   "warnings": [
     "designation-trailer.md#designation/trailer",
     "links-cut-blocked-by.md#links/cut/blocked-by",
+    "links-cut-comment.md#links/cut/blocked-by",
     "links-cut-touches.md#links/cut/touches"
   ]
 }

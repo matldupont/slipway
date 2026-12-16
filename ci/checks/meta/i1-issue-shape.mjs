@@ -78,7 +78,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isNoResponse, plain, section, sectionLines } from '../lib/markdown.mjs';
-import { cutParts, LINE_CAP, touchesBreak } from '../lib/issue-body.mjs';
+import { LINE_CAP, readCut, touchesBreak } from '../lib/issue-body.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 
 const SEAMS_DETAIL = 'The Seams answer is not one `<label>: <detail>` line per seam in a list, or the one line `none: <reason>`.';
@@ -283,7 +283,7 @@ for (const f of bodies) {
   const broke = touchesBreak(md);
   if (broke) warnings.push({ where: `${f}#touches/unreadable`, detail: broke.tooMany ? `The Touches: line has more than ${broke.tooMany} entries, so it reads as unknown.` : `${broke.entry ? `The Touches: entry ${codeSpan(excerpt(broke.entry))} is not a path or glob` : 'The Touches: line has an empty entry'}, so the line reads as unknown.`, fix: broke.tooMany ? 'Name a folder in place of the files (process/intake.md → Issue body).' : 'Keep paths and globs only, and put any note outside the line (process/intake.md → Issue body).' });
 
-  for (const part of cutParts(md)) {
+  for (const part of readCut(md).parts) {
     warnings.push({ where: `${f}#links/cut/${part.toLowerCase().replace(' ', '-')}`, detail: `The \`${part}:\` part of the Links line runs past character ${LINE_CAP}, where status cuts the line, so status reads ${part === 'Touches' ? 'the files as unknown' : 'what blocks the issue as unknown'}.`, fix: `Cut the Links line shorter, or move \`${part}:\` nearer its start.` });
   }
 

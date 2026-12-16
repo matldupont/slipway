@@ -65,22 +65,20 @@ export function touchesBreak(body) {
 
 // Status cuts every line of an issue body at this many characters (github-state.mjs).
 export const LINE_CAP = 500;
+const LINE_ENDS = /\r\n|[\n\r\u2028\u2029]/;
+// What stands where a line was cut: a separator, so a part that ended before the cut still ends there, then text, so
+// section()'s trim does not take the separator away.
+const CUT_END = ' · …';
 
-// The parts of `### Links` that the cut shortens (#781): `Blocked by` and `Touches`, each named when its text ends past
-// LINE_CAP, its label past it included. Read on the whole body, and each part from the line segment() takes it from.
-// Status reads a named part as unknown and I1 warns on it, so the two never disagree.
-export function cutParts(body) {
-  const lines = (section(body ?? '', 'Links', 3) ?? '').split(/\r\n|[\n\r\u2028\u2029]/);
-  return ['Blocked by', 'Touches'].filter((label) => {
-    const re = new RegExp(`${label}:`, 'i');
-    for (const line of lines) {
-      const m = re.exec(line);
-      if (!m) continue;
-      const start = m.index + m[0].length;
-      return start + line.slice(start).split(' · ')[0].trimEnd().length > LINE_CAP;
-    }
-    return false;
-  });
+// The body as status reads its Links parts, and the parts the cut changes (#781). A part is named when segment() reads
+// it differently from the whole body than from the cut one, so whatever moves it past the cut (length, a hidden comment,
+// indentation, a comment the cut leaves open) is covered without measuring it. Status reads a named part as unknown and
+// I1 warns on it.
+export function readCut(body) {
+  const lines = String(body ?? '').split(LINE_ENDS).map((l) => l.trimEnd());
+  const short = lines.map((l) => (l.length > LINE_CAP ? l.slice(0, LINE_CAP) + CUT_END : l)).join('\n');
+  const [whole, cut] = [lines.join('\n'), short].map((t) => section(t, 'Links', 3) ?? '');
+  return { short, parts: ['Blocked by', 'Touches'].filter((label) => segment(whole, label) !== segment(cut, label)) };
 }
 
 // Two entries overlap when one's key (its text up to the first `*`) is a prefix of the other's: a false overlap is

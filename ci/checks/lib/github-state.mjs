@@ -7,14 +7,14 @@
 //
 // GitHub holds other people's text. Nothing of a title, a label, a branch name, a check or a body leaves this file: the
 // model holds numbers, booleans, validated ids and versions, and changed paths and the `Touches:` entries of the issues
-// a pull request closes, which status uses only for the overlap test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it, bar cutParts(), which measures where a Links part ends. Of a pull request
+// a pull request closes, which status uses only for the overlap test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it, bar readCut(), which compares a Links part with and without the cut. Of a pull request
 // by anyone but the owner, two fields are read, for a count (#535's), and nothing else.
 
 import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blockerOf, realGh, settings, statusOf } from '../../work-order.mjs';
-import { blockers, cutParts, LINE_CAP as CAP_LINE, touches } from './issue-body.mjs';
+import { blockers, LINE_CAP as CAP_LINE, readCut, touches } from './issue-body.mjs';
 import { WHOLE } from './plan.mjs';
 import { reviewProvenance, versionLines } from './review-header.mjs';
 import { readReviews, reviewedNow, SPEC_PATH } from './spec-review.mjs';
@@ -39,12 +39,15 @@ class Fail extends Error {
 }
 
 const cut = (t, mark = '') => (typeof t === 'string' ? t.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => (l.length > CAP_LINE ? l.slice(0, CAP_LINE) + mark : l)).join('\n') : '');
-// `Touches:` and `Blocked by:` from a cut body. A part that runs past the cut is unknown, never a shorter list (#774,
-// #781). A cut after the part changes nothing: the separator put at the cut ends the part where it ended.
-// The text after the separator keeps a reader that trims a section from trimming the separator away.
-const CUT_END = ' · …';
-const touchesOf = (body) => (cutParts(body).includes('Touches') ? null : touches(cut(body, CUT_END)));
-const blockersOf = (body) => (cutParts(body).includes('Blocked by') ? { numbers: [], unfiled: true, cut: true } : { ...blockers(cut(body, CUT_END)), cut: false });
+// `Touches:` and `Blocked by:` from a cut body. A part the cut changes is unknown, never a shorter list (#774, #781).
+const touchesOf = (body) => {
+  const { short, parts } = readCut(body);
+  return parts.includes('Touches') ? null : touches(short);
+};
+const blockersOf = (body) => {
+  const { short, parts } = readCut(body);
+  return parts.includes('Blocked by') ? { numbers: [], unfiled: true, cut: true } : { ...blockers(short), cut: false };
+};
 const COUNT = (n) => Number.isSafeInteger(n) && n >= 0;
 const OID = /^[0-9a-f]{40}$/;
 const SAFE_PATH = /^[A-Za-z0-9._/-]{1,200}$/;

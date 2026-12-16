@@ -25,6 +25,7 @@ const VERSION = /^\d{1,4}(?:\.\d{1,4}){0,3}$/;
 // and when GitHub was read but its issue is in another repository or not found.
 export const WAIT_UNKNOWN = 'an unknown issue, since status did not read GitHub';
 export const WAIT_UNREAD_ISSUE = 'an unknown issue, since status could not read its issue';
+export const WAIT_CUT = "an unknown issue, since the Blocked by part of its issue's Links line runs past 500 characters: shorten that line";
 
 // Whether this run reads GitHub (§5 When): on --hook and --online, never under CI, a fixed test clock or the turn-end
 // refresh. `{ read: false, why }` says why not, in the words the GitHub line prints.
@@ -233,7 +234,8 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
 export function itemWaits(gh, issue, elsewhere = false) {
   if (gh?.state !== 'read') return WAIT_UNKNOWN;
   const i = elsewhere ? null : gh.data.items.find((x) => x.issue === issue);
-  if (!i?.found || i.cut) return WAIT_UNREAD_ISSUE;
+  if (!i?.found) return WAIT_UNREAD_ISSUE;
+  if (i.cut) return WAIT_CUT;
   const open = i.blockers.filter((b) => !CLEARS.has(b.status)).map((b) => b.n);
   return open.length ? numberList(open) : null;
 }
