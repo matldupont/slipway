@@ -361,7 +361,7 @@ milestone; step 2, `riskBlocks`'s words; step 3, a milestone going active; step 
 active milestone closing; steps 6 and 7 print `each milestone. {Who}.` and nothing more. Waits: step 5 `waiting` on
 the value risks' results; else nothing. A `done` step prints `done.` only.
 
-**Needs attention** keeps today's kind order, so a list reads as before with its facts added, bar one case (#671). When a document has reviews and none names its current `Version:` line, a review is owed again: its line comes first in Needs attention, and the whole section moves above In parallel. That line is never offered In parallel. For the PRD, or a feature doc not shipped, it is that kind's own line with new text; any other document gets `(fresh session) … It blocks nothing status tracks. It waits on nothing.`
+**Needs attention** keeps today's kind order, so a list reads as before with its facts added, bar the fold above (#612) and one case (#671). When a document has reviews and none names its current `Version:` line, a review is owed again: its line comes first in Needs attention, and the whole section moves above In parallel. That line is never offered In parallel. For the PRD, or a feature doc not shipped, it is that kind's own line with new text; any other document gets `(fresh session) … It blocks nothing status tracks. It waits on nothing.`
 
 What every line prints: ids only in the shapes status validates today (`M<n>`, `RISK-n`, `F-n`, decision ids),
 issue and pull request numbers, file paths from the tree through `named()`, fixed words, dates. Lines from GitHub
@@ -393,11 +393,11 @@ The child calls `gh` through work-order's `realGh(root)`: a fixed argument array
 
 **All or nothing** (the owner, Q3). The child prints one JSON object on stdout, and only when every call succeeded.
 Any failure, a timeout part-way included, gives status no GitHub data at all: no GitHub line in In parallel or
-Needs attention, no remote claim, no ticket in Next. One answer is not a failure (#607; D-050's all or nothing, as the
-owner amended it on 2026-11-04): a call whose every error has type `NOT_FOUND` and a `path` of `["repository", alias]`,
-for an alias the answer gives as `null`. `realGh()` keeps an answer by that shape alone, whatever the alias. The aliases
-expected to answer so are a not-found item issue of call 1 and a not-found `Blocked by` number's `p{n}` of call 2; a
-`b{k}` blob alias of call 3 that answers so is kept too. Any answer without that shape fails the read: another error type,
+Needs attention, no remote claim, no ticket in Next. One answer with errors is not a failure: a call whose every error
+has type `NOT_FOUND` and a `path` of `["repository", alias]`, for an alias the answer gives as `null`. `realGh()` keeps
+an answer by that shape alone, whatever the alias. The aliases expected to answer so are a not-found item issue of call 1
+and a not-found `Blocked by` number's `p{n}` of call 2, the two the owner excepted on 2026-11-04 (#607; D-050); a `b{k}`
+blob alias of call 3 that answers so is kept too. An answer with any other error fails the read: another error type,
 alone or beside one, a `NOT_FOUND` on another path, or one on an alias the answer gives data for.
 
 **A not-found item issue** (call 1, #607) shows as F-07 shows it, `#n not found`: it is never offered, as Next or In
@@ -489,7 +489,7 @@ with `and more` (AR-12 of the 0.2 review).
 pull request: number, draft, mergeable, review decision, rollup, closing issue numbers, the issue numbers its body
 names (`Closes`, `Fixes`, `Resolves`, `Part of #n`, as work-order reads them), changed paths, what it holds (its
 changed paths and the `Touches:` entries of the issues it closes; unknown when its changed paths are, when a closing
-issue was not read, or when one has no readable `Touches:`) and, for each feature doc,
+issue was not read, or when one in this repository has no readable `Touches:`) and, for each feature doc,
 whether its `Version:` line at the head differs from the base's (a doc with no line at the base counts as moved) and
 whether a review at the head quotes the head's line as current (`quotedVersion()`). The reviews at the head are those
 the pull request changes and those in the session's own `docs/reviews/`. Text is cut at 500 characters a line before
@@ -770,7 +770,7 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   names no ticket (F-07's epic deferral).
 - One timed run of slipway itself took 1.7 s of the 5-second budget (#761). It has no active milestone, so that run
   picked no ticket.
-- Needs attention keeps today's kind order, bar a review owed again (§4); only In parallel is ranked.
+- Needs attention keeps today's kind order, bar a review owed again and the fold (§4); only In parallel is ranked.
 - A local branch made by hand with no claim commit claims its ticket only once pushed (§5).
 - A ticket the owner is building with no pull request yet is held but not named in Next (§4).
 - A quiet claim counts only pull requests linked by a closing keyword, so a collaborator's `Part of #n` or stacked
@@ -945,14 +945,14 @@ Then  "Review owed: …" is the first line of Needs attention, the section stand
 
 Given no ready issue that can be offered, a claim on the only ready one, and no open pull request of the owner's
 Then  Next reads "Wait for the open work on M2. …" and holds the Next form
-And   a file-writing item status owes, sharing no file with the claim, is listed in In parallel
+And   a file-writing item status owes is listed in In parallel when §3 takes it
 
 Given the owner's open pull request naming #15, the only ready issue
 Then  Next reads "Finish the open work on M2 (#15). …", naming no other person's work and no local claim
 
 Given no ready issue, and the owner's open pull request or a claim
 Then  Next is the Clear row
-And   a file-writing item status owes, sharing no file with work in progress, is listed in In parallel
+And   a file-writing item status owes is listed in In parallel when §3 takes it
 
 Given slipway's own tree
 When  pnpm meta
@@ -963,7 +963,7 @@ Then  it exits 0
 
 ```
 node scripts/plan.test.mjs                                # §3's rules, one test each; near, the fold, backstops (step 1, #612)
-node ci/checks/meta/s1-status.mjs ci/fixtures/status      # every status case, attention-folded and -unfolded included
+node ci/checks/meta/s1-status.mjs ci/fixtures/status      # every status case, attention-folded and -unfolded included (step 2)
 node scripts/skills.test.mjs                              # I1's Touches: warning, intake and skills        (step 3)
 node scripts/github-state.test.mjs                        # §5–§7 from recorded answers, #535's count        (step 4)
 node scripts/github-state-offline.test.mjs                # no gate and no test reads the network           (step 4)
