@@ -38,7 +38,8 @@ import { FEATURE_DIRS } from '../ci/checks/lib/feature-docs.mjs';
 import { readDecisions } from '../ci/checks/lib/decisions.mjs';
 import { isShipped, owedReviews, unversioned } from '../ci/checks/lib/spec-review.mjs';
 import { fitCount } from '../ci/checks/lib/fit.mjs';
-import { unconsolidatedCount } from '../ci/checks/lib/milestones.mjs';
+import { readMilestones } from '../ci/checks/lib/milestones.mjs';
+import { section } from '../ci/checks/lib/markdown.mjs';
 import { classify, MAP } from '../ci/checks/lib/ownership.mjs';
 import { BASELINES, CONSOLIDATION_KEY, FIT_KEY, isCount, parseBaselines, serialiseBaselines } from '../ci/checks/lib/ratchet.mjs';
 import { HELD, KEY as PROSE_KEY, ownHeld, PROSE_INPUTS } from '../ci/prose.mjs';
@@ -64,6 +65,14 @@ export const KINDS = [
 // Vale at the version CI pins (F-16 §10, #549), and its `consolidation` count once, from its closed milestones with no
 // `## Consolidation` section (#49). Sync never raises any of them. Slipway's copy of the file never travels.
 const COUNT_ROW = 'computed: count recorded';
+
+// How many closed milestones under `root` have no `## Consolidation` section, read as MS1 reads them (#49). null when
+// a milestone document or the folder is refused unread, since the count would leave it out.
+function unconsolidatedCount(root) {
+  const { milestones, refused } = readMilestones(root);
+  if (refused.some((p) => !/\/(?:TEMPLATE|README)\.md$/.test(p))) return null; // neither is a milestone
+  return milestones.filter(({ md, fm }) => fm?.status === 'closed' && section(md, 'Consolidation', 2) === null).length;
+}
 
 // A named reason to stop: printed as `sync: <reason>`, exit 1. Adopt (adopt.mjs) throws it too.
 export class Refusal extends Error {}
