@@ -2639,7 +2639,7 @@ test('no ci/baselines.json: the plan shows it as "count recorded" with the three
 // #49: the closed milestones with no `## Consolidation` section, counted once, beside the Fit count.
 test('closed milestones with no Consolidation section: the plan says how many in words, --apply records the number once, and a second sync leaves it', () => {
   const ms = (n, status, tail = '') => `---\nid: M${n}\nstatus: ${status}\n---\n\n# M${n} — x\n\n## Retro\n\nShipped.\n${tail}`;
-  const sentence = '2 closed milestones have no Consolidation section, which closing a milestone now asks for. They stay as they are: the count is recorded at 2 and may only go down.';
+  const sentence = '2 closed milestones have no Consolidation section, which closing a milestone now asks for. They stay as they are: the count is recorded at 2, and one more fails the checks.';
   const dir = counted({
     'docs/milestones/M1.md': ms(1, 'closed'), 'docs/milestones/M2.md': ms(2, 'closed'), 'docs/milestones/M3.md': ms(3, 'killed'),
     'docs/milestones/M4.md': ms(4, 'closed', '\n## Consolidation\n\nNone.\n'),
@@ -2661,7 +2661,7 @@ test('closed milestones with no Consolidation section: the plan says how many in
 
 test('countLines: the closed-milestone sentence at 0, 1 and beside the Fit count', () => {
   assert.deepEqual(countLines({ closed: 0 }), ['No closed milestone is missing its Consolidation section, which closing a milestone now asks for. The count is recorded at 0 and may not go up.']);
-  assert.deepEqual(countLines({ closed: 1 }), ['1 closed milestone has no Consolidation section, which closing a milestone now asks for. It stays as it is: the count is recorded at 1 and may only go down.']);
+  assert.deepEqual(countLines({ closed: 1 }), ['1 closed milestone has no Consolidation section, which closing a milestone now asks for. It stays as it is: the count is recorded at 1, and one more fails the checks.']);
   assert.equal(countLines({ n: 0, closed: 3 }).length, 2);
 });
 
@@ -3168,4 +3168,19 @@ test('sync never takes a vale the project holds, even on PATH: it is found outsi
   const env = { ...process.env, PATH: `${join(dir, 'bin')}:.:${process.env.PATH}`, FAKE_VALE_VERSION: '3.25.0' };
   const notes = JSON.parse(proseSync(dir, env, '--json').stdout).notes;
   assert.ok(!notes.some((n) => /recorded at 3\b/.test(n)), `the project's own vale counted: ${notes.join('\n')}`);
+});
+
+// #49: the path every project that already counted its Fit takes on this sync.
+test('a project with its Fit count recorded and a milestone file that is a link: the Consolidation count is refused, and nothing is written', () => {
+  const own = '{\n  "feature-fit": 0\n}\n';
+  const dir = pristine((d) => {
+    put(d, { [BASELINES_FILE]: own, 'docs/milestones/keep.md': '# kept\n', 'somewhere.md': '# x\n' });
+    symlinkSync(join(d, 'somewhere.md'), join(d, 'docs/milestones/m1.md'));
+  });
+  for (const args of [[], ['--apply']]) {
+    const r = sync(dir, ...args);
+    assert.deepEqual([r.status, r.stdout], [1, ''], String(args));
+    assert.match(r.stderr, /Consolidation/, String(args));
+    assert.equal(baselinesOf(dir), own);
+  }
 });

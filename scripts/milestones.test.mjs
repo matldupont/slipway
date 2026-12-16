@@ -588,3 +588,23 @@ test('MS1 counts closed milestones with no Consolidation section: at or below th
   assert.deepEqual(ms1(null), [1, both], 'no file is a count of 0');
   for (const bad of ['{ "consolidation": "2" }', '{ "consolidation": null }', 'not json']) assert.deepEqual(ms1(bad), [1, ['ci/baselines.json#consolidation/unreadable']], bad);
 });
+
+test('MS1 reads Consolidation as a reader sees it, and asks no project template for the heading', () => {
+  const head = (status) => `---\nid: M1\nstatus: ${status}\nappetite: 2026-01-01..2026-01-14\n---\n\n# M1 — x\n\n## No-gos\n\n- Payments\n\n## Gate\n\n- green\n\n## Kill criteria\n\n- nobody books\n\n## Retro\n\nShipped.\n`;
+  const ms1 = (files) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ms-'));
+    try {
+      mkdirSync(join(dir, 'docs/milestones'), { recursive: true });
+      for (const [f, body] of Object.entries(files)) writeFileSync(join(dir, 'docs/milestones', f), body);
+      const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/meta/ms1-milestones.mjs'), dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1' } });
+      return JSON.parse(flat(r.stdout).split('\n').findLast((l) => l.startsWith('@@json ')).slice('@@json '.length)).findings.map((f) => f.where);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  const quoted = '\n```md\n## Consolidation\n\nDone.\n```\n';
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted }), ['M1.md#consolidation/missing'], 'a heading in a fence is not the section');
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted + '\n## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a quoted one does not stand in for the empty one');
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n## Consolidation\n\n<!-- not done yet\n' }), ['M1.md#consolidation/empty'], 'an unclosed comment is no text');
+  const old = readFileSync(join(SRC, 'docs/milestones/TEMPLATE.md'), 'utf8').replace(/\n## Consolidation\n[\s\S]*?(?=\n## |$)/, '\n');
+  assert.doesNotMatch(old, /^## Consolidation/m);
+  assert.deepEqual(ms1({ 'TEMPLATE.md': old }).filter((w) => w.includes('template')), [], 'a template from before the section');
+});

@@ -422,3 +422,15 @@ test('the plain run is unchanged by --milestone: the same tree gives the same li
     'PASS: 4 feature docs held (shipped, reviewed or scheduled), 1 with no filled Fit, not above the recorded 1; of the other 3, 3 reuse nothing, 2 show no numbers and 0 add nothing new; 0 files not a feature doc; read docs/features/ and dev/features/ (F2)',
   ]]);
 });
+
+test('--milestone counts only the docs that milestone cites, and only those that both reuse nothing and show no number', () => {
+  const fit = (reuses) => `## Fit\n\nReuses:\n- ${reuses}\n\nNumbers:\n- none shown\n\nNew: a thing nothing else does.\n`;
+  const files = {
+    [A]: doc('shipped', fit('nothing')),
+    [B]: doc('shipped', fit('`total()` in lib/money.ts'), 2),
+    [C]: doc('shipped', fit('nothing'), 3),
+    'docs/milestones/m1.md': milestone('closed', 'One (F-1)\n2. Two (F-2)'),
+    'docs/milestones/m2.md': milestone('closed', 'Three (F-3)').replaceAll('M1', 'M2'),
+  };
+  assert.equal(printed(files, '--milestone', 'M1').out, 'M1: 1 of 2 feature docs say `nothing` under `Reuses:` and `none shown` under `Numbers:`\n');
+});

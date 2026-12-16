@@ -73,7 +73,7 @@ export function countLines({ n, noStatus = 0, drafts = 0, others = {}, notFiles 
   if (Number.isInteger(closed)) {
     lines.push(closed === 0
       ? 'No closed milestone is missing its Consolidation section, which closing a milestone now asks for. The count is recorded at 0 and may not go up.'
-      : `${plural(closed, 'closed milestone')} ${closed === 1 ? 'has' : 'have'} no Consolidation section, which closing a milestone now asks for. ${closed === 1 ? 'It stays as it is' : 'They stay as they are'}: the count is recorded at ${closed} and may only go down.`);
+      : `${plural(closed, 'closed milestone')} ${closed === 1 ? 'has' : 'have'} no Consolidation section, which closing a milestone now asks for. ${closed === 1 ? 'It stays as it is' : 'They stay as they are'}: the count is recorded at ${closed}, and one more fails the checks.`);
   }
   const closedLines = lines.splice(0);
   if (Number.isInteger(prose)) {

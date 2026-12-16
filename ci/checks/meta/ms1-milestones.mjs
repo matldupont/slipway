@@ -20,7 +20,7 @@
 //                          placeholder, whatever the recorded count (#49)
 //   consolidation/missing  more closed milestones have no `## Consolidation` section than `consolidation` in
 //                          ci/baselines.json allows (none when the key is absent). Sync records the count once, for
-//                          milestones closed before the section existed; it may only go down
+//                          milestones closed before the section existed. Sync records it once
 //   consolidation/unreadable  ci/baselines.json cannot be read, or its `consolidation` is not a whole number
 //   appetite/overrun       active past the last day of its appetite, with no extension — the
 //                          circuit breaker: by default a bet does not get more time
@@ -80,7 +80,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { frontmatter, hasPlaceholder, isUnreadable } from '../lib/frontmatter.mjs';
 import { plain, section, table } from '../lib/markdown.mjs';
-import { contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
+import { consolidationSection, contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
 import { today as localToday } from '../lib/clock.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
 import { resolveDecision } from '../lib/decision-ref.mjs';
@@ -113,7 +113,7 @@ if (files.includes('TEMPLATE.md')) {
   const fm = frontmatter(md) ?? {};
   const lost = [
     ...TEMPLATE_KEYS.filter((k) => fm[k] === undefined),
-    ...[...REQUIRED_SECTIONS, 'Retro', 'Consolidation'].filter((s) => section(md, s, 2) === null).map((s) => `## ${s}`),
+    ...[...REQUIRED_SECTIONS, 'Retro'].filter((s) => section(md, s, 2) === null).map((s) => `## ${s}`),
   ];
   if (lost.length) findings.push({ where: 'TEMPLATE.md#template/fields', detail: `missing ${lost.join(', ')}` });
 }
@@ -163,7 +163,7 @@ for (const { file: f, md, fm } of milestones) {
     add('retro/missing', `a ${fm.status} milestone needs a Retro: planned vs shipped, what was cut, what was learned`);
   }
   if (fm.status === 'closed') {
-    const consolidation = section(md, 'Consolidation', 2);
+    const consolidation = consolidationSection(md);
     if (consolidation === null) unconsolidated.push(f);
     else if (!written(consolidation)) add('consolidation/empty', '## Consolidation is empty or still a placeholder: run the consolidation step of /close-milestone and write what became of each item it lists, or that it listed none');
   }
@@ -181,7 +181,7 @@ if (unconsolidatedN) {
     allowed = Object.hasOwn(baselines, CONSOLIDATION_KEY) ? baselines[CONSOLIDATION_KEY] : 0;
   } catch { /* reported below */ }
   const outcome = compare(unconsolidatedN, allowed, isCount);
-  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Fix ${BASELINES} so it is a plain JSON file whose ${CONSOLIDATION_KEY} is a whole number, 0 or more.` });
+  if (outcome === 'none') findings.push({ where: `${BASELINES}#consolidation/unreadable`, detail: `${BASELINES} cannot be read, or its ${CONSOLIDATION_KEY} count is not a whole number, so the closed milestones with no ## Consolidation section cannot be compared with it`, fix: `Put back the ${CONSOLIDATION_KEY} number sync recorded in ${BASELINES}; raising it is the owner's call.` });
   else if (outcome === 'above') {
     for (const f of unconsolidated) findings.push({ where: `${f}#consolidation/missing`, detail: `${unconsolidatedN} closed milestone(s) have no ## Consolidation section and ${allowed} may.`, fix: 'Run the consolidation step of /close-milestone for the milestone being closed, and write its section.' });
   }
