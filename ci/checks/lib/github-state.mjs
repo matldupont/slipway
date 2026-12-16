@@ -166,7 +166,7 @@ function reviews(gh, repo, prs, local) {
     p.owed = [];
     p.unchecked = false;
     if (p.files === null) {
-      p.unchecked = true;
+      p.unchecked = 'paths';
       continue;
     }
     const docs = p.files.filter((f) => SPEC_PATH.test(f));
@@ -174,7 +174,7 @@ function reviews(gh, repo, prs, local) {
     const revs = p.files.filter((f) => REVIEW_PATH.test(f));
     const want = [...docs.flatMap((d) => [[p.head, d], [p.base, d]]), ...revs.map((r) => [p.head, r])];
     if (want.length > BLOBS || want.some(([o, f]) => !blobOk(o, f))) {
-      p.unchecked = true;
+      p.unchecked = 'reads';
       continue;
     }
     asks.push({ p, docs, revs, want });

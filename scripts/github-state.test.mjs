@@ -433,8 +433,12 @@ test('caps: more than 100 branches, 50 sub-issues, 100 changed files or 20 blobs
   w.issues[1] = { ...w.issues[1], subTotal: 51 };
   assert.match(run(w).stdout, /\(you or an agent\) Split M2 item 2\. Its issue has more than 50 sub-issues, so status cannot plan it\./);
   const big = run(world({ mine: [pr(20, { filesTotal: 101 }), pr(21, { files: Array.from({ length: 21 }, (_, k) => `docs/reviews/r${k}.md`).concat('dev/features/x.md') })] }));
-  assert.match(big.stdout, /Check by hand that #20's feature doc has a current review/);
-  assert.match(big.stdout, /Check by hand that #21's feature doc has a current review/);
+  assert.match(big.stdout, /Check by hand whether #20 changes a feature doc and, if it does, that the doc has a current review\. Status cannot read all of its changed paths\./);
+  assert.doesNotMatch(big.stdout, /#20's feature doc/);
+  assert.match(big.stdout, /Check by hand that #21's feature doc has a current review\. Status would have to read too many of its files\./);
+  const odd = run(world({ mine: [pr(23, { files: ['ci/a b.mjs'] })] }));
+  assert.match(odd.stdout, /Check by hand whether #23 changes a feature doc/);
+  assert.doesNotMatch(odd.stdout, /#23's feature doc/);
   const closes = run(world({ mine: [pr(22, { closes: [16], closesTotal: 21 })] }));
   assert.match(closes.stdout, /Merge #22 yourself\..* It blocks the active milestone closing, and more\./);
 });
