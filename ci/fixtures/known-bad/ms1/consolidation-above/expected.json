@@ -1,0 +1,11 @@
+{
+  "_note": "#49. a and b are closed with no ## Consolidation section: two against a recorded count of 1, so both are named. c is killed and is not counted; d has its section written. At the recorded count the same tree passes (scripts/milestones.test.mjs).",
+  "exit": 1,
+  "env": {
+    "CHECK_TODAY": "2026-09-21"
+  },
+  "findings": [
+    "a-closed.md#consolidation/missing",
+    "b-closed.md#consolidation/missing"
+  ]
+}

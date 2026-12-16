@@ -58,3 +58,7 @@ The observation that means stop or reshape instead of pushing on, written before
 Filled when the milestone closes or is killed, by `/close-milestone`, from the diff and the
 issues, not from memory: planned vs shipped, what was cut, what was reworked and why, lessons
 filed.
+
+## Consolidation
+
+No shared-looking construct in this milestone's pull requests.

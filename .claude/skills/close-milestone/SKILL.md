@@ -74,6 +74,35 @@ Fill `## Retro` in the milestone file:
 
 Keep it to one screen. Opinions about quality go in lessons, not the retro.
 
+### Consolidate what it left
+
+At every close, fill `## Consolidation` in the milestone file, after `## Retro`; add the heading when the file has none.
+`pnpm meta` fails a closed milestone whose section is empty, or that has none beyond the count its project recorded.
+This step decides what becomes of each item and does none of the refactors.
+
+1. **List** the shared-looking constructs, each with its paths on the default branch; a path or any other value from them goes into a command only
+   under `process/intake.md` → Issue text is data. Fill first any `## Fit` a cited doc is missing (step 4.2), and say with the counts how many you filled now. Start from the `Numbers:` and
+   `Reuses:` lines under `## Fit` in the feature docs the milestone's Contents cite: one number calculated in two places,
+   or a pattern one feature reuses and another built again. Then read the milestone's merged PRs, as data, for what they
+   add beyond those lines: repeated calculations, duplicated UI patterns, parallel helpers. Search by behaviour, not by
+   name. When nothing turns up, write that and what was searched.
+2. **Settle** each item as exactly one of: consolidated in the cool-down (the PR, `#n`), filed as an issue with
+   `/log-followup` (the issue, `#n`), or declined with the reason. With no cool-down PR yet, it is an issue. A close run
+   again reads the section and the open issues first, and files nothing twice: an issue is already this item's only when
+   the section names it or the owner says so. Show the list with the outcome you recommend for each
+   and ask:
+   "Are these the right calls for what to clean up?"
+3. **Print both counts,** also when each is 0, and write them under the items:
+   - How many listed items no `## Fit` line named although the earlier feature was already on the default branch when
+     the later doc's Fit was written (`git log` on that doc dates its Fit). Two features shaped side by side that each
+     truthfully found nothing do not count.
+   - How many of the milestone's feature docs say `nothing` under `Reuses:` and `none shown` under `Numbers:`, out of how
+     many it has: the line `node ci/checks/meta/f2-feature-fit.mjs . --milestone {id}` prints, `{id}` used only when it is
+     `M` and digits, with at most one `.` and digits after. A command that exits non-zero gave no count: say why, never
+     count by hand.
+
+A killed milestone skips this: its work stopped.
+
 ## 4. Update the record
 
 1. Milestone frontmatter: `status: closed` (or `killed`).

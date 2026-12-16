@@ -629,6 +629,11 @@ form (another indent, a key twice, no final newline) is refused before anything 
 the form; the owner puts it back once and syncs again. Sync never rewrites a `ci/baselines.json` it did not write
 in that form. The rule above is otherwise as decided.
 
+Amended 2026-12-15 (#49; decided by decision-defaults §1; not the owner's words). The same rollout holds for the
+`## Consolidation` section a closed milestone owes: sync records once, as `consolidation` in `ci/baselines.json`, how
+many closed milestones have no such section, and `MS1` fails above that count (none with no key) and on a section that
+is there but empty. Nothing lowers the count afterwards. A killed milestone is not counted. `new-project` writes 0.
+
 ## D-037 — A pull request's new tests must each fail on a change to the code; slipway's own mutator checks it, within 5 minutes *(decided 2026-10-08)*
 
 Amends: F-13

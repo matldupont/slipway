@@ -98,6 +98,18 @@ export function readMilestones(root) {
   return { dir, files, milestones, refused };
 }
 
+// A milestone's `## Consolidation` as a reader sees it, or null: a heading quoted in a fence is not the section, and
+// text behind a `<!--` nobody closed is not text in it.
+export const consolidationSection = (md) => section(prose(md), 'Consolidation', 2);
+
+// How many closed milestones under `root` have no `## Consolidation` section: the number sync records once and MS1
+// compares (#49). null when a milestone document or the folder is refused unread, since the count would leave it out.
+export function unconsolidatedCount(root) {
+  const { milestones, refused } = readMilestones(root);
+  if (refused.some((p) => !/\/(?:TEMPLATE|README)\.md$/.test(p))) return null; // neither is a milestone
+  return milestones.filter(({ md, fm }) => fm?.status === 'closed' && consolidationSection(md) === null).length;
+}
+
 // Contents items: a line starting `N.` opens an item; indented lines continue it. `n` is the number
 // written, so a list numbered `1. 1. 1.` gives three items numbered 1. Check lines: check-lines.mjs.
 export function contents(md) {

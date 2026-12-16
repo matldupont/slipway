@@ -68,14 +68,20 @@ export const targetName = (version, sha) => (version ? `use-slipway ${oneLine(ve
 // No text of the project's reaches a line: no file name, no path, no error text. The notes are read to the owner
 // by an agent, and a file name is a sentence someone else wrote. The folders are named from this list alone.
 const FEATURE_FOLDERS = ['docs/features/', 'dev/features/'];
-export function countLines({ n, noStatus = 0, drafts = 0, others = {}, notFiles = {}, prose }) {
+export function countLines({ n, noStatus = 0, drafts = 0, others = {}, notFiles = {}, prose, closed }) {
   const lines = [];
+  if (Number.isInteger(closed)) {
+    lines.push(closed === 0
+      ? 'No closed milestone is missing its Consolidation section, which closing a milestone now asks for. The count is recorded at 0 and may not go up.'
+      : `${plural(closed, 'closed milestone')} ${closed === 1 ? 'has' : 'have'} no Consolidation section, which closing a milestone now asks for. ${closed === 1 ? 'It stays as it is' : 'They stay as they are'}: the count is recorded at ${closed}, and one more fails the checks.`);
+  }
+  const closedLines = lines.splice(0);
   if (Number.isInteger(prose)) {
     lines.push(prose === 0
       ? 'Your own text has no prose warning, counted with Vale at the version CI pins. The prose count is recorded at 0 and may not go up.'
       : `Your own text has ${plural(prose, 'prose warning')}, counted with Vale at the version CI pins. The prose count is recorded at ${prose} and may only go down.`);
   }
-  if (!Number.isInteger(n)) return lines;
+  if (!Number.isInteger(n)) return [...lines, ...closedLines];
   lines.unshift(
     n === 0
       ? 'No feature doc that is shipped, reviewed or scheduled is missing its Fit section. The count is recorded at 0 and may not go up.'
@@ -91,7 +97,7 @@ export function countLines({ n, noStatus = 0, drafts = 0, others = {}, notFiles 
   if (files.n) lines.push(`${plural(files.n, 'file')} in ${files.folders.join(' and ')} ${files.n === 1 ? 'is not a feature doc, having no F-number heading, and is' : 'are not feature docs, having no F-number heading, and are'} not counted.`);
   const entries = byFolder(notFiles);
   if (entries.n) lines.push(`${plural(entries.n, 'entry', 'entries')} named \`*.md\` in ${entries.folders.join(' and ')} ${entries.n === 1 ? 'is a link or a folder, not a file, so it is' : 'are links or folders, not files, so they are'} not read and not counted.`);
-  return lines;
+  return [...lines, ...closedLines];
 }
 // What the owner reads when a sync may raise the prose count (F-16 §10, #549): each held file that becomes the project's
 // own, each change to the prose check, and that these are the only two ways the count rises. Sync never raises it; the
@@ -138,9 +144,8 @@ export function versionNote(docs) {
 export const codeNote = (e) => (/^[A-Z][A-Z0-9_]{1,30}$/.test(e?.code ?? '') ? ` (${e.code})` : '');
 // The title names the one number recorded, once applied; with both counts, each line names its own.
 const countTitle = (count, applied) => {
-  const both = Number.isInteger(count.n) && Number.isInteger(count.prose);
-  const one = Number.isInteger(count.n) ? count.n : count.prose;
-  return both ? 'counts recorded' : `count recorded${applied ? ` at ${one}` : ''}`;
+  const counts = [count.n, count.prose, count.closed].filter(Number.isInteger);
+  return counts.length > 1 ? 'counts recorded' : `count recorded${applied ? ` at ${counts[0]}` : ''}`;
 };
 const countSection = (u, count, applied) => [u.section('◇', `${count.file} — ${countTitle(count, applied)}`), ...countLines(count).map((l) => u.line(l)), gap(u)];
 

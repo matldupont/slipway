@@ -2592,7 +2592,7 @@ const counted = (files) => pristine((d) => put(d, files));
 const fitNotes = (notes) => notes.filter((n) => !/ no review of (?:its|their) current version | not shipped ha(?:s|ve) no Version: line /.test(n));
 const syncBranch = `slipway/sync-${short(B)}`;
 
-test('no ci/baselines.json: the plan shows it as "count recorded" with the three sentences (3, 2, 1) and no check id, and writes nothing; --apply writes {"feature-fit": 3} and prints 3; a second sync shows the file unchanged', () => {
+test('no ci/baselines.json: the plan shows it as "count recorded" with the three sentences (3, 2, 1) and no check id, and writes nothing; --apply writes {"feature-fit": 3, "consolidation": 0} and prints 3; a second sync shows the file unchanged', () => {
   const dir = counted({ ...FIT_DOCS, [BASELINES_FILE]: null });
   const before = treeHash(dir);
   const text = sync(dir);
@@ -2609,7 +2609,7 @@ test('no ci/baselines.json: the plan shows it as "count recorded" with the three
   assert.deepEqual(doc.rows.find((r) => r.path === BASELINES_FILE), { kind: 'computed: count recorded', label: 'count recorded', path: BASELINES_FILE });
   const bucket = doc.buckets.find((b) => b.kind === 'computed: count recorded');
   assert.deepEqual([bucket.label, bucket.count], ['count recorded', 1]);
-  assert.match(bucket.meaning, /^your file, .*--apply counts your feature docs that have no Fit section filled in yet and records the number in it once, changing no other entry$/);
+  assert.match(bucket.meaning, /^your file, .*--apply counts what was there before a check arrived \(feature docs with no Fit section filled in yet, closed milestones with no Consolidation section\) and records each number in it once, changing no other entry$/);
   assert.doesNotMatch(bucket.meaning, /\bF2\b|seeded|managed/);
   assert.deepEqual(doc.needsYou, [], 'the count asks nothing of the owner');
   assert.equal(treeHash(dir), before, 'a plan wrote to the project');
@@ -2617,7 +2617,7 @@ test('no ci/baselines.json: the plan shows it as "count recorded" with the three
   const applied = sync(dir, '--apply');
   assert.equal(applied.status, 0, applied.stdout + applied.stderr);
   assert.ok(applied.stdout.includes(`◇  ci/baselines.json — count recorded at 3\n${SENTENCES.map((l) => `│  ${l}\n`).join('')}`), applied.stdout);
-  assert.equal(baselinesOf(dir), '{\n  "feature-fit": 3\n}\n');
+  assert.equal(baselinesOf(dir), '{\n  "feature-fit": 3,\n  "consolidation": 0\n}\n');
   assert.equal(git(dir, 'show', '--format=', '--name-only', 'HEAD').split('\n').includes(BASELINES_FILE), true, 'the count is in the sync commit');
   assert.equal(git(dir, 'status', '--porcelain'), '');
 
@@ -2632,8 +2632,37 @@ test('no ci/baselines.json: the plan shows it as "count recorded" with the three
     assert.equal(rows(second.stdout)[BASELINES_FILE], 'unchanged');
     assert.doesNotMatch(second.stdout, /count recorded/);
     assert.deepEqual(fitNotes(JSON.parse(sync(dir, '--json').stdout).notes), []);
-    assert.equal(baselinesOf(dir), '{\n  "feature-fit": 3\n}\n');
+    assert.equal(baselinesOf(dir), '{\n  "feature-fit": 3,\n  "consolidation": 0\n}\n');
   }
+});
+
+// #49: the closed milestones with no `## Consolidation` section, counted once, beside the Fit count.
+test('closed milestones with no Consolidation section: the plan says how many in words, --apply records the number once, and a second sync leaves it', () => {
+  const ms = (n, status, tail = '') => `---\nid: M${n}\nstatus: ${status}\n---\n\n# M${n} — x\n\n## Retro\n\nShipped.\n${tail}`;
+  const sentence = '2 closed milestones have no Consolidation section, which closing a milestone now asks for. They stay as they are: the count is recorded at 2, and one more fails the checks.';
+  const dir = counted({
+    'docs/milestones/M1.md': ms(1, 'closed'), 'docs/milestones/M2.md': ms(2, 'closed'), 'docs/milestones/M3.md': ms(3, 'killed'),
+    'docs/milestones/M4.md': ms(4, 'closed', '\n## Consolidation\n\nNone.\n'),
+    [BASELINES_FILE]: '{\n  "feature-fit": 0\n}\n',
+  });
+  const before = treeHash(dir);
+  const plan = sync(dir);
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.ok(plan.stdout.includes(`◇  ci/baselines.json — count recorded\n│  ${sentence}\n`), plan.stdout);
+  assert.equal(treeHash(dir), before, 'a plan wrote to the project');
+  const applied = sync(dir, '--apply');
+  assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+  assert.ok(applied.stdout.includes(`◇  ci/baselines.json — count recorded at 2\n│  ${sentence}\n`), applied.stdout);
+  assert.equal(baselinesOf(dir), '{\n  "feature-fit": 0,\n  "consolidation": 2\n}\n');
+  put(dir, { 'docs/milestones/M5.md': ms(5, 'closed') });
+  commit(dir, 'a milestone closed with no section');
+  assert.equal(rows(sync(dir, '--verbose').stdout)[BASELINES_FILE], 'unchanged', 'sync never raises the count');
+});
+
+test('countLines: the closed-milestone sentence at 0, 1 and beside the Fit count', () => {
+  assert.deepEqual(countLines({ closed: 0 }), ['No closed milestone is missing its Consolidation section, which closing a milestone now asks for. The count is recorded at 0 and may not go up.']);
+  assert.deepEqual(countLines({ closed: 1 }), ['1 closed milestone has no Consolidation section, which closing a milestone now asks for. It stays as it is: the count is recorded at 1, and one more fails the checks.']);
+  assert.equal(countLines({ n: 0, closed: 3 }).length, 2);
 });
 
 // The decisions status cannot see (F-15 §7, build step 4): one note, ids only, in the plan, --apply and --json, never a row.
@@ -2707,7 +2736,7 @@ test('--apply recounts: a doc that became held after the plan changes the number
   assert.match(applied.stdout, /^◇ {2}ci\/baselines\.json — count recorded at 4$/m);
   assert.match(applied.stdout, /^│ {2}4 feature docs that are shipped, reviewed or scheduled have no Fit section filled in yet\. The count is recorded at 4 and may only go down\.$/m);
   assert.match(applied.stdout, /^│ {2}1 feature doc still being drafted has no Fit section filled in yet; it needs one before it is reviewed, scheduled or shipped\.$/m);
-  assert.equal(baselinesOf(dir), '{\n  "feature-fit": 4\n}\n');
+  assert.equal(baselinesOf(dir), '{\n  "feature-fit": 4,\n  "consolidation": 0\n}\n');
 });
 
 test('a project whose ci/baselines.json holds its own keys and no feature-fit: --apply adds the key and every other key is byte for byte as it was; "feature-fit": "x" is set to the count where it stood', () => {
@@ -2715,13 +2744,13 @@ test('a project whose ci/baselines.json holds its own keys and no feature-fit: -
   const dir = counted({ ...FIT_DOCS, [BASELINES_FILE]: own });
   assert.deepEqual(fitNotes(JSON.parse(sync(dir, '--json').stdout).notes), SENTENCES, 'a file already in the one form is not said to be rewritten');
   assert.equal(sync(dir, '--apply').status, 0);
-  assert.equal(baselinesOf(dir), `${own.slice(0, -3)},\n  "feature-fit": 3\n}\n`);
+  assert.equal(baselinesOf(dir), `${own.slice(0, -3)},\n  "feature-fit": 3,\n  "consolidation": 0\n}\n`);
 
   for (const bad of ['x', -1, 1.5, null, [3]]) {
     const other = counted({ [BASELINES_FILE]: `${JSON.stringify({ 'feature-fit': bad, duplication: 12 }, null, 2)}\n` });
     assert.equal(rows(sync(other, '--verbose').stdout)[BASELINES_FILE], 'count recorded', String(bad));
     assert.equal(sync(other, '--apply').status, 0);
-    assert.equal(baselinesOf(other), '{\n  "feature-fit": 0,\n  "duplication": 12\n}\n', String(bad));
+    assert.equal(baselinesOf(other), '{\n  "feature-fit": 0,\n  "duplication": 12,\n  "consolidation": 0\n}\n', String(bad));
   }
 });
 
@@ -2756,7 +2785,7 @@ test('a ci/baselines.json that is not byte for byte what slipway writes: sync re
     assert.equal(branches(dir), 'main');
   }
   // The same forms beside a count the project already holds: the file is not sync's to touch, and nothing is refused.
-  const held = '{"feature-fit": 2, "dup": 1.50, "twice": 1, "twice": 2}';
+  const held = '{"feature-fit": 2, "consolidation": 0, "dup": 1.50, "twice": 1, "twice": 2}';
   const dir = counted({ [BASELINES_FILE]: held });
   assert.equal(rows(sync(dir, '--verbose').stdout)[BASELINES_FILE], 'unchanged');
   assert.equal(sync(dir, '--apply').status, 0);
@@ -2825,9 +2854,9 @@ function countingSlipway() {
 
 test("a project that already holds a whole-number feature-fit, and slipway's own copy changed: the plan shows the file unchanged, never as slipway's template changed and never as a collision, whatever the install record holds", () => {
   const { from, proj, Y } = countingSlipway();
-  assert.equal(baselinesOf(proj), '{\n  "feature-fit": 0\n}\n', "new-project wrote the project's own count, not slipway's 9");
+  assert.equal(baselinesOf(proj), '{\n  "feature-fit": 0,\n  "consolidation": 0\n}\n', "new-project wrote the project's own count, not slipway's 9");
   assert.equal(manifestOf(proj).files[BASELINES_FILE].class, 'seeded');
-  put(proj, { ...FIT_DOCS, [BASELINES_FILE]: '{\n  "feature-fit": 2\n}\n' });
+  put(proj, { ...FIT_DOCS, [BASELINES_FILE]: '{\n  "feature-fit": 2,\n  "consolidation": 0\n}\n' });
   commit(proj, 'the project counts its own');
 
   // With the path in the install record, and with the record holding nothing for it (0.2 review, AR-10 item 5).
@@ -2846,7 +2875,7 @@ test("a project that already holds a whole-number feature-fit, and slipway's own
   }
   const applied = runFrom(from, proj, '--apply');
   assert.equal(applied.status, 0, applied.stdout + applied.stderr);
-  assert.equal(baselinesOf(proj), '{\n  "feature-fit": 2\n}\n');
+  assert.equal(baselinesOf(proj), '{\n  "feature-fit": 2,\n  "consolidation": 0\n}\n');
   assert.equal(existsSync(join(proj, '.slipway/upstream', `${BASELINES_FILE}.diff`)), false);
   assert.equal(manifestOf(proj).slipway, Y);
   assert.equal(manifestOf(proj).files[BASELINES_FILE], undefined, 'sync writes no entry for the file in the install record');
@@ -2862,7 +2891,7 @@ test("a project with no count, synced to a slipway that ships its own: --apply w
     assert.equal(rows(runFrom(from, proj, '--verbose').stdout)[BASELINES_FILE], 'count recorded', `listed: ${listed}`);
     const applied = runFrom(from, proj, '--apply');
     assert.equal(applied.status, 0, applied.stdout + applied.stderr);
-    assert.equal(baselinesOf(proj), '{\n  "feature-fit": 3\n}\n', `listed: ${listed}`);
+    assert.equal(baselinesOf(proj), '{\n  "feature-fit": 3,\n  "consolidation": 0\n}\n', `listed: ${listed}`);
     assert.equal(BASELINES_FILE in manifestOf(proj).files, listed, 'sync adds no entry for the file to the install record, and keeps one it finds');
     assert.equal(rows(runFrom(from, proj, '--verbose').stdout)[BASELINES_FILE], 'unchanged');
   }
@@ -3094,7 +3123,7 @@ test('sync at the pinned Vale records the prose count once, on the project\'s ow
 });
 
 test('sync never raises a prose count in place, and names each file that becomes the project\'s and each change to the prose check: the only two ways (#549)', () => {
-  const dir = proseProject({ 'feature-fit': 0, prose: 2 });
+  const dir = proseProject({ 'feature-fit': 0, consolidation: 0, prose: 2 });
   put(dir, { 'process/writing.md': 'our words\n', '.slipway/overrides.yaml': 'overrides:\n  - path: process/writing.md\n    reason: our own words\n' });
   commit(dir, 'edit a file slipway stops shipping');
   const plan = JSON.parse(proseSync(dir, valeAt('3.25.0'), '--json').stdout);
@@ -3111,7 +3140,7 @@ test('sync never raises a prose count in place, and names each file that becomes
   const before = ownHeld(readManifest(dir).files);
   const applied = proseSync(dir, { ...valeAt('3.25.0'), CLAUDECODE: '' }, '--apply');
   assert.ok([0, 1].includes(applied.status), applied.stderr);
-  assert.deepEqual(proseBaselines(dir), { 'feature-fit': 0, prose: 2 }, 'sync wrote nothing in ci/baselines.json');
+  assert.deepEqual(proseBaselines(dir), { 'feature-fit': 0, consolidation: 0, prose: 2 }, 'sync wrote nothing in ci/baselines.json');
   // Sync names what becomes the project's from the target's classes; the prose check counts what the manifest sync
   // wrote says. The two readers agree: the held files that joined the count are exactly the ones sync named (#564).
   const joined = ownHeld(readManifest(dir).files).filter((f) => !before.includes(f));
@@ -3139,4 +3168,19 @@ test('sync never takes a vale the project holds, even on PATH: it is found outsi
   const env = { ...process.env, PATH: `${join(dir, 'bin')}:.:${process.env.PATH}`, FAKE_VALE_VERSION: '3.25.0' };
   const notes = JSON.parse(proseSync(dir, env, '--json').stdout).notes;
   assert.ok(!notes.some((n) => /recorded at 3\b/.test(n)), `the project's own vale counted: ${notes.join('\n')}`);
+});
+
+// #49: the path every project that already counted its Fit takes on this sync.
+test('a project with its Fit count recorded and a milestone file that is a link: the Consolidation count is refused, and nothing is written', () => {
+  const own = '{\n  "feature-fit": 0\n}\n';
+  const dir = pristine((d) => {
+    put(d, { [BASELINES_FILE]: own, 'docs/milestones/keep.md': '# kept\n', 'somewhere.md': '# x\n' });
+    symlinkSync(join(d, 'somewhere.md'), join(d, 'docs/milestones/m1.md'));
+  });
+  for (const args of [[], ['--apply']]) {
+    const r = sync(dir, ...args);
+    assert.deepEqual([r.status, r.stdout], [1, ''], String(args));
+    assert.match(r.stderr, /Consolidation/, String(args));
+    assert.equal(baselinesOf(dir), own);
+  }
 });
