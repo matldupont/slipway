@@ -244,6 +244,37 @@ test('a Touches line cut at 500 characters is unknown only when the cut falls in
   assert.match(leaf(after('ci/c/**')), /^Start #13 /);
 });
 
+test('a Blocked by part past the cut at 500 characters holds its leaf, with the reason; one that ends before it is read as today (#781)', () => {
+  // #15 is closed, so #13 is the only leaf that could be offered ahead of #16.
+  const leaf = (text) => {
+    const w = world();
+    w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 13 ? { ...s, body: text } : s.number === 15 ? { ...s, state: 'CLOSED', stateReason: 'COMPLETED' } : s));
+    return run(w);
+  };
+  const links = (l) => `### Links\n\n${l}\n`;
+  const long = 'x'.repeat(600);
+  // Every number before the cut is a done issue: read short, the leaf would be ready.
+  const past = links(`Part of: #9 · Touches: ci/c/** · Blocked by: ${'#10, '.repeat(100)}#16 · Lane: bounded`);
+  const labelPast = links(`Part of: #9 · Touches: ci/c/** · Note: ${long} · Blocked by: #16`);
+  for (const text of [past, labelPast]) {
+    const r = leaf(text);
+    assert.match(r.next, /^Start #16 /);
+    assert.ok(r.lines.includes("- (you) Shorten #13's Links line. Its Blocked by part runs past 500 characters, so status cannot read what blocks it. It blocks #13 being offered. It waits on nothing."), r.stdout);
+  }
+  // The same long line, cut after the part: a done blocker leaves #13 ready, and an open one holds it.
+  const done = leaf(links(`Part of: #9 · Touches: ci/c/** · Blocked by: #10 · Note: ${long}`));
+  assert.match(done.next, /^Start #13 /);
+  assert.doesNotMatch(done.stdout, /Shorten #13/);
+  const open = leaf(links(`Part of: #9 · Touches: ci/c/** · Blocked by: #16 · Note: ${long}`));
+  assert.match(open.next, /^Start #16 /);
+  assert.doesNotMatch(open.stdout, /Shorten #13/);
+  // A part that ends on character 500 is whole, with the separator itself cut.
+  const head = 'Part of: #9 · Touches: ci/c/** · Blocked by: ';
+  const exact = `${head}${' '.repeat(500 - head.length - 3)}#10 · Note: ${long}`;
+  assert.equal(exact.indexOf(' · Note'), 500);
+  assert.match(leaf(links(exact)).next, /^Start #13 /);
+});
+
 test("a red check is held by its closing issue's Touches too (#774)", () => {
   // #13 makes the row block the milestone, so it may run beside the main step; #30 is outside it.
   const mine = [pr(20, { rollup: 'FAILURE', closes: [13, 30], files: ['src/x.mjs'] }), pr(21, { isDraft: true, files: ['lib/y.mjs'] })];

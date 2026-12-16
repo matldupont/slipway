@@ -102,6 +102,8 @@
     "seams-one-field-quote-across-blank.md#seams/unenumerated"
   ],
   "warnings": [
-    "designation-trailer.md#designation/trailer"
+    "designation-trailer.md#designation/trailer",
+    "links-cut-blocked-by.md#links/cut/blocked-by",
+    "links-cut-touches.md#links/cut/touches"
   ]
 }

@@ -170,6 +170,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
     const closed = l.blockers.filter((b) => b.status === 'pr-closed').map((b) => b.n);
     const words = `#${l.n} being offered`;
     if (unknown.length) things.push(owe('blocker-unknown', { key: `blocker-unknown:${l.n}`, words }, `Correct or remove ${numberList(unknown)} on #${l.n}'s Blocked by line. GitHub holds no issue or pull request by ${unknown.length > 1 ? 'those numbers' : 'that number'} in this repository.`));
+    if (l.cut) things.push(owe('blocker-unknown', { key: `blocker-unknown:${l.n}:cut`, words }, `Shorten #${l.n}'s Links line. Its Blocked by part runs past 500 characters, so status cannot read what blocks it.`));
     if (closed.length) things.push(owe('blocker-closed', { key: `blocker-closed:${l.n}`, words }, `#${l.n} is held: PR ${numberList(closed)} closed unmerged; check the wait.`));
   }
   for (const i of data.items) {
@@ -232,7 +233,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
 export function itemWaits(gh, issue, elsewhere = false) {
   if (gh?.state !== 'read') return WAIT_UNKNOWN;
   const i = elsewhere ? null : gh.data.items.find((x) => x.issue === issue);
-  if (!i?.found) return WAIT_UNREAD_ISSUE;
+  if (!i?.found || i.cut) return WAIT_UNREAD_ISSUE;
   const open = i.blockers.filter((b) => !CLEARS.has(b.status)).map((b) => b.n);
   return open.length ? numberList(open) : null;
 }
