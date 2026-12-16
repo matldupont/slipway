@@ -160,20 +160,35 @@ test('a base file the step cannot read gives no relief, and a call the head puts
   assert.deepEqual(judged(skipped), [0, [], [`${FILE}#not-judged/skipped`]], skipped.out);
 });
 
-// The pairwise count took over 20 s on this input, so the limit has a wide margin on either side (#727).
-test('the calls of a file are counted once: 10,000 one-line calls take under 2 s, and a shared text is still not once (#727)', () => {
+// How many texts `fn` takes the whitespace out of (`bare`), with what `fn` gives. A count of work, never a time, so a
+// loaded machine changes nothing (#778). One past `limit` stops `fn`: a text is being compared with every call again.
+async function bared(limit, fn) {
+  const real = String.prototype.replace;
+  let count = 0;
+  String.prototype.replace = function (what, by) {
+    if (what instanceof RegExp && what.source === '\\s+' && ++count > limit) throw new Error(`more than ${limit} texts had their whitespace taken out: the work is no longer once per call`);
+    return real.call(this, what, by);
+  };
+  try {
+    return [await fn(), count];
+  } finally {
+    String.prototype.replace = real;
+  }
+}
+
+// Once per call is 2 texts for each; the pairwise count of #727 is 2 for each pair of calls.
+test('the calls of a file are counted once: 10,000 one-line calls, and a shared text is still not once (#727)', async () => {
   // Line 10002 ran and line 10003 did not: a text a dead call shares with one that ran is not once either.
   const text = `${ONE.repeat(10000)}if (process.env.NOT_SET) it('alone', () => {});\n${"it('pair', () => {});\n".repeat(2)}`;
   const read = spans('a.test.ts', text);
-  const start = performance.now();
-  const { unreported } = newTests([{ name: 'pair', line: 10002, column: 1 }], read, { added: new Set(), removedAfter: [] }, text);
-  const seconds = (performance.now() - start) / 1000;
+  const calls = 10003;
+  const [{ unreported }, count] = await bared(3 * calls, () => newTests([{ name: 'pair', line: 10002, column: 1 }], read, { added: new Set(), removedAfter: [] }, text));
+  assert.ok(count >= calls, `${count} texts counted: the count no longer sees the work`);
   assert.deepEqual([unreported.length, unreported.filter((c) => c.once).map((c) => c.line)], [10002, [10001]]);
-  assert.ok(seconds < 2, `newTests took ${seconds.toFixed(1)} s`);
 });
 
-// A filter over every base call for each held call takes about 20 s on this input, so the limit has a wide margin (#758).
-test('the calls of a base file are counted once: 2,000 held calls against 2,000 are relieved in under 5 s (#758)', async (t) => {
+// Once per base call is 2 texts for each; #758's filter over every base call for each held call is 2 for each pair.
+test('the calls of a base file are counted once: 2,000 held calls against 2,000 are relieved (#758)', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mt1-held-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const body = '  expect(add(1, 2)).toBe(3);\n'.repeat(60);
@@ -191,9 +206,7 @@ test('the calls of a base file are counted once: 2,000 held calls against 2,000 
   const ctx = { dir, copy: dir, env: {}, groups: { run }, callLimit: () => 1000, checkpoint: () => {} };
   const unit = { argv: [], pkg: { dir: 'pkgs/app', name: 'app' }, version: '5.0.3', call: { args: [] } };
   const held = texts.map((text, i) => ({ unit, file, from: file, line: i + 1, text, entry: { file, why: 'narrowed' } }));
-  const start = performance.now();
-  const out = await outAtBase(ctx, held, async () => new Set([file]));
-  const seconds = (performance.now() - start) / 1000;
+  const [out, count] = await bared(3 * texts.length, () => outAtBase(ctx, held, async () => new Set([file])));
+  assert.ok(count >= texts.length, `${count} texts counted: the count no longer sees the work`);
   assert.deepEqual([out.length, out.filter((e) => e.why === 'out-at-base').length], [2000, 2000]);
-  assert.ok(seconds < 5, `outAtBase took ${seconds.toFixed(1)} s`);
 });
