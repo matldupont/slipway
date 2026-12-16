@@ -192,7 +192,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
       const version = typeof o.version === 'string' && VERSION.test(o.version) ? o.version : 'a version';
       things.push({ ...owe('review-owed', { key: `review-owed:${p.n}:${fid}`, words: `#${p.n} going ready, which the pull-request check holds` }, `Run /review-doc in a fresh session on #${p.n}'s branch. Its feature doc (${fid}) is at ${version}, and no review names that version.`), self: `pr:${p.n}` });
     }
-    if (p.unchecked) things.push(owe('review-unchecked', { key: `review-unchecked:${p.n}` }, `Check by hand that #${p.n}'s feature doc has a current review. Status would have to read too many of its files.`));
+    if (p.unchecked) things.push(owe('review-unchecked', { key: `review-unchecked:${p.n}` }, p.unchecked === 'paths' ? `Check by hand whether #${p.n} changes a feature doc and, if it does, that the doc has a current review. Status cannot read all of its changed paths.` : `Check by hand that #${p.n}'s feature doc has a current review. Status would have to read too many of its files.`));
   }
   const inside = data.shaped.filter((n) => leafSet.has(n));
   const outside = data.shaped.filter((n) => !leafSet.has(n));
