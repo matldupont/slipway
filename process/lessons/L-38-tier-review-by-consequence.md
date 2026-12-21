@@ -11,4 +11,4 @@ enforcement:
 
 Confidence is where unchecked errors live.
 
-Reviewed 2026-12-21 (#811): cold review's When section says it; /work-ticket tiers its own reviews, not other pull requests; extended to +210d.
+Reviewed 2026-12-21 (#811): cold review's When section says it; /work-ticket and /pr-review tier a review, but nothing starts /pr-review by itself; extended to +210d.

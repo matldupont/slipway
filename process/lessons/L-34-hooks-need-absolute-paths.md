@@ -11,4 +11,4 @@ enforcement:
 
 Hooks run under /bin/sh, which reads none of your shell configuration.
 
-Reviewed 2026-12-21 (#811): the harness README says it; the shipped hook commands are inline `sh` programs, and the harness tests run the Stop and SessionStart ones under `/bin/sh -c`; nothing checks a hook a project adds; extended to +180d.
+Reviewed 2026-12-21 (#811): the harness README says it. The shipped hook commands are inline `sh` programs. The harness tests run the Stop and SessionStart ones under `/bin/sh -c`, and nothing checks a hook a project adds; extended to +180d.
