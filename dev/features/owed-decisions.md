@@ -5,7 +5,7 @@ status: draft
 
 # F-15 — Owed decisions: a decision that still owes something stays in `pnpm status` until it is done
 
-Version: 0.4 (2026-10-15)
+Version: 0.5 (2026-12-21)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -234,8 +234,19 @@ through `readMilestones()`. It skips a position in a closed or killed milestone,
 | id | result | when |
 |---|---|---|
 | `decision/position/<id>` | exit 1 | an entry's heading or body matches one of five shapes: `M<n> item <k>`, `M<n>'s item <k>`, `M<n> Contents item <k>`, `M<n>'s Contents item <k>`, `item <k> of M<n>` (the `M` upper case, digits bounded, one space), outside code spans and fenced blocks as §2 defines them. One finding per entry, naming the first match's line |
-| `decision/unreadable/<id>` | warning, never red | an entry has a condition or `Amends:` line that cannot be read (§1, §3). The same entries status groups (§6) |
+| `decision/open/<id>` | exit 1 | the decision is open, its entry has no readable `Reopens when:` or `Closes when:` condition, and a milestone whose `kind` is not `skeleton` is active or closed. A `kind: test` milestone counts only once every skeleton is before it in order and closed or killed. One marked `open — reopened <yyyy-mm-dd>` waits for such a milestone whose appetite starts after that day |
+| `decision/uncited/<id>/F-<n>` | exit 1 | an `Amends: F-<n>` nothing cites (§4), and a closed milestone has a Contents item citing `F-<n>` |
+| `decision/unreadable/<id>` | warning; exit 1 once any milestone is closed | an entry has a condition or `Amends:` line that cannot be read (§1, §3). The same entries status groups (§6) |
+| `decision/stray` | warning; exit 1 once any milestone is closed | condition lines sit under no decision heading that can be read (§6). One finding, naming the lines |
+| `<folder>#decision/folder` | exit 1 | a folder the reader reads is a link, sits under one or is not a folder |
 | broken | exit 2 | no `decisions.md`, or one that is not a regular file: a project is seeded with it, and a check that cannot see passes nothing (decision-defaults §4) |
+
+The five rows after the position are D-064 (#791): what the record owes fails at a milestone event, where status alone
+left it to wait. Each reads what status lists, through one reader: `lib/open-decisions.mjs` for the open ones, §2's for
+the rest. A decision whose closing condition has happened is no finding: it constrains no new work, so status only
+reminds (the owner, 2026-12-21). A closed milestone here is `status: closed`; a killed one is no event.
+**Known limitation:** any readable condition counts as saying when an open decision returns. One whose event has already
+happened, or never can, stays green here; status asks for the re-read once the event has happened.
 
 The position finding, in the project's words: "PD-3 names M2 item 4 (line 212). Items move when a milestone is
 reshaped: name the feature instead. M2 item 4 builds F-07 today (`docs/milestones/M2-booking.md`): write
@@ -247,10 +258,14 @@ cites no F-id: in place of "M2 item 4", quote the item's words, or cite its feat
 
 | case | holds | expects |
 |---|---|---|
-| `position` | an invented `PD-3` with "M2 item 4" in its heading clause and its body; `docs/milestones/M2-booking.md` whose item 4 cites F-07 | exit 1, `decisions.md#decision/position/PD-3`, detail naming F-07; warning `decision/unreadable/PD-3` for the heading clause |
+| `position` | an invented `PD-3` with "M2 item 4" in its heading clause and its body; `docs/milestones/M2-booking.md` whose item 4 cites F-07 | exit 1, `decisions.md#decision/position/PD-3`, detail naming F-07; `decision/unreadable/PD-3` for the heading clause, a finding because the case holds a closed M1 |
 | `position-in-heading` | an invented `PD-4` whose only position is in its italic heading clause, body clean | exit 1, `decision/position/PD-4` (emphasis is not code) |
 | `position-no-item` | the same body, no milestone file | exit 1, the finding, detail saying no item to read from |
 | `no-record` | no `decisions.md` | exit 2, broken, message starting "decisions.md does not exist" |
+| `open-past-skeleton` | M2, a bet, active; two open decisions overdue, one deferred to a date, one reopened while M2 ran | exit 1, `decision/open` for the first two only |
+| `uncited-closed` | closed M1 built F-01 and active M2 builds F-02; an uncited `Amends:` for each | exit 1, `decision/uncited/PD-1/F-01` only |
+| `unreadable-closed` | M1 closed, an unreadable condition and a stray line | exit 1, `decision/unreadable/PD-1` and `decision/stray` |
+| `folder` | `docs/features` is a file, no milestone | exit 1, `docs/features#decision/folder` |
 
 A position inside a code span or a fenced block (§2's definition, across line breaks) is not counted (the orchestrator
 session's advice on AR-1 of the 0.1 review, taken): a quoted shape explains the rule, as D-045 does, and is not a decision
@@ -419,7 +434,7 @@ to #440's direction covers this doc naming them.
   `Amends: F-<n>` on a decision the run records and cites each touched decision where it bears on the doc, the Contract
   included.
 - **`/kickoff`** Phase 3 step 2: "defer with the event that reopens it" becomes "as a `Reopens when:` line in the
-  form status reads, or in prose when no listed event fits, said so". **`/clarify`**: a parked question that becomes a
+  form status reads, or as a date when no other event fits"; prose alone leaves the decision open, and §5 fails it (D-064). **`/clarify`**: a parked question that becomes a
   decision writes the same lines, and has the exit for a heading clause no event fits: it removes the clause from the
   heading and keeps the condition as body prose beneath, where the sync note counts it (AR-1 of the 0.2 review).
   **`/close-milestone`**: an extension decision writes `Closes when: M<n> is closed`; §3 gains the prose-count bullet
@@ -621,8 +636,29 @@ Then  exit 1 with decisions.md#decision/position/<id>, the detail naming line, F
 Given the same and no M2, or M2 with no item 4, or item 4 citing no F-id
 Then  exit 1, the detail saying there is no item to read a feature from
 
-Given an entry with an unreadable condition and no position
-Then  exit 0, with a decision/unreadable/<id> warning line
+Given an entry with an unreadable condition and no position, or a condition line under no decision
+Then  exit 0 with a decision/unreadable/<id> or decision/stray warning while no milestone is closed; exit 1 with the same
+      id once one is
+
+Given an open decision with no readable condition
+Then  exit 0 while only the skeleton is active or closed; exit 1 with decision/open/<id> once M2, a bet, is active; exit 0
+      again with `Reopens when: 2027-01-31 passes` under its heading
+
+Given an open decision with no readable condition and an active `kind: test` milestone
+Then  exit 0 while the skeleton is after it in order or has not ended; exit 1 once the skeleton is before it and closed
+
+Given a decision marked `open — reopened 2026-02-10` and M2 active since 2026-02-02
+Then  exit 0; once M3, whose appetite starts 2026-02-11, is active, exit 1 with decision/open/<id>
+
+Given `Amends: F-07` that nothing cites, and M2 whose item cites F-07
+Then  exit 0 while M2 is active; exit 1 with decision/uncited/<id>/F-07 once M2 is closed; exit 0 once F-07's doc names
+      the decision
+
+Given docs/features that is a link or a file, and no milestone
+Then  exit 1 with docs/features#decision/folder
+
+Given a decision whose `Closes when:` has happened, and a closed milestone
+Then  exit 0
 
 Given an entry whose only "M2 item 4" sits in a code span or a fenced block, or in a code span that crosses a line
       break; given one whose only "M2 item 4" sits in its italic heading clause, or after a span that crossed a line
@@ -636,7 +672,7 @@ Then  node ci/checks/meta/dc1-decisions.mjs . exits 0
 Given no decisions.md
 Then  exit 2, the message starting "decisions.md does not exist"
 
-Given ci/fixtures/known-bad/dc1/ with Contract §5's four cases
+Given ci/fixtures/known-bad/dc1/ with Contract §5's cases
 Then  node ci/checks/meta/pc1-positive-control.mjs is green and every other expected.json under ci/fixtures/ is unchanged
 
 Given an invented PD-3 whose heading says `reopens when M2 item 4's feature doc is written` and whose body names
@@ -674,7 +710,7 @@ Then  each carries its sentence of Contract §9 or §8, scripts/skills.test.mjs 
 ```
 node scripts/decisions.test.mjs                             # the reader: headings, labels, clauses, events, owed, fired, unreadable, positions, prose count; DC1's green runs
 node ci/checks/meta/dc1-decisions.mjs .                     # exit 0 on slipway's own record
-node ci/checks/meta/pc1-positive-control.mjs               # green, the four dc1 cases and the p1 case listed
+node ci/checks/meta/pc1-positive-control.mjs               # green, the dc1 cases of §5 and the p1 case listed
 node ci/checks/meta/s1-status.mjs ci/fixtures/status       # green, the nineteen decisions-* cases among the fixtures
 node ci/status.mjs . | sed -n '/Needs attention/,$p'       # step 3: the D-044 Owed citation lines, nothing else new
 node scripts/sync.test.mjs                                 # the note, its count, no row and no write for decisions.md
@@ -862,3 +898,4 @@ before the line that asks for it (3); the counts (4) and the pull-request reader
   owner's yes, 2026-10-15). Known limitations gain the stray heading, the 500-character cut and the repository
   comparison · PR for #440 step 5
 - 2026-10-15 · MODIFIED · the wording of the status lines in §6 follows `process/writing.md` (F-16): who acts first, then the action, each id after its meaning in brackets, and the last two sentences say what it blocks and what it waits on. The forms quoted in §6 are the earlier wording; what each line says is unchanged · #456
+- 2026-12-21 · MODIFIED · 0.5: §5 gives an open decision, an uncited amendment, an unreadable or stray condition and an unreadable folder a finding at a milestone event, where status alone listed them; a decision whose closing condition has happened stays a reminder (D-064, the owner, 2026-12-21). §9: `/kickoff` defers a week-1 decision with an event or a date, never prose alone · #791

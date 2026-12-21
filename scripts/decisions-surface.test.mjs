@@ -138,12 +138,87 @@ test('status fires M1.1 is active from M1.1, never from M1', () => {
   assert.ok(!fired('shaping').some((l) => l.includes('Its condition has happened (M1')), fired('shaping').join('\n'));
 });
 
-test('DC1 warns on an unreadable condition and stays green; it prints no record text', () => {
+test('DC1 warns on an unreadable condition and stays green before a milestone closes; it prints no record text', () => {
   const r = record('## PD-1 — SECRETTITLE *(decided 2026-03-01)*\n\nReopens when: SECRETWORD happens\n\n## PD-2 — t\n\nCloses when: #12 lands\n');
   assert.deepEqual([r.exit, r.findings, r.warnings], [0, [], ['decisions.md#decision/unreadable/PD-1']]);
   assert.equal(/SECRET/.test(r.out), false);
   assert.match(r.out, /A decision \(line 1\) has a condition or Amends: line that status cannot read\./);
   assert.match(r.out, /Fix: Say what brings it back in the form status reads/);
+});
+
+// D-064 (#791): what the record owes fails at a milestone event. The fixtures under known-bad/dc1 pin each red; these pin
+// the last state before it.
+const staged = (id, status, { kind = 'bet', appetite = '2026-02-02..2026-02-27', items = ['x (F-01)'] } = {}) => milestone(id, status, items).replace('\n---\n', `\nkind: ${kind}\nappetite: ${appetite}\n---\n`);
+const at = (md, ...ms) => inTree({ 'decisions.md': md, ...Object.fromEntries(ms.map((m, i) => [`docs/milestones/M${i}.md`, m])) }, (dir) => { const r = dc1(dir); return [r.findings, r.warnings]; });
+
+test('DC1 fails an open decision once a milestone past the skeleton is active or closed, never before', () => {
+  const open = '## PD-1 — SECRETTITLE *(open — week 1)*\n\nBody.\n';
+  const red = [['decisions.md#decision/open/PD-1'], []];
+  assert.deepEqual(at(open), [[], []]);
+  for (const s of ['shaping', 'active', 'closed']) assert.deepEqual(at(open, staged('M1', s, { kind: 'skeleton' })), [[], []], `skeleton ${s}`);
+  for (const s of ['shaping', 'killed']) assert.deepEqual(at(open, staged('M2', s)), [[], []], s);
+  for (const s of ['active', 'closed']) assert.deepEqual(at(open, staged('M2', s)), red, s);
+  // A kind that is missing is not the skeleton: the check never passes what it cannot read.
+  assert.deepEqual(at(open, milestone('M2', 'active', ['x'])), red);
+  assert.equal(inTree({ 'decisions.md': open, 'docs/milestones/M2.md': staged('M2', 'active') }, (dir) => /SECRET/.test(dc1(dir).out)), false);
+});
+
+test('DC1 counts a test milestone as past the skeleton only once the skeleton is before it in order and has ended', () => {
+  const open = '## PD-1 — t *(open — week 1)*\n';
+  const red = ['decisions.md#decision/open/PD-1'];
+  const test_ = (id, s) => staged(id, s, { kind: 'test' });
+  const skeleton = (id, s) => staged(id, s, { kind: 'skeleton' });
+  for (const s of ['active', 'closed']) assert.deepEqual(at(open, test_('M1', s), skeleton('M2', 'closed'))[0], [], `before it, ${s}`);
+  for (const s of ['shaping', 'active']) assert.deepEqual(at(open, skeleton('M1', s), test_('M1.1', 'active'))[0], [], `skeleton ${s}`);
+  for (const s of ['closed', 'killed']) assert.deepEqual(at(open, skeleton('M1', s), test_('M1.1', 'active'))[0], red, `skeleton ${s}`);
+  assert.deepEqual(at(open, test_('M1', 'active'))[0], red, 'no skeleton to compare with');
+});
+
+test('an open decision whose named event has happened stays green here: status asks for the re-read (D-064, known limitation)', () => {
+  assert.deepEqual(at('## PD-1 — t *(open — week 1)*\n\nReopens when: 2020-01-01 passes\n', staged('M2', 'active')), [[], []]);
+});
+
+test('DC1 leaves an open decision that says when it returns, on a line or in its heading; an unreadable one does not count', () => {
+  const m2 = staged('M2', 'active');
+  assert.deepEqual(at('## PD-1 — t *(open — week 1)*\n\nReopens when: 2027-01-31 passes\n', m2)[0], []);
+  assert.deepEqual(at('## PD-1 — t *(open — week 1 · closes when M4 is closed)*\n', m2)[0], []);
+  assert.deepEqual(at('## PD-1 — t *(open — week 1)*\n\nReopens when: the vendor moves\n', m2), [['decisions.md#decision/open/PD-1'], ['decisions.md#decision/unreadable/PD-1']]);
+  assert.deepEqual(at('## PD-1 — t *(open — week 1)*\n\nAmends: F-07\n', m2)[0], ['decisions.md#decision/open/PD-1']);
+});
+
+test('DC1 waits for a reopened decision until a milestone whose appetite starts after that day', () => {
+  const md = '## PD-1 — t *(open — reopened 2026-02-10)*\n\nReopened 2026-02-10: open again\n';
+  const red = ['decisions.md#decision/open/PD-1'];
+  assert.deepEqual(at(md, staged('M2', 'active'))[0], []);
+  assert.deepEqual(at(md, staged('M2', 'closed'), staged('M3', 'shaping', { appetite: '2026-03-02..2026-03-27' }))[0], []);
+  assert.deepEqual(at(md, staged('M2', 'closed'), staged('M3', 'active', { appetite: '2026-02-10..2026-03-27' }))[0], []);
+  assert.deepEqual(at(md, staged('M2', 'closed'), staged('M3', 'active', { appetite: '2026-02-11..2026-03-27' }))[0], red);
+});
+
+test('DC1 fails an uncited amendment once a milestone that builds the feature is closed; a citation clears it', () => {
+  const md = '## PD-1 — t *(decided 2026-03-01)*\n\nAmends: F-07\n';
+  const builds = { items: ['x (F-07)'] };
+  for (const s of ['shaping', 'active', 'killed']) assert.deepEqual(at(md, staged('M2', s, builds))[0], [], s);
+  assert.deepEqual(at(md, staged('M2', 'closed'))[0], [], 'a closed milestone that builds another feature');
+  assert.deepEqual(at(md, staged('M2', 'closed', builds))[0], ['decisions.md#decision/uncited/PD-1/F-07']);
+  assert.deepEqual(at(md, staged('M2', 'closed', { items: ['x (F-07, PD-1)'] }))[0], []);
+  const doc = { 'docs/features/F-07.md': '# F-07 — x\n\nPD-1 changed this.\n' };
+  inTree({ 'decisions.md': md, 'docs/milestones/M2.md': staged('M2', 'closed', builds), ...doc }, (dir) => assert.deepEqual(dc1(dir).findings, []));
+});
+
+test('DC1 only warns on an unreadable or stray condition until a milestone is closed; a linked folder always fails', () => {
+  const md = 'Closes when: M3 is closed\n\n## PD-1 — t *(decided 2026-03-01)*\n\nReopens when: SECRETWORD happens\n';
+  const both = ['decisions.md#decision/unreadable/PD-1', 'decisions.md#decision/stray'];
+  for (const s of ['shaping', 'active', 'killed']) assert.deepEqual(at(md, staged('M1', s)), [[], both], s);
+  assert.deepEqual(at(md, staged('M1', 'closed', { kind: 'skeleton' })), [both, []]);
+  inTree({ 'decisions.md': '## PD-1 — t\n', 'elsewhere/a.md': 'x\n', 'docs/a.md': 'x\n' }, (dir) => {
+    symlinkSync('../elsewhere', join(dir, 'docs/features'));
+    assert.deepEqual([dc1(dir).exit, dc1(dir).findings], [1, ['docs/features#decision/folder']]);
+  });
+});
+
+test('a decision whose closing condition has happened fails nothing: status only reminds (D-064)', () => {
+  assert.deepEqual(at('## PD-1 — t *(decided 2026-03-01)*\n\nCloses when: M2 is closed\n', staged('M2', 'closed')), [[], []]);
 });
 
 test("DC1 is green on slipway's own record", () => {

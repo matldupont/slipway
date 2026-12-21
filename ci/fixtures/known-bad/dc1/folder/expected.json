@@ -1,0 +1,10 @@
+{
+  "_note": "docs/features is a file, so no feature doc can be read. It fails with no milestone at all (D-064).",
+  "exit": 1,
+  "findings": [
+    "docs/features#decision/folder"
+  ],
+  "details": {
+    "docs/features#decision/folder": "is not a folder"
+  }
+}

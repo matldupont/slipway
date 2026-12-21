@@ -13,8 +13,16 @@
 //                                           killed (those items never move); the detail names the feature that item
 //                                           builds today, read from the milestone, says to quote the item's words when it
 //                                           cites none, or says there is no such item
-//   decisions.md#decision/unreadable/<id>   a warning, never red: a condition or Amends: line status cannot read, the
-//                                           entries status groups in its Unreadable line
+//   decisions.md#decision/open/<id>         exit 1: an open decision with no readable Reopens when: or Closes when:, once a
+//                                           milestone past the skeleton is active or closed. One marked `open — reopened
+//                                           YYYY-MM-DD` waits for such a milestone whose appetite starts after that date
+//   decisions.md#decision/uncited/<id>/<F-n>  exit 1: an Amends: feature nothing names, once a milestone that builds it closed
+//   decisions.md#decision/unreadable/<id>   a condition or Amends: line status cannot read, the entries status groups in its
+//                                           Unreadable line: a warning, and exit 1 once any milestone is closed
+//   decisions.md#decision/stray             condition lines under no decision, by line number: the same two steps
+//   <folder>#decision/folder                exit 1: a planning folder that is a link, under one or not a folder, so the
+//                                           decisions that read it are not checked
+//                                           (these five are D-064; status lists each from the same readers)
 //   info line                               never red: the decisions that say when they reopen or close in prose only, and those
 //                                           waiting on an issue status cannot see, by id and nothing else (build step 4)
 //   broken                                  exit 2: no decisions.md, or one that is not a regular file. A project is
@@ -27,19 +35,17 @@
 
 import { fid, readDecisions } from '../lib/decisions.mjs';
 import { citedFeatures, contents, milestoneId, readMilestones } from '../lib/milestones.mjs';
+import { openDecisions, overdueDecisions } from '../lib/open-decisions.mjs';
 import { report } from '../lib/report.mjs';
+import { readPlain } from '../lib/review-header.mjs';
 
 const root = process.argv[2] ?? '.';
 const record = readDecisions(root);
 const unit = `decisions.md (${record.entries.length} ${record.entries.length === 1 ? 'entry' : 'entries'})`;
 if (record.missing) process.exit(report({ id: 'DC1', claim: '', scanned: 0, unit, broken: `decisions.md ${record.missing}` }));
 
-// The milestones are read only when a position needs one, so a record that names none never depends on them.
-let milestones;
-const withId = (id) => {
-  milestones ??= readMilestones(root).milestones;
-  return milestones.filter((x) => milestoneId(x.fm?.id) === id);
-};
+const { milestones } = readMilestones(root);
+const withId = (id) => milestones.filter((x) => milestoneId(x.fm?.id) === id);
 const milestone = (id) => withId(id)[0];
 // A closed or killed milestone is never reshaped, so its items cannot move (the owner, 2026-10-15). Every document with
 // the id must be, so a second, closed one (`id: M01` beside `id: M1`) settles nothing; MS1 fails the pair as id/duplicate.
@@ -68,11 +74,46 @@ for (const e of record.entries) {
   findings.push({ where: `decisions.md#decision/position/${e.id}`, detail: found ? detail : noItem, fix });
 }
 
-const warnings = record.unreadable().map((u) => ({
+// What the record still owes, each at its milestone event (D-064). A milestone is named by its id in its plain shape.
+const at = (m) => milestoneId(m.fm.id) ?? 'A milestone';
+for (const o of overdueDecisions(openDecisions(readPlain(root, 'decisions.md') ?? ''), record.entries, milestones)) {
+  findings.push({
+    where: `decisions.md#decision/open/${o.id}`,
+    detail: `A decision (line ${o.line}) is still open and does not say when it returns, and ${at(o.past)} is ${o.past.fm.status}.`,
+    fix: 'Decide it, or put it off with a `Reopens when:` line under its heading that names an event or a date (/clarify writes it).',
+  });
+}
+for (const o of record.owedAtClose()) {
+  findings.push({
+    where: `decisions.md#decision/uncited/${o.id}/${fid(o.feature)}`,
+    detail: `${o.milestone ?? 'A milestone'} built ${fid(o.feature)} and is closed, and nothing for that feature names the decision that changes it.`,
+    fix: "Write what the decision changes into the feature's doc, and name the decision there.",
+  });
+}
+for (const dir of record.unreadFolders()) {
+  findings.push({
+    where: `${dir}#decision/folder`,
+    detail: `${dir} is a link, sits under one or is not a folder, so the decisions that read it are not checked.`,
+    fix: `Make ${dir}, and each folder above it, a plain folder. Restore it from git, never by copying what a link points to.`,
+  });
+}
+
+// A line nothing can read never fires. It is a warning while the first milestones run, and fails once one has closed.
+const warnings = [];
+const late = milestones.some((m) => m.fm?.status === 'closed') ? findings : warnings;
+late.push(...record.unreadable().map((u) => ({
   where: `decisions.md#decision/unreadable/${u.id}`,
   detail: `A decision (line ${u.line}) has a condition or Amends: line that status cannot read.`,
   fix: "Say what brings it back in the form status reads, or move a condition no event fits into the entry's prose.",
-}));
+})));
+if (record.strays.length) {
+  const n = record.strays.length;
+  late.push({
+    where: 'decisions.md#decision/stray',
+    detail: `${n > 1 ? 'Lines' : 'Line'} ${record.strays.slice(0, 20).join(', ')}${n > 20 ? ` and ${n - 20} more` : ''} of decisions.md ${n > 1 ? 'hold conditions' : 'holds a condition'} under no decision heading that can be read.`,
+    fix: "Move each one under its decision's heading, or correct the id or the fence that cut that heading off.",
+  });
+}
 
 // The two counts /close-milestone's retro reads, ids only: a prose condition nothing reads, and an issue closed by hand.
 const ids = (xs) => (xs.length ? `${xs.length > 20 ? `${xs.slice(0, 20).join(', ')} and ${xs.length - 20} more` : xs.join(', ')} (${xs.length})` : 'none');
@@ -81,7 +122,7 @@ console.log(`DC1: info — in prose only: ${ids(record.proseCount())}; waiting o
 process.exit(
   report({
     id: 'DC1',
-    claim: 'no decision names a milestone item by its position outside code; each condition or Amends: line status cannot read is warned',
+    claim: 'no decision names a milestone item by its position outside code, and none is open, uncited or unreadable past its milestone event; before a milestone closes, a line status cannot read is only warned',
     scanned: 1,
     unit,
     findings,

@@ -118,7 +118,7 @@ On a reframe, go back to phase 1; on a proceed, write the decision in `decisions
    `Source: none`.
 2. **Week-1 decisions (`decisions.md`).** Walk the entries marked *(week 1)*. For each, ask:
    "Which option do you pick for {the choice}, or do you defer it until something specific happens?"
-   On a pick, record it; on a deferral, write it as a `Reopens when:` line in the form status reads, or in prose when no listed event fits, said so. These are the expensive-to-reverse
+   On a pick, record it; on a deferral, write it as a `Reopens when:` line in the form status reads, or as a date (`Reopens when: <yyyy-mm-dd> passes`) when no other event fits. Prose alone does not count: the checks fail an open decision with no such line once a milestone past the skeleton is active. These are the expensive-to-reverse
    choices; do not let one slide into month three. Once D-005–D-008 are decided, rewrite the
    `Stack:` line at the top of `CLAUDE.md` to state the decided stack — agents read it first.
 3. **Story map (PRD §10).** Lay the user's journey left to right as 3–6 activities, taken from

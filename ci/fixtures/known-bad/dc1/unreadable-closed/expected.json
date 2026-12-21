@@ -1,0 +1,11 @@
+{
+  "_note": "M1 is closed. PD-1's condition is no event status reads, and line 5 holds a condition under no decision. Both are only warnings until a milestone closes (D-064).",
+  "exit": 1,
+  "findings": [
+    "decisions.md#decision/unreadable/PD-1",
+    "decisions.md#decision/stray"
+  ],
+  "details": {
+    "decisions.md#decision/stray": "Line 5 of decisions.md"
+  }
+}

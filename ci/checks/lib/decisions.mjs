@@ -311,7 +311,7 @@ function readTree(root) {
   return { milestones, carrying: indexBy(files, ns), docs: indexBy(files.filter(isFeatureDoc), ns), itemKeys, unread: unread.sort() };
 }
 
-// `{ missing, entries, strays, owed(), fired(today), unreadable(), proseCount(), awaitingIssue(), unreadFolders() }` for the decisions.md at
+// `{ missing, entries, strays, owed(), owedAtClose(), fired(today), unreadable(), proseCount(), awaitingIssue(), unreadFolders() }` for the decisions.md at
 // `root`. `missing` is null, or why decisions.md cannot be read ('does not exist', 'is a link, not a file', …), and the
 // record is then empty. The tree (feature docs, milestones, reviews) is read once, on the first call that needs it;
 // `unreadFolders()` names, sorted, each of its folders that is there but could not be read, so nothing it hid is silent.
@@ -329,6 +329,13 @@ export function readDecisions(root, file = 'decisions.md') {
 
   // The Amends: features nothing names yet (§4): `{ id, key, feature, docs }`, `docs` the paths carrying that F-id.
   const owed = () => entries.flatMap((e) => amends(e).filter((n) => !cited(e.key, n)).map((n) => ({ id: e.id, key: e.key, feature: n, docs: carrying(n).map((f) => f.path) })));
+
+  // Those of them a closed milestone has built already, with that milestone's id: past its deadline (D-064, DC1).
+  const owedAtClose = () =>
+    owed().flatMap((o) => {
+      const m = t().milestones.find((x) => x.status === 'closed' && x.items.some((it) => it.features.includes(o.feature)));
+      return m ? [{ ...o, milestone: m.id }] : [];
+    });
 
   const fires = (e, ev, today) => {
     if (ev.kind === 'doc') return docsOf(ev.feature).length ? ev : null;
@@ -372,5 +379,5 @@ export function readDecisions(root, file = 'decisions.md') {
         .filter((c) => c.kind !== 'changes' && c.readable)
         .flatMap((c) => c.events.filter((ev) => ev.kind === 'issue').map((ev) => ({ id: e.id, kind: c.kind, where: c.where, issue: ev.issue, repo: ev.repo })))
     );
-  return { missing, entries, strays, owed, fired, unreadable, issueEvents, proseCount: () => entries.filter((e) => e.prose && !waits(e)).map((e) => e.id), awaitingIssue: () => entries.filter(waits).map((e) => e.id), unreadFolders: () => [...t().unread] };
+  return { missing, entries, strays, owed, owedAtClose, fired, unreadable, issueEvents, proseCount: () => entries.filter((e) => e.prose && !waits(e)).map((e) => e.id), awaitingIssue: () => entries.filter(waits).map((e) => e.id), unreadFolders: () => [...t().unread] };
 }

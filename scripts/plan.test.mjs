@@ -275,10 +275,10 @@ test('the file sets the kinds write are the wide ones: a narrower set lets a pic
 });
 
 // #612: what holds each kind while it is open, and the fold of what blocks only a later milestone.
-test('every kind names its backstop: a check, none needed and why, or the follow-up #791', () => {
+test('every kind names its backstop: a check, none needed and why, the owner\'s no, or the follow-up #791', () => {
   for (const [kind, k] of Object.entries(KINDS)) {
     assert.equal(typeof k.backstop, 'string', kind);
-    assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+    assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|the owner's no \(D-\d+\): \S|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
     // A named check reports each code it is said to hold the kind with: a segment is `{ID} {code}[ and {code}]…`.
     for (const segment of k.backstop.replace(/\(.*?\)/g, '').split(';')) {
       const id = segment.trim().match(/^([A-Z]+\d+) /)?.[1];
