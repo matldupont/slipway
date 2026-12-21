@@ -80,7 +80,7 @@ for (const o of overdueDecisions(openDecisions(readPlain(root, 'decisions.md') ?
   findings.push({
     where: `decisions.md#decision/open/${o.id}`,
     detail: `A decision (line ${o.line}) is still open and does not say when it returns, and ${at(o.past)} is ${o.past.fm.status}.`,
-    fix: 'Decide it, or put it off with a `Reopens when:` line under its heading that names an event or a date (/clarify writes it).',
+    fix: 'Answer it, or put it off with a `Reopens when:` line under its heading that names an event or a date (/clarify writes it).',
   });
 }
 for (const o of record.owedAtClose()) {
@@ -94,7 +94,7 @@ for (const dir of record.unreadFolders()) {
   findings.push({
     where: `${dir}#decision/folder`,
     detail: `${dir} is a link, sits under one or is not a folder, so the decisions that read it are not checked.`,
-    fix: `Make ${dir}, and each folder above it, a plain folder. Restore it from git, never by copying what a link points to.`,
+    fix: `Put a plain folder back at ${dir} and at each folder above it, from git and never by copying what a link points to.`,
   });
 }
 
