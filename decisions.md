@@ -1891,6 +1891,23 @@ On a sync, a project already past one of these events goes red until each item i
 
 Known limitation: any readable condition counts as saying when an open decision returns. One whose event has already happened, or never can, keeps the decision green in the checks; status asks for the re-read once the event has happened.
 
+## D-065 — What else status lists fails the checks at a milestone event, or never does *(decided 2026-12-21)*
+
+Amends: F-17
+
+D-064 gave the kinds in `decisions.md` a deadline. These are the other kinds in Needs attention that no check ever failed on (#791). The owner answered on 2026-12-21, on the same cards as D-064; the orchestrator session settled the rest, with the Second opinion.
+
+- **An untested existential risk fails once its first bet is active or closed,** unless its test is due before that bet or a decision to build ahead is its Result. "Yes, fail (Orchestrator's pick)".
+- **A review register nothing can read fails nothing.** "Yes, reminders only (Orchestrator's pick)". Status keeps the reminder.
+- **A severe review finding with no tracker fails once the milestone it blocks has closed.** One that names no milestone fails once any milestone has closed. Severe is S0 or S1. A register with no Tracker column tracks nothing. Settled by the orchestrator session.
+- **An unfilled row of `AGENT.md` fails once any milestone is active or closed.** Settled the same way.
+- **A milestone whose id is not text always fails.** Settled the same way.
+- **An open question outside the frame and the PRD fails at the milestone that needed its answer:** in a milestone's file, once that milestone is active or closed; in a feature doc, once a milestone that built the feature has closed; in any other planning document, once any milestone has closed. A review under `docs/reviews/` is a record, so a question in one never fails. Settled the same way.
+- **An item whose issue GitHub does not hold fails nothing.** Status reads it from GitHub on every online run. Settled the same way.
+- **The PRD's approval waits for #378,** which decides when a PRD must leave draft. Settled the same way.
+
+On a sync, a project already past one of these events goes red until each item is fixed, as with D-064.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
