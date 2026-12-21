@@ -35,7 +35,7 @@ export const ONCE = {
 // §2's table, in the order status prints the kinds; plan.mjs sorts a rank by it. A row with no `files` writes a file set
 // the caller reads from the tree and passes in; `[]` writes none. §5's and §6's kinds follow §2's, with the rows' own facts.
 // `backstop` says what holds the kind while it is open (#612): the check that fails, `none needed:` and why, the owner's no
-// with the decision that records it, or the open issue that decides its deadline.
+// with the decision that records it (#791's kinds take only a check or that no).
 export const KINDS = {
   'prd-review': { who: 'fresh session', rank: 2, words: "the PRD's approval, which a milestone needs", files: DOCS_REVIEWS, backstop: 'R1 review/missing once the PRD leaves draft' },
   'prd-approve': { who: 'you', rank: 2, words: "the PRD's approval, which the next milestone needs", files: ['docs/PRD.md'], backstop: "the owner's no (D-065): #378 decides when a PRD must leave draft, and F1 and R1 start only once it has" },

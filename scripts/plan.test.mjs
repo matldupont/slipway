@@ -294,9 +294,13 @@ test('the file sets the kinds write are the wide ones: a narrower set lets a pic
 });
 
 // #612: what holds each kind while it is open, and the fold of what blocks only a later milestone.
-test('every kind names its backstop: a check, none needed and why, the owner\'s no, or the open issue that decides its deadline', () => {
+// #791's acceptance: each of these has a check at a milestone event or the owner's recorded no, never `none needed:`.
+const ISSUE_791 = ['prd-approve', 'agent-rows', 'register', 'existential', 'odd-id', 'open-decision', 'owed-citation', 'decision-closes', 'decision-unreadable', 'decision-stray', 'decision-folder', 'open-question', 'item-not-found'];
+test('every kind names its backstop: a check, none needed and why, or the owner\'s no; #791\'s kinds a check or the no', () => {
+  for (const kind of ISSUE_791) assert.ok(KINDS[kind], `${kind} is a kind`);
   for (const [kind, k] of Object.entries(KINDS)) {
     assert.equal(typeof k.backstop, 'string', kind);
+    if (ISSUE_791.includes(kind)) assert.doesNotMatch(k.backstop, /^none needed:/, `${kind}: #791 needs a check or the owner's no`);
     assert.match(k.backstop, /^(?:none needed: \S|the owner's no \(D-\d+\): \S|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
     // A recorded no names a decision that is in the record, and decided.
     for (const [, no] of k.backstop.matchAll(/the owner's no \((D-\d+)\)/g)) assert.ok(resolveDecision(readFileSync('decisions.md', 'utf8'), no, { decided: true }).ok, `${kind}: ${no} is not a decided decision`);
