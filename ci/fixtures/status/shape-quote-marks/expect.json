@@ -7,8 +7,8 @@
   "attention": [
     "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
     "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing.",
-    "(you) Open question: docs/notes.md:3 — \"which 'walkers' 'first' or 'last'?\". It blocks nothing status tracks. It waits on nothing.",
-    "(you) Open question: docs/notes.md:5 — \"'one' 'two' 'three' four'\". It blocks nothing status tracks. It waits on nothing.",
-    "(you) Open question: docs/notes.md:7 — \"'five' 'six' 'seven\". It blocks nothing status tracks. It waits on nothing."
+    "(you) Open question: docs/notes.md:3 — \"which 'walkers' 'first' or 'last'?\". It can start now, after the steps above. It blocks the checks, once a milestone closes. It waits on nothing.",
+    "(you) Open question: docs/notes.md:5 — \"'one' 'two' 'three' four'\". It can start now, after the steps above. It blocks the checks, once a milestone closes. It waits on nothing.",
+    "(you) Open question: docs/notes.md:7 — \"'five' 'six' 'seven\". It can start now, after the steps above. It blocks the checks, once a milestone closes. It waits on nothing."
   ]
 }

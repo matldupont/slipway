@@ -1,10 +1,10 @@
 // A review's findings register (docs/reviews/TEMPLATE.md → Register): `| ID | Finding | Sev | Owner | Blocks |
-// Tracker |`. The one reader of it, used by `pnpm status`. Columns are found by their header, as the risks table's
+// Tracker |`. The one reader of it, used by `pnpm status` and R1. Columns are found by their header, as the risks table's
 // are, so a review written before the Tracker column existed still parses. A Tracker cell counts as filled by the
 // rule the risks table uses (lib/risks.mjs): it names an issue, a PRD open decision or a decision.
 
 import { plain, section, table } from './markdown.mjs';
-import { MILESTONE_ID } from './milestones.mjs';
+import { MILESTONE_ID, milestoneId } from './milestones.mjs';
 import { filled, TRACKER } from './risks.mjs';
 
 const COLUMNS = [
@@ -25,11 +25,12 @@ const MAX_TRACKER = 200;
 
 // `state` is one of
 //   none        the review has no Register section, or the section holds no table
-//   unparsed    a table with no ID or Sev header, or with rows whose severity reads none of S0 to S3
-//   ok          `rows` holds one entry per readable row; `hasTracker` is false when the table has no Tracker header;
-//               `skipped` counts the rows with a severity cell that reads none of S0 to S3
+//   unparsed    a table with no ID or Sev header
+//   ok          `rows` holds one entry per row with a severity cell; `hasTracker` is false when the table has no Tracker
+//               header; `skipped` counts the rows whose severity cell reads none of S0 to S3
 // A row: `{ id, sev, blocks, tracked }`. `id` and `blocks` are the cells as written (plain text); `sev` is S0 to
-// S3; `tracked` is true when the Tracker cell is filled with a tracker. A row with an empty Sev cell (the
+// S3, or null when the cell reads none of them (`High`, `P0`): such a row counts as severe, the safe mistake (AR-3 of
+// F-17 0.13's review), so writing another word never takes a finding out of the check; `tracked` is true when the Tracker cell is filled with a tracker. A row with an empty Sev cell (the
 // template's row) is no finding. Only the first table of the section is read.
 export function readRegister(md) {
   const t = table(section(md, 'Register', 2) ?? '');
@@ -42,11 +43,9 @@ export function readRegister(md) {
   for (const c of t.rows) {
     if (c.every((x) => /^:?-+:?$/.test(x))) continue; // a stray separator line
     const said = plain(c[at.sev] ?? '');
-    const sev = said.match(SEVERITY)?.[1].toUpperCase();
-    if (!sev) {
-      if (said) skipped++;
-      continue;
-    }
+    const sev = said.match(SEVERITY)?.[1].toUpperCase() ?? null;
+    if (!said) continue;
+    if (!sev) skipped++;
     const tracker = hasTracker ? c[at.tracker] ?? '' : '';
     rows.push({
       id: plain(c[at.id] ?? ''),
@@ -55,10 +54,42 @@ export function readRegister(md) {
       tracked: tracker.length <= MAX_TRACKER && filled(tracker) && TRACKER.test(plain(tracker)),
     });
   }
-  return { state: !rows.length && skipped ? 'unparsed' : 'ok', rows, hasTracker, skipped };
+  return { state: 'ok', rows, hasTracker, skipped };
 }
 
 // The milestone ids a Blocks cell names, as `M<n>` and `M<n>.<k>` tokens only: free text is never guessed at. A
 // full stop after an id ends a sentence (`blocks M1.`), and `M1.1.1` names no milestone.
 const NAMED = new RegExp(`\\b${MILESTONE_ID}\\b(?![.\\d]*\\.\\d)`, 'g');
 export const milestonesNamed = (blocks) => [...new Set([...blocks.matchAll(NAMED)].map((m) => m[0]))];
+
+// The S0 and S1 findings of a register (readRegister()'s) with no tracker, and those whose severity reads none of S0 to S3, each with what holds it (D-065, #791): the one
+// reader status lists them from and R1 fails them from. A register with no Tracker column tracks nothing, so each of
+// them counts. `milestones` is `[{ id, status }]`, ids as milestoneId() gives them.
+//   { row, held, past }   `held` the milestones its Blocks cell names that a file has and that are active or closed;
+//                         `past` the closed milestone whose event has happened, or null while none has: the
+//                         first closed one it names; or, when it names none that can still close (no id, an id no file
+//                         has, or a killed one), the first closed milestone there is
+export function untrackedSevere(register, milestones) {
+  const closed = milestones.filter((m) => m.status === 'closed');
+  const byId = new Map(milestones.map((m) => [m.id, m]));
+  return register.rows.filter((row) => !row.tracked && (row.sev === 'S0' || row.sev === 'S1' || row.sev === null)).map((row) => {
+    const named = milestonesNamed(row.blocks).map((id) => byId.get(milestoneId(id))).filter((m) => m && m.status !== 'killed');
+    const past = (named.length ? named : closed).find((m) => m.status === 'closed');
+    return { row, held: named.filter((m) => m.status === 'active' || m.status === 'closed'), past: past ?? null };
+  });
+}
+
+// A review of an earlier PRD version (AR-2 of F-17 0.13's review, D-065). Moving the PRD's version must not drop its
+// untracked severe findings, so R1 and status still read such a review when it was written on or after PRIOR_SINCE, the
+// day D-065 was decided (scripts/plan.test.mjs holds the two equal), or when its `Review date:` cannot be read: what cannot
+// be told is not let through. Each of its findings clears only with a tracker in its own row: a newer review's row with the
+// same ID is no proof of the same finding, since every review numbers from AR-1 (round 1 of #820's review). Older reviews
+// are not read, so a sync turns no project red on findings nobody planned.
+export const PRIOR_SINCE = '2026-12-21';
+const REVIEW_DATE = /^Review date:[ \t]*(\d{4}-\d{2}-\d{2})(?!\d)/m;
+const isDay = (d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; };
+export function readsPrior(md) {
+  const head = md.split(/^## /m)[0];
+  const d = head.match(REVIEW_DATE)?.[1];
+  return !d || !isDay(d) || d >= PRIOR_SINCE;
+}

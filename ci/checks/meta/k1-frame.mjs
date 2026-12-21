@@ -66,9 +66,20 @@
 //                          FRAME records no Result (a PD-<n> override counts) — or has no row for the risk
 //                          at all. A value risk already reported as risk/unresolved is not reported twice.
 //                          Deadlines that name no milestone (`with RISK-1`, `before first live charge`)
-//                          are not checked here. Status warns about an untested existential risk due
-//                          after the first milestone past the skeleton, at no milestone, or not listed; for
-//                          that risk, a test milestone started for it, or a killed one, is not that milestone.
+//                          are not checked here.
+//   risk/existential       an untested existential risk (its Impact cell starts with the word) is due after the first
+//                          milestone past the skeleton, at no milestone, or is not in the PRD's table, and that
+//                          milestone or a later one is active or closed (D-065, lib/first-bet.mjs, which status warns
+//                          from before then). A test milestone started for the risk, or a killed one, is not that
+//                          milestone. A risk reported as risk/unresolved or risk/overdue is not reported twice. Unlike
+//                          risk/overdue, it needs no Resolves by column: with none, or no PRD, nothing schedules the test,
+//                          so the risk is due at the first bet, and deleting the column never turns this off.
+//
+// An open question ([NEEDS CLARIFICATION]) in a planning document other than FRAME.md and the PRD (D-065,
+// lib/open-questions.mjs, which status lists them from):
+//   question/open          in a milestone's file, once that milestone is active or closed; in a feature doc, once a
+//                          milestone that built the feature is closed; in any other document, once any milestone is
+//                          closed. Never in docs/reviews/: a review is a record. One finding per file.
 //
 // A question you can build without is parked, not unresolved:
 //
@@ -86,12 +97,13 @@
 // down first.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import { docFiles } from '../lib/doc-files.mjs';
+import { join } from 'node:path';
 import { frontmatter, isUnreadable } from '../lib/frontmatter.mjs';
 import { placeholderLines, placeholderText, plain, section } from '../lib/markdown.mjs';
 import { readDecisions, testStart } from '../lib/decisions.mjs';
+import { existentialRisks } from '../lib/first-bet.mjs';
 import { compareMilestones, MILESTONE_ID, milestoneId, readMilestones, TESTS_MAX, testsLine } from '../lib/milestones.mjs';
+import { openQuestions, questionDeadlines, readDocs } from '../lib/open-questions.mjs';
 import { excerpt, report } from '../lib/report.mjs';
 import { EXPERIENCE, filled, readDeadlines, readRisks, TRACKER } from '../lib/risks.mjs';
 
@@ -126,6 +138,7 @@ const starts = new Map(milestones.map((m) => [m, m.fm ? testStart(m.fm, decision
 const findings = [];
 // The risks reported as risk/unresolved, so a PRD deadline is not reported twice for one (risk/overdue).
 const unresolved = new Set();
+const overdue = new Set();
 const add = (where, detail) => findings.push({ where, detail });
 
 // A parked question carries its working assumption, the cost if it is wrong, and a tracker; once a milestone has closed,
@@ -139,14 +152,12 @@ const ended = (id) => ['closed', 'killed'].find((s) => statusOf.get(id).includes
 const BY = new RegExp(`^by\\s+(${MILESTONE_ID})$`, 'i');
 // Parked questions are read through no link, as status reads them (docFiles()). A FRAME.md reached through one is said
 // to be unread, never passed in silence.
-const docs = docFiles(root);
-if (!docs.some((f) => relative(root, f).split(sep).join('/') === rel) && /\[PARKED:/.test(text)) {
+const docs = readDocs(root);
+if (!docs.some((d) => d.path === rel) && /\[PARKED:/.test(text)) {
   add('FRAME.md#parked/unread', `${rel} is reached through a link, so its parked questions were not read, and pnpm status does not list them: make it a regular file`);
 }
-for (const file of docs) {
-  const relFile = relative(root, file).split(sep).join('/');
+for (const { path: relFile, lines } of docs) {
   // One line at a time, as status reads them: a marker left open on one line never takes in the next one.
-  const lines = (relFile === rel ? text : placeholderText(readFileSync(file, 'utf8'))).split(/\r?\n/);
   for (const [i, line] of lines.entries()) for (const m of line.matchAll(/\[PARKED:([^\]]*)\]/g)) {
     const body = m[1];
     const at = `${relFile}:${i + 1}`;
@@ -270,9 +281,36 @@ for (const [id, d] of deadlines ?? []) {
   if (!due) continue;
   const r = risks.find((x) => (x.id ?? '').toUpperCase() === id);
   if (r?.tested || unresolved.has(id)) continue;
+  overdue.add(id);
   add(`${id}#risk/overdue`, r
     ? `the PRD says it resolves ${d.cell}, and ${due.fm.id} is ${due.fm.status}: record its Result in FRAME, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in the Result`
     : `the PRD says it resolves ${d.cell}, and ${due.fm.id} is ${due.fm.status}, but FRAME's Risks table has no ${id} row: add one with its Threshold, then its Result`);
+}
+
+// An existential risk whose test is not due before the first bet, once a bet is underway (D-065).
+const freed = (m, r) => Boolean(starts.get(m)?.released.includes((r.id ?? '').toUpperCase()));
+const byFm = new Map(milestones.filter((m) => m.fm).map((m) => [m.fm, m]));
+for (const { risk, past } of existentialRisks({ risks, deadlines, fms: [...byFm.keys()], frees: (f, r) => freed(byFm.get(f), r) })) {
+  const id = (risk.id ?? '').toUpperCase();
+  if (!past || unresolved.has(id) || overdue.has(id)) continue;
+  findings.push({
+    where: `${risk.id}#risk/existential`,
+    detail: `This existential risk is untested, and ${milestoneId(past.id) ?? 'a milestone past the skeleton'} is ${past.status}.`,
+    fix: "Record its test's Result in FRAME's Risks table, or the id of the owner's decision to build ahead (cost if wrong, and what reopens it).",
+  });
+}
+
+// The open questions whose document is past its milestone event (D-065).
+const dueOf = questionDeadlines(root, milestones);
+for (const { path: file, lines } of docs) {
+  const { past } = dueOf(file);
+  const open = past ? [...new Set(openQuestions(lines).map((q) => q.line))] : [];
+  if (!open.length) continue;
+  findings.push({
+    where: `${file}#question/open`,
+    detail: `${open.length > 1 ? 'Lines' : 'Line'} ${open.slice(0, 10).join(', ')}${open.length > 10 ? ` and ${open.length - 10} more` : ''} ${open.length > 1 ? 'hold open questions' : 'holds an open question'}, and ${past.id ?? 'a milestone'} is ${past.status}.`,
+    fix: "Answer each one with the owner, or park it with the owner's assumption, the cost if wrong and its tracker (/clarify does both).",
+  });
 }
 
 // The untested value risks a test milestone underway names and no other milestone holds: green does not mean they were tested.
@@ -282,10 +320,10 @@ process.exit(
   report({
     id: 'K1',
     claim: underway.length
-      ? `the frame is finished, every untested value risk names a tracker, every risk settled by experience names its reason and what would prove it wrong${pastSkeleton.length ? `, every value risk was tested against a bar set first or settled by experience${underTest.length ? `, except ${underTest.join(', ')}, which only ${underTest.length > 1 ? 'their' : 'its'} test milestone holds` : ''}` : ''}${deadlines ? `, every risk the PRD's Resolves by has made due has a Result` : ''}${closedAny ? ', and every parked question names a milestone it must be answered by that is neither closed nor killed' : ''} (${risks.length} risks)`
+      ? `the frame is finished, every untested value risk names a tracker, every risk settled by experience names its reason and what would prove it wrong${pastSkeleton.length ? `, every value risk was tested against a bar set first or settled by experience${underTest.length ? `, except ${underTest.join(', ')}, which only ${underTest.length > 1 ? 'their' : 'its'} test milestone holds` : ''}` : ''}${deadlines ? `, every risk the PRD's Resolves by has made due has a Result` : ''}${closedAny ? ', and every parked question names a milestone it must be answered by that is neither closed nor killed' : ''}, and no document whose milestone event has passed holds an open question (${risks.length} risks)`
       : `no milestone is underway, so only the frame's shape, its Thresholds and its risks settled by experience are checked (${risks.length} risks)`,
     scanned: 1,
-    unit: `${UNIT} (${milestones.length} milestones read, ${docs.length} docs read for parked questions)`,
+    unit: `${UNIT} (${milestones.length} milestones read, ${docs.length} docs read for open and parked questions)`,
     findings,
   })
 );

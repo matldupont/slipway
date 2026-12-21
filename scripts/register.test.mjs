@@ -34,11 +34,11 @@ test('a register with no Tracker column says so and marks nothing untracked', ()
   assert.equal(r.rows[0].tracked, false);
 });
 
-test('a renamed header is found by its start; one that cannot be found leaves the register unparsed', () => {
+test('a renamed header is found by its start; one that cannot be found leaves the register unparsed, and an unread severity does not', () => {
   const renamed = readRegister(doc('| Id | Finding | Severity | Owner | Blocking | Tracked |', '|---|---|---|---|---|---|', '| AR-1 | a | s1 | o | M2 | #5 |'));
   assert.deepEqual(renamed.rows, [{ id: 'AR-1', sev: 'S1', blocks: 'M2', tracked: true }]);
   assert.equal(readRegister(doc('| ID | Finding | Level | Tracker |', '|---|---|---|---|', '| AR-1 | a | S1 | #5 |')).state, 'unparsed');
-  assert.equal(readRegister(doc(...FULL, '| AR-1 | a | high | o | | |')).state, 'unparsed');
+  assert.deepEqual(readRegister(doc(...FULL, '| AR-1 | a | high | o | | |')).rows.map((f) => [f.id, f.sev]), [['AR-1', null]], 'a severity nothing can read is still a row, which counts as severe');
 });
 
 test('no Register section, or one with no table, is none; the template row is no finding', () => {
@@ -63,7 +63,7 @@ test('a Blocks cell names M1.1 and M10 as it names M2', () => {
 
 test('a severity written with more than the level is read; one that reads none is counted, not dropped', () => {
   const r = readRegister(doc(...FULL, '| AR-1 | a | S0 (blocker) | o | | |', '| AR-2 | b | S1 / money | o | | |', '| AR-3 | c | high | o | | |', '| AR-4 | d | S12 | o | | |'));
-  assert.deepEqual(r.rows.map((f) => f.sev), ['S0', 'S1']);
+  assert.deepEqual(r.rows.map((f) => f.sev), ['S0', 'S1', null, null], 'one that reads none of S0 to S3 is kept, with no severity');
   assert.equal(r.skipped, 2);
 });
 

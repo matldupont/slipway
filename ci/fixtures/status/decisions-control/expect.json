@@ -4,7 +4,7 @@
   "next": "Activate one of M4, or shape a new bet. Set its appetite dates when it goes active. You, an afternoon.",
   "frame": "framed · risks: RISK-1 tested",
   "attention": [
-    "(you) Decide \"Deposits are refundable\" (PD-1, open). It blocks nothing status tracks. It waits on nothing."
+    "(you) Decide \"Deposits are refundable\" (PD-1, open). It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is active. It waits on nothing."
   ],
   "parallel": [
     "(fresh session) Run /review-doc dev/features/prices.md in a fresh session. F-7 at 0.1 has no review of that version. Status did not read open pull requests, so check them for the same files first. It blocks the feature's build tickets. It waits on nothing."

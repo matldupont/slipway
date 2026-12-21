@@ -1,0 +1,7 @@
+{
+  "_note": "A milestone is closed and AGENT.md still holds the Issue repo and Timezone placeholders, one in backticks and one not. Product name is filled, and Conventions doc is no row only the owner can fill.",
+  "exit": 1,
+  "findings": [
+    "AGENT.md#agent/unfilled"
+  ]
+}

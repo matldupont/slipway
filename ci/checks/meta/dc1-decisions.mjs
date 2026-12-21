@@ -107,7 +107,11 @@ const late = milestones.some((m) => m.fm?.status === 'closed') ? findings : warn
 late.push(...record.unreadable().map((u) => ({
   where: `decisions.md#decision/unreadable/${u.id}`,
   detail: `A decision (line ${u.line}) has a condition or Amends: line that status cannot read.`,
-  fix: "Say which event or date brings it back, in the form status reads (the owner's call if it is open), or move it into the entry's prose if it is already made.",
+  fix: !u.amends
+    ? "Say which event or date brings it back, in the form status reads (the owner's call if it is open), or move it into the entry's prose if it is already made."
+    : u.returns
+      ? "Name each feature it changes as `F-<n>` on its `Amends:` line, and say which event or date brings it back (the owner's call if it is open)."
+      : 'Name each feature it changes as `F-<n>` on its `Amends:` line, with nothing else on that line.',
 })));
 if (record.strays.length) {
   const n = record.strays.length;

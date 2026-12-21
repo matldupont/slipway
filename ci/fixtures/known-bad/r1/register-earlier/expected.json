@@ -1,0 +1,9 @@
+{
+  "_note": "The PRD is at 0.4.0 and M1 is closed. current.md reviews 0.4.0 and supersedes the four reviews of 0.3.0. after.md, written after D-065's day, holds an untracked S0 that blocks M1, and current.md's AR-1 is another finding, which clears nothing. undated.md has a Review date nothing can read, so it is read too. before.md was written before D-065's day and is not read (a known limitation). same-id.md's untracked AR-9 still counts though current.md has a tracked AR-9: a row with the same ID is no proof of the same finding, so only a tracker in its own row clears it.",
+  "exit": 1,
+  "findings": [
+    "docs/reviews/after.md#register/untracked",
+    "docs/reviews/same-id.md#register/untracked",
+    "docs/reviews/undated.md#register/untracked"
+  ]
+}

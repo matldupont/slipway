@@ -4,6 +4,9 @@
   "next": "Shape the next bet from docs/product/metrics.md. No milestone is active or shaped. You, weekly.",
   "frame": "framed · risks: RISK-1 tested",
   "attention": [
-    "(you or an agent) Say what should bring each decision back, or which feature it changes. 3 decisions say that in words status cannot read (PD-1, PD-2, PD-3). A feature doc written, reviewed or shipped, a milestone starting or closing, a date or an issue closing all work. /clarify then writes it in the form status reads, or moves a condition no event fits out of the heading into the entry's prose. It blocks nothing, because nothing reads these until then. It waits on nothing."
+    "nothing"
+  ],
+  "parallel": [
+    "(you or an agent) Say what should bring each decision back, or which feature it changes. 3 decisions say that in words status cannot read (PD-1, PD-2, PD-3). A feature doc written, reviewed or shipped, a milestone starting or closing, a date or an issue closing all work. /clarify then writes it in the form status reads. When no event fits, an open decision takes a date, and one already made has its condition moved into the entry's prose. Status did not read open pull requests, so check them for the same files first. It blocks the checks, once a milestone closes. It waits on nothing."
   ]
 }

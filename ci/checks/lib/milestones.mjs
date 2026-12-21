@@ -150,6 +150,22 @@ export function contents(md) {
 // nobody sees inside it, is the citation a person reads.
 export const citedFeatures = (text) => [...fold(text).matchAll(/\bF-(\d+)\b/g)].map((m) => Number(m[1]));
 
+// Each Contents item as what it builds is read from it: its text, the features it cites, each once, and whether it was moved
+// to another milestone.
+export const citedItems = (md) => contents(md).map((it) => ({ text: it.text, features: new Set(citedFeatures(it.text)), moved: moved(it.text) }));
+
+// The milestone that built each feature: a Map of its number to the first closed milestone whose Contents cites it. An
+// item moved to another milestone was not built by the one it left (AR-3 of F-15's 0.5 review). `read` is
+// `[{ id, status, items }]`, with `items` citedItems()'s. DC1 and K1 read what is built through this.
+export function builtFeatures(read) {
+  const by = new Map();
+  for (const m of read) if (m.status === 'closed') for (const it of m.items) if (!it.moved) for (const n of it.features) if (!by.has(n)) by.set(n, m.id);
+  return by;
+}
+
+// Whether a header's `id:` holds keys under it, not text: no reader can compare it, and status skips the milestone.
+export const oddId = (fm) => Boolean(fm?.id) && typeof fm.id !== 'string';
+
 // A Contents item is started when its line ends with the marker /log-feature writes once the item's issue is
 // filed (process/intake.md → Milestone item): ` · #12`, or ` · owner/repo#12`. Only the marker counts: an issue
 // named anywhere else in the line is a constraint on the slice (`accepts only allowed Origins (#23)`). Status

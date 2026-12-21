@@ -8,6 +8,9 @@
 //   frontmatter/missing    no YAML frontmatter
 //   frontmatter/unreadable a header line holds a lone carriage return, which readers can split two ways (#495)
 //   field/missing          no `id` or `status`
+//   id/unreadable          `id:` holds keys under it, not text, so every reader skips the milestone (D-065)
+//   agent/unfilled         a milestone is active or closed, and a row of AGENT.md only the owner can fill still holds
+//                          its placeholder (D-065)
 //   status/unknown         not one of: shaping active closed killed
 //   kind/unknown           `kind` set, but not one of: skeleton mvp release bet test
 //   id/duplicate
@@ -83,11 +86,13 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { unfilledRows } from '../lib/agent-rows.mjs';
 import { frontmatter, hasPlaceholder, isUnreadable } from '../lib/frontmatter.mjs';
 import { plain, section, table } from '../lib/markdown.mjs';
-import { consolidationSection, contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, ranAfter, ranAfterCount, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
+import { consolidationSection, contents, marker, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, oddId, owing, parseAppetite, ranAfter, ranAfterCount, readMilestones, unconsolidatedCount } from '../lib/milestones.mjs';
 import { today as localToday } from '../lib/clock.mjs';
 import { codeSpan, excerpt, report } from '../lib/report.mjs';
+import { readPlain } from '../lib/review-header.mjs';
 import { resolveDecision } from '../lib/decision-ref.mjs';
 import { BASELINES, compare, CONSOLIDATION_KEY, isCount, RAN_AFTER_KEY, readBaselines } from '../lib/ratchet.mjs';
 
@@ -130,6 +135,10 @@ for (const { file: f, md, fm } of milestones) {
   if (!fm) { add('frontmatter/missing', 'no YAML frontmatter: start the file with the block shown in docs/milestones/TEMPLATE.md'); continue; }
   if (isUnreadable(fm)) { add('frontmatter/unreadable', 'a line in its frontmatter holds a carriage return with no line feed after it, so readers disagree on its keys: save the file with LF or CRLF line endings'); continue; }
   if (!fm.id || !fm.status) { add('field/missing', 'needs id: and status: in its frontmatter (docs/milestones/TEMPLATE.md shows both)'); continue; }
+  if (oddId(fm)) {
+    findings.push({ where: `${f}#id/unreadable`, detail: 'Its id: line holds keys under it, not text, so nothing reads this file as a milestone.', fix: 'Write the id on one line, as `id: M<n>`.' });
+    continue;
+  }
   // Compared as the readers compare it, so `M01` and `m1` are M1 (#476): every reader takes the first by id order.
   const same = milestoneId(fm.id) ?? fm.id;
   if (seen.has(same)) add('id/duplicate', `id ${fm.id} is also used by ${seen.get(same)} — give one of them the next free number`);
@@ -180,6 +189,18 @@ for (const { file: f, md, fm } of milestones) {
     if (consolidation === null) unconsolidated.push(f);
     else if (!written(consolidation)) add('consolidation/empty', '## Consolidation is empty or still a placeholder: run the consolidation step of /close-milestone and write what became of each item it lists, or that it listed none');
   }
+}
+
+// The rows of AGENT.md the skills read, while a milestone is underway. A file that is no plain file is read as none, as status
+// reads it.
+const underway = milestones.find((m) => m.fm?.status === 'active' || m.fm?.status === 'closed');
+const unfilled = underway ? unfilledRows(readPlain(root, 'AGENT.md') ?? '') : [];
+if (unfilled.length) {
+  findings.push({
+    where: 'AGENT.md#agent/unfilled',
+    detail: `${unfilled.join(', ')} in AGENT.md still ${unfilled.length > 1 ? 'hold placeholders' : 'holds a placeholder'}, and ${milestoneId(underway.fm.id) ?? 'a milestone'} is ${underway.fm.status}.`,
+    fix: 'Fill each of these rows with the value the owner gives.',
+  });
 }
 
 // What closed milestones may still hold, against the count the project recorded for what it held before the check
@@ -310,7 +331,7 @@ const byStatus = MILESTONE_STATUSES.map((s) => [s, milestones.filter((m) => m.fm
 process.exit(
   report({
     id: 'MS1',
-    claim: `every milestone is shaped, at most one is active, none has outrun its appetite unextended, and every summary: matches the PRD (${byStatus || 'none'}; ${withSummary.length} with summary:)`,
+    claim: `every milestone is shaped, at most one is active, none has outrun its appetite unextended, and every summary: matches the PRD${underway ? ", and AGENT.md's rows only the owner can fill are filled" : ''} (${byStatus || 'none'}; ${withSummary.length} with summary:)`,
     scanned: files.length + refused.length,
     unit: 'milestone documents',
     findings,

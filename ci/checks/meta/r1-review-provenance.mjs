@@ -23,6 +23,13 @@
 //   template/provenance-lines   TEMPLATE.md lost either line (so the template cannot drift)
 //   review/missing              the PRD has left draft with no review of its current version — the
 //                               review was skipped, or written somewhere other than docs/reviews/
+//   register/untracked          a review of the PRD's current version has an S0 or S1 finding with no tracker, and the
+//                               milestone its Blocks cell names is closed; one that names no milestone that can still
+//                               close, once any milestone is closed (D-065, lib/register.mjs, which status lists them
+//                               from). No Tracker column tracks nothing. A register nothing can read is a status line only.
+//                               A severity that reads none of S0 to S3 counts as severe. A review of an earlier PRD
+//                               version written on or after D-065's day, or with no readable Review date, is read too,
+//                               each finding clearing only with a tracker in its own row (readsPrior()).
 //
 // WHY: a review written from conversation memory rather than the file cites values the
 // document no longer holds, and re-raises findings that were already applied. A
@@ -75,7 +82,9 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { excerpt, report, UNSAFE } from '../lib/report.mjs';
-import { docLines, isPrdPath, MAX_LINE, MISSING, notPlainFile, quotedVersion, readings, reviewProvenance, versionLines } from '../lib/review-header.mjs';
+import { milestoneId, readMilestones } from '../lib/milestones.mjs';
+import { readRegister, readsPrior, untrackedSevere } from '../lib/register.mjs';
+import { docLines, isPrdPath, MAX_LINE, MISSING, notPlainFile, quotedVersion, readings, readPlain, reviewProvenance, versionLines } from '../lib/review-header.mjs';
 
 const root = process.argv[2] ?? '.';
 const prdPath = join(root, 'docs', 'PRD.md');
@@ -84,6 +93,8 @@ const prd = prdWhy === null ? readFileSync(prdPath, 'utf8') : null;
 const prdStatus = prd ? ((prd.match(/^Status:\s*(.+)$/m) ?? [])[1]?.trim().toLowerCase() ?? 'draft') : 'draft';
 const prdVersion = prd ? (prd.match(/^Version:\s*(.+)$/m) ?? [])[1]?.trim() : null;
 const reviewedPrd = [];
+// Reviews of the PRD at another version, read for their untracked severe findings (lib/register.mjs → readsPrior).
+const priorPrd = [];
 const dir = join(root, 'docs', 'reviews');
 const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).sort() : [];
 const findings = [];
@@ -183,6 +194,7 @@ for (const f of files) {
   if (versions.length > 1) severalVersions.set(posix.normalize(targetRel), versions.length);
   // The PRD is reviewed by a review that names its version, as before, and that R1 does not also call stale.
   if (isPrdPath(targetRel) && prdVersion && want.includes(prdVersion) && quoted === 'current') reviewedPrd.push(rel);
+  else if (isPrdPath(targetRel)) priorPrd.push(rel);
   // To retire another review, the version line has to be a whole line of the document. In a document with no
   // `Version:` line, a word that is merely somewhere in it ("#", "Spec") keeps this review from being stale, as
   // it always has, and no more: such a document's lines are split as they always were, so nothing about it changes.
@@ -261,10 +273,24 @@ if (prd && prdStatus !== 'draft' && reviewedPrd.length === 0) {
   });
 }
 
+const ended = reviewedPrd.length || priorPrd.length ? readMilestones(root).milestones.filter((m) => m.fm).map((m) => ({ id: milestoneId(m.fm.id), status: m.fm.status })) : [];
+for (const rel of [...reviewedPrd, ...priorPrd.filter((r) => readsPrior(readPlain(root, r) ?? ''))]) {
+  const register = readRegister(readPlain(root, rel) ?? '');
+  const late = untrackedSevere(register, ended).filter((f) => f.past);
+  if (!late.length) continue;
+  findings.push({
+    where: `${rel}#register/untracked`,
+    detail: `${late.length} severe finding${late.length > 1 ? 's' : ''} in its register ${late.length > 1 ? 'have' : 'has'} no tracker, and ${late[0].past.id ?? 'a milestone'} is closed.`,
+    fix: register.hasTracker
+      ? 'Name the issue or decision that tracks each one in the Tracker column (`pnpm status` lists them).'
+      : 'Add a Tracker column to its register, and name in it the issue or decision that tracks each one.',
+  });
+}
+
 process.exit(
   report({
     id: 'R1',
-    claim: `every review names the file it read and a version line that is still that file's one \`Version:\` line, or still verbatim in a file that has none, or is named by the review that replaced it, and every reviewed path that is gone is named that way${prd && prdStatus !== 'draft' ? `, and the PRD at ${prdVersion} has one` : ''}`,
+    claim: `every review names the file it read and a version line that is still that file's one \`Version:\` line, or still verbatim in a file that has none, or is named by the review that replaced it, and every reviewed path that is gone is named that way${reviewedPrd.length ? ', and every S0 and S1 finding on the PRD past the milestone it blocks has a tracker' : ''}${prd && prdStatus !== 'draft' ? `, and the PRD at ${prdVersion} has one` : ''}`,
     scanned: files.length + (prd || prdWhy !== MISSING ? 1 : 0),
     unit: `review files${prd ? ` and the PRD (${prdStatus})` : ''}`,
     findings,

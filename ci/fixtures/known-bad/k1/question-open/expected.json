@@ -1,0 +1,9 @@
+{
+  "_note": "M1 closed (it built F-01), M2 shaping (F-02), M3 killed. Each marker's document is past its event: M1's own file, F-01's doc (two questions, one finding) and docs/notes.md, whose marker is never closed. Not reported: a shaping milestone's question, a killed one's, F-02's doc, a marker whole inside inline code, and a review, which is a record.",
+  "exit": 1,
+  "findings": [
+    "docs/features/booking.md#question/open",
+    "docs/milestones/M1.md#question/open",
+    "docs/notes.md#question/open"
+  ]
+}

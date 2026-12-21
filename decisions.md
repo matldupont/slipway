@@ -1891,6 +1891,23 @@ On a sync, a project already past one of these events goes red until each item i
 
 Known limitation: any readable condition counts as saying when an open decision returns. One whose event has already happened, or never can, keeps the decision green in the checks; status asks for the re-read once the event has happened.
 
+## D-065 — What else status lists fails the checks at a milestone event, or never does *(decided 2026-12-21)*
+
+Amends: F-17
+
+The decision above gave the kinds in `decisions.md` a deadline (D-064). These are the other kinds in Needs attention that no check ever failed on (#791). The owner answered on 2026-12-21, on the same cards. The orchestrator session settled the rest, with the Second opinion.
+
+- **An untested existential risk fails once its first bet is active or closed,** unless its test is due before that bet or a decision to build ahead is its Result. "Yes, fail (Orchestrator's pick)". With no Resolves by column in the PRD, nothing puts the test before the bet, so deleting the column does not switch the check off. The Impact cell's first word is the owner's: a risk reworded so it no longer starts with "existential" is no longer checked.
+- **A review register nothing can read fails nothing.** "Yes, reminders only (Orchestrator's pick)". Status keeps the reminder.
+- **A severe finding with no tracker, in a review of the PRD's current version, fails once the milestone it blocks has closed.** One that names no milestone fails once any milestone has closed. Severe is `S0` or `S1`, or a severity that reads none of `S0` to `S3`. A register with no Tracker column tracks nothing. A review of an earlier PRD version still counts when it was written on or after this decision's day, until each of its findings has a tracker in its own row. One with no readable date counts too. Older reviews and reviews of other documents are not read, so a sync turns no project red on findings nobody planned. Settled by the orchestrator session.
+- **An unfilled row of `AGENT.md` fails once any milestone is active or closed.** Settled the same way.
+- **A milestone whose id is not text always fails.** Settled the same way.
+- **An open question outside the frame and the PRD fails at the milestone that needed its answer.** In a milestone's file, that is once the milestone is active or closed. In a feature doc, it is once a milestone that built the feature has closed. In any other planning document, it is once any milestone has closed. A review under `docs/reviews/` is a record, so a question in one never fails. Settled the same way.
+- **An item whose issue GitHub does not hold fails nothing.** Status reads it from GitHub on every online run. The owner, on a card the same day: "No check; status reads it from GitHub on every online run (Orchestrator's pick)".
+- **The PRD's approval gets no check.** #378 decides when a PRD must leave draft. The owner, on a card the same day: "No check; #378 decides when a PRD must leave draft (Orchestrator's pick)".
+
+On a sync, a project already past one of these events goes red until each item is fixed, as with the decision above.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
