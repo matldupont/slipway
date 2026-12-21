@@ -107,7 +107,7 @@ const late = milestones.some((m) => m.fm?.status === 'closed') ? findings : warn
 late.push(...record.unreadable().map((u) => ({
   where: `decisions.md#decision/unreadable/${u.id}`,
   detail: `A decision (line ${u.line}) has a condition or Amends: line that status cannot read.`,
-  fix: "Say what brings it back in the form status reads, a date if no event fits, or move it into the entry's prose if the decision is already made.",
+  fix: "Say which event or date brings it back, in the form status reads (the owner's call if it is open), or move it into the entry's prose if it is already made.",
 })));
 if (record.strays.length) {
   const n = record.strays.length;

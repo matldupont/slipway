@@ -17,7 +17,10 @@
 // The record is a file a pull request carries and what is read here reaches every session through the hook: every line
 // is cut at 500 characters before a pattern reads it (past the cut, only visible()'s linear normalising, a length, a
 // substring search and hasClause's character loop, none a pattern, read a heading to make it unreadable), every pattern
-// is anchored or bounded, and free text from the record is returned only in `text` fields. Callers print ids, the table's words (`said`) and paths, never `text`.
+// is anchored or bounded, and free text from the record is returned only in `text` fields. The one text read whole is a
+// milestone's Contents item, its wrapped lines joined: two patterns with nothing to retry read it, and the keys it names
+// are compared only with those the Amends: lines ask for. Callers print ids, the table's words (`said`) and paths, never
+// `text`.
 
 import { lstatSync, readdirSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -274,9 +277,11 @@ export const indexBy = (items, keys) => {
 };
 
 // Everything the events and citations read, once: each doc's decision keys, whether a review of it is current and
-// whether it is shipped; the docs carrying each F-id; and for each F-id, the decision keys the Contents items citing it
-// name in milestones not killed. Every call after reads only these.
-function readTree(root) {
+// whether it is shipped; the docs carrying each F-id; for each F-id, those of the decision keys `wanted` holds for it
+// that a Contents item citing it names, in milestones not killed; and the closed milestone that built each F-id. Every
+// call after reads only these. `wanted` is what the Amends: lines ask for: keeping every key an item names for every
+// F-id it cites took the square of a long item, in a hook with no time limit (#791).
+function readTree(root, wanted) {
   const unread = [];
   const reviews = plainFiles(root, 'docs/reviews', ['TEMPLATE.md'], unread).map(reviewProvenance).filter((r) => r.reviewed && r.version);
   const quoted = indexBy(reviews, (r) => [posix.normalize(r.reviewed.path)]);
@@ -297,19 +302,24 @@ function readTree(root) {
       id: milestoneId(fm.id),
       status: fm.status,
       // An item is read whole, its wrapped lines joined, as F1 reads it: a cut would hide a feature it built, or a decision it names.
-      items: contents(md).map((it) => ({ features: citedFeatures(it.text), keys: keysOf(it.text), moved: moved(it.text) })),
+      items: contents(md).map((it) => ({ features: new Set(citedFeatures(it.text)), keys: keysOf(it.text), moved: moved(it.text) })),
     }));
-  const itemKeys = new Map();
+  const itemKeys = new Map([...wanted.keys()].map((n) => [n, new Set()]));
+  const builtBy = new Map();
   for (const m of milestones.filter((x) => x.status !== 'killed')) {
     for (const it of m.items) {
       for (const n of it.features) {
-        if (!itemKeys.has(n)) itemKeys.set(n, new Set());
-        for (const k of it.keys) itemKeys.get(n).add(k);
+        const asked = wanted.get(n);
+        if (!asked) continue;
+        const [few, many] = asked.size < it.keys.size ? [asked, it.keys] : [it.keys, asked];
+        for (const k of few) if (many.has(k)) itemKeys.get(n).add(k);
+        // An item moved to another milestone was not built by the one it left (AR-3 of the 0.5 review).
+        if (m.status === 'closed' && !it.moved && !builtBy.has(n)) builtBy.set(n, m.id);
       }
     }
   }
   const ns = (f) => f.ns;
-  return { milestones, carrying: indexBy(files, ns), docs: indexBy(files.filter(isFeatureDoc), ns), itemKeys, unread: unread.sort() };
+  return { milestones, carrying: indexBy(files, ns), docs: indexBy(files.filter(isFeatureDoc), ns), itemKeys, builtBy, unread: unread.sort() };
 }
 
 // `{ missing, entries, strays, owed(), owedAtClose(), fired(today), unreadable(), proseCount(), awaitingIssue(), unreadFolders() }` for the decisions.md at
@@ -319,25 +329,20 @@ function readTree(root) {
 export function readDecisions(root, file = 'decisions.md') {
   const missing = notPlainFile(root, file);
   const { entries, strays } = missing ? { entries: [], strays: [] } : parseDecisions(readPlain(root, file) ?? '');
+  const amendsOf = new Map(entries.map((e) => [e, [...new Set(e.conditions.filter((c) => c.kind === 'changes' && c.readable).flatMap((c) => c.features))]]));
+  const amends = (e) => amendsOf.get(e);
   let tree;
-  const t = () => (tree ??= readTree(root));
+  const t = () => (tree ??= readTree(root, new Map([...indexBy(entries, amends)].map(([n, es]) => [n, new Set(es.map((e) => e.key))]))));
 
   const carrying = (n) => t().carrying.get(n) ?? [];
   const docsOf = (n) => t().docs.get(n) ?? [];
   const cited = (key, n) => carrying(n).some((f) => f.keys.has(key)) || Boolean(t().itemKeys.get(n)?.has(key));
-  const amendsOf = new Map(entries.map((e) => [e, [...new Set(e.conditions.filter((c) => c.kind === 'changes' && c.readable).flatMap((c) => c.features))]]));
-  const amends = (e) => amendsOf.get(e);
 
   // The Amends: features nothing names yet (§4): `{ id, key, feature, docs }`, `docs` the paths carrying that F-id.
   const owed = () => entries.flatMap((e) => amends(e).filter((n) => !cited(e.key, n)).map((n) => ({ id: e.id, key: e.key, feature: n, docs: carrying(n).map((f) => f.path) })));
 
-  // Those of them a closed milestone has built already, with that milestone's id: past its deadline (D-064, DC1). An item
-  // moved to another milestone was not built by the one it left (AR-3 of the 0.5 review).
-  const owedAtClose = () =>
-    owed().flatMap((o) => {
-      const m = t().milestones.find((x) => x.status === 'closed' && x.items.some((it) => !it.moved && it.features.includes(o.feature)));
-      return m ? [{ ...o, milestone: m.id }] : [];
-    });
+  // Those of them a closed milestone has built already, with that milestone's id: past its deadline (D-064, DC1).
+  const owedAtClose = () => owed().filter((o) => t().builtBy.has(o.feature)).map((o) => ({ ...o, milestone: t().builtBy.get(o.feature) }));
 
   const fires = (e, ev, today) => {
     if (ev.kind === 'doc') return docsOf(ev.feature).length ? ev : null;

@@ -144,7 +144,7 @@ test('DC1 warns on an unreadable condition and stays green before a milestone cl
   assert.deepEqual([r.exit, r.findings, r.warnings], [0, [], ['decisions.md#decision/unreadable/PD-1']]);
   assert.equal(/SECRET/.test(r.out), false);
   assert.match(r.out, /A decision \(line 1\) has a condition or Amends: line that status cannot read\./);
-  assert.match(r.out, /Fix: Say what brings it back in the form status reads, a date if no event fits, or move it into the entry's prose if the decision is already made\./);
+  assert.match(r.out, /Fix: Say which event or date brings it back, in the form status reads \(the owner's call if it is open\), or move it into the entry's prose if it is already made\./);
 });
 
 // D-064 (#791): what the record owes fails at a milestone event. The fixtures under known-bad/dc1 pin each red; these pin
@@ -174,6 +174,7 @@ test('DC1 counts a test milestone as past the skeleton only once the skeleton is
   for (const s of ['closed', 'killed']) assert.deepEqual(at(open, skeleton('M1', s), test_('M1.1', 'active'))[0], red, `skeleton ${s}`);
   assert.deepEqual(at(open, test_('M1', 'active'))[0], red, 'no skeleton to compare with');
   assert.deepEqual(at(open, skeleton('M1', 'active'), test_('launch-test', 'active'))[0], red, 'an id that cannot be compared');
+  assert.deepEqual(at(open, skeleton('walking', 'active'), test_('M1.1', 'active'))[0], red, 'a skeleton whose id cannot be compared');
 });
 
 test('an open decision whose named event has happened stays green here: status asks for the re-read (D-064, known limitation)', () => {
@@ -235,6 +236,37 @@ test('a Contents item is read whole: a feature or a decision named past 500 char
   const long = `x${'\n   six words on a wrapped line'.repeat(30)}`;
   assert.deepEqual(at(md, staged('M2', 'closed', { items: [`${long}\n   (F-07) · #12`] }))[0], ['decisions.md#decision/uncited/PD-1/F-07']);
   assert.deepEqual(at(md, staged('M2', 'closed', { items: [`${long}\n   (F-07, PD-1) · #12`] }))[0], []);
+  const built = { items: ['x (F-07)'] };
+  const two = { 'decisions.md': md, 'docs/milestones/M2.md': staged('M2', 'closed', built), 'docs/milestones/M3.md': staged('M3', 'closed', built) };
+  assert.deepEqual(inTree(two, (dir) => readDecisions(dir).owedAtClose().map((o) => o.milestone)), ['M2'], 'the first milestone that built it is named');
+});
+
+// Status reads the milestones in every session's hook, with no time limit. What is pinned is how the work grows, not how
+// long it takes, so a loaded machine cannot fail it (#778): the CPU time at size n and 4n, best of 3 each. Linear grows
+// about 4 times, quadratic about 16; above 8 fails. The first shape is one item near 1 MB at the larger size.
+test('a long Contents item, and many items citing one feature many decisions amend, are read in time that grows with their length', () => {
+  const ids = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const amending = (n) => ids(n, (i) => `## PD-${i + 1} — t *(decided 2026-03-01)*\n\nAmends: F-07\n`).join('\n');
+  const shapes = {
+    'one item of distinct ids': (n) => [amending(1), [ids(n, (i) => `F-${i + 10} PD-${i + 100}`).join(' ')]],
+    'many items citing one feature': (n) => [amending(n / 4), ids(n / 4, (i) => `x (F-07, PD-${i + 900_000})`)],
+  };
+  const cpuMs = (dir) => {
+    const from = process.cpuUsage();
+    const r = readDecisions(dir);
+    r.unreadFolders();
+    r.owedAtClose();
+    const used = process.cpuUsage(from);
+    return (used.user + used.system) / 1000;
+  };
+  for (const [name, shape] of Object.entries(shapes)) {
+    const best = (n) => {
+      const [md, items] = shape(n);
+      return inTree({ 'decisions.md': md, 'docs/milestones/M2.md': staged('M2', 'closed', { items }) }, (dir) => Math.min(cpuMs(dir), cpuMs(dir), cpuMs(dir)));
+    };
+    const grew = best(60_000) / Math.max(1, best(15_000));
+    assert.ok(grew < 8, `${name}: grew ${grew.toFixed(1)} times`);
+  }
 });
 
 test('an open decision is the owner\'s to answer or put off, and the fix says so', () => {

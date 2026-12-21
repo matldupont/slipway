@@ -571,7 +571,13 @@ other people's text: one it cannot read is counted as unreadable, never passed a
   line below is not listed by status and not failed by DC1.
 - DC1 trusts two marks it does not check: `kind: skeleton` on more than one milestone, and a moved item's destination.
 - §8 has `/work-ticket` ask the owner before a condition line is touched on a decided entry. The skill now asks for an open
-  entry too, and before an open decision's status changes (#492 carries the Contract text).
+  entry too, and before an open decision's status changes (#492 carries the Contract text). It does not name deleting a whole
+  open entry, which the diff shows.
+- A milestone's Contents item is the one text not cut at 500 characters: a feature named late in it was missed. Its patterns
+  retry nothing, and the work grows with the item's length. DC1's advice on a decision that names an item by its position
+  still cuts the item there, so it can name the wrong feature or none; the finding itself still fails.
+- A readable clause inside `_(open …)_` is reported as unreadable, and fails with "does not say when it returns": only
+  `*(…)*` holds one.
 
 ## Acceptance
 
