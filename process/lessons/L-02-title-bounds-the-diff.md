@@ -6,7 +6,9 @@ failure: A change that reaches beyond what its title describes is reviewed only 
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-02
-  review-by: +90d
+  review-by: +210d
 ---
 
 Review attention follows the title. A diff wider than its title is reviewed at the width of the title.
+
+Reviewed 2026-12-21 (#811): the cold-review checklist compares the changed files with the title; no check reads a diff's width; extended to +210d.

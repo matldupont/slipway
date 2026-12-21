@@ -6,7 +6,9 @@ failure: A query filters rows by owner but joins display data without the same s
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-42
-  review-by: +90d
+  review-by: +240d
 ---
 
 Scope every join that brings in display data, not only the row filter.
+
+Reviewed 2026-12-21 (#811): the checklist asks every joined read to scope by owner; no check knows which data is owned; extended to +240d.

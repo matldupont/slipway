@@ -6,7 +6,9 @@ failure: An agent used for a task a shell command settles stalls, or silently dr
 enforcement:
   status: prose
   pointer: process/slipway-rules.md#Agents
-  review-by: +90d
+  review-by: +180d
 ---
 
 Agents are expensive and fallible where a command is neither.
+
+Reviewed 2026-12-21 (#811): the rules say it; whether a task needs judgment is itself judgment; extended to +180d.

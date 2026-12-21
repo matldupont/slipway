@@ -6,7 +6,9 @@ failure: A redesign built from requirements and a component inventory, without r
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-23
-  review-by: +90d
+  review-by: +240d
 ---
 
 A structural inventory does not capture identity.
+
+Reviewed 2026-12-21 (#811): the checklist asks it; no check can tell that a product was rendered first; extended to +240d.

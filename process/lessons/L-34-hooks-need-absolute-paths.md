@@ -6,7 +6,9 @@ failure: A hook that fails silently (no PATH) looks identical to one that ran an
 enforcement:
   status: prose
   pointer: process/harness/README.md#Hooks
-  review-by: +90d
+  review-by: +180d
 ---
 
 Hooks run under /bin/sh, which reads none of your shell configuration.
+
+Reviewed 2026-12-21 (#811): the harness README says it. The shipped hook commands are inline `sh` programs. The harness tests run the Stop and SessionStart ones under `/bin/sh -c`, and nothing checks a hook a project adds; extended to +180d.
