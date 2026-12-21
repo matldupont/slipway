@@ -83,7 +83,7 @@ for (const o of overdueDecisions(openDecisions(readPlain(root, 'decisions.md') ?
   findings.push({
     where: `decisions.md#decision/open/${o.id}`,
     detail: `A decision (line ${o.line}) is still open and does not say when it returns, and ${at(o.past)} is ${o.past.fm.status}.`,
-    fix: 'Answer it, or put it off with a `Reopens when:` line under its heading that names an event or a date (/clarify writes it).',
+    fix: "Name the event or date that brings it back on a `Reopens when:` line under its heading, or answer it: either is the owner's call (/clarify asks).",
   });
 }
 for (const o of record.owedAtClose()) {

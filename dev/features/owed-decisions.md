@@ -558,14 +558,20 @@ other people's text: one it cannot read is counted as unreadable, never passed a
   or by naming the repository in the condition (`acme/app#12 lands`).
 - Six limits from the 0.5 review (`docs/reviews/2026-12-21-owed-decisions-0.5.md`). The Contract text behind them waits for 0.6 (#492):
   - §2 says status reads open decisions more narrowly than the reader does. The code no longer does: both take them from
-    §2's entries, whatever the heading's level, mark, case or inner bracket, and §5's fixture row does not list those cases.
+    §2's entries, whatever the heading's level, mark, case or inner bracket, and `_(open…)_` as well as `*(open…)*`. §5's
+    fixture row does not list those cases.
   - §5's `decision/uncited` row counts every Contents item citing the feature. The check leaves out one marked as moved.
   - Status still says that an open decision, an unreadable condition and a stray line block nothing, also once DC1 fails
-    them. #791's second pull request changes those words.
+    them, and it offers the prose exit for an open decision too. #791's second pull request changes those words.
   - §9 gives `/clarify` one exit into prose. The skill keeps it for a decision already made, and gives an open one an event or a date.
   - §7 does not say that the first run after a sync can fail, when a project is already past one of §5's milestone events.
   - A decision marked as reopened waits by its milestone's planned start, so one reopened after that start passes even when
     the milestone went active later. An open decision that fails under an active milestone passes again if it is killed.
+- An open status is `*(open…)*` or `_(open…)_` in the heading. One in plain parentheses, with a word before `open`, or on the
+  line below is not listed by status and not failed by DC1.
+- DC1 trusts two marks it does not check: `kind: skeleton` on more than one milestone, and a moved item's destination.
+- §8 has `/work-ticket` ask the owner before a condition line is touched on a decided entry. The skill now asks for an open
+  entry too, and before an open decision's status changes (#492 carries the Contract text).
 
 ## Acceptance
 

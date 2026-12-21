@@ -316,9 +316,9 @@ test('/log-bug runs P1 on the final body before `gh pr create` opens the doc PR 
 });
 
 // F-15 §8 (#440 step 5): the ready step reads decisions at the pull request, and asks before a condition line is touched.
-test('work-ticket asks the owner before a condition line in decisions.md is removed, edited or added to a decided entry, and its ready step passes P1 the root', () => {
+test('work-ticket asks the owner before a condition line in decisions.md is removed, edited or added, or the status of an open one is changed, and its ready step passes P1 the root', () => {
   const md = flat(read(skillPath('work-ticket')));
-  assert.match(md, /A condition line in `decisions\.md` \(`Amends:`, `Reopens when:`, `Closes when:`, or a heading's clause\) removed, edited, or added to an entry already decided: ask the owner first, and name the line in the PR body\./, 'Phase 3 must ask before a condition line is touched, an added one included');
+  assert.match(md, /A condition line in `decisions\.md` \(`Amends:`, `Reopens when:`, `Closes when:`, or a heading's clause\) removed, edited, or added to an entry already decided or still open, or an open decision's heading status changed: ask the owner first, and name the line in the PR body\./, 'Phase 3 must ask before a condition line is touched, an added one included');
   assert.match(md, /a closing word that meets a decision's `Closes when:` or `Reopens when:` on that issue is a finding naming the decision/, 'Phase 6 must say what P1 reads at the pull request');
 });
 

@@ -1,11 +1,11 @@
 // The decisions still open in decisions.md, and which of them are overdue: the one reader `pnpm status` lists them from and
 // DC1 fails them from (D-064, #791), so the two never disagree on what is open. No package dependencies, no process.exit.
 //
-// Open is an entry of readDecisions() with a `*(open…)*` status in its heading, case folded, whatever the heading's level or
-// the mark after its id (AR-1 of the 0.5 review). An unclosed one counts: what cannot be told is not let through. The
-// status is found by one search over the whole line, never a pattern: one that retried from every space took the square
-// of a long run of them, and status runs in a hook with no time limit. `title` and `status` are the record's text: a
-// caller quotes them through excerpt() or not at all.
+// Open is an entry of readDecisions() with a `*(open…)*` or `_(open…)_` status in its heading, case folded, whatever
+// the heading's level or the mark after its id (AR-1 of the 0.5 review). An unclosed one counts: what cannot be told is
+// not let through. The status is found by one search over the whole line, never a pattern: one that retried from every
+// space took the square of a long run of them, and status runs in a hook with no time limit. `title` and `status` are
+// the record's text: a caller quotes them through excerpt() or not at all.
 
 import { isDay } from './decision-text.mjs';
 import { LEAD, visible } from './feature-docs.mjs';
@@ -17,15 +17,15 @@ const HEAD = new RegExp(`${LEAD}P?D[-\\u2010-\\u2015\\u2212]`);
 const LONG_ID = new RegExp(`${LEAD}P?D-\\d{10}`);
 const REOPENED = /^open - reopened (\d{4}-\d{2}-\d{2})(?!\d)/i;
 
-// Where the status that says open starts, just past its `*(`; -1 when none does.
+// Where the status that says open starts, just past its `*(` or `_(`; -1 when none does.
 const openAt = (text) => {
-  for (let at = text.indexOf('*('); at >= 0; at = text.indexOf('*(', at + 2)) {
-    if (/^[ \t]{0,20}open/i.test(text.slice(at + 2, at + 26))) return at + 2;
+  for (let at = text.indexOf('(', 1); at >= 0; at = text.indexOf('(', at + 1)) {
+    if ('*_'.includes(text[at - 1]) && /^[ \t]{0,20}open/i.test(text.slice(at + 1, at + 25))) return at + 1;
   }
   return -1;
 };
 const statusOf = (text, at) => {
-  const end = text.indexOf(')*', at);
+  const end = text.indexOf(`)${text[at - 2]}`, at);
   return text.slice(at, end < 0 ? undefined : end).trim();
 };
 // The words between the id and the status, without the mark that follows the id.

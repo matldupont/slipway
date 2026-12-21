@@ -296,7 +296,8 @@ function readTree(root) {
     .map(({ md, fm }) => ({
       id: milestoneId(fm.id),
       status: fm.status,
-      items: contents(md).map((it) => ({ features: citedFeatures(it.text.slice(0, MAX)), keys: keysOf(it.text.slice(0, MAX)), moved: moved(it.text) })),
+      // An item is read whole, its wrapped lines joined, as F1 reads it: a cut would hide a feature it built, or a decision it names.
+      items: contents(md).map((it) => ({ features: citedFeatures(it.text), keys: keysOf(it.text), moved: moved(it.text) })),
     }));
   const itemKeys = new Map();
   for (const m of milestones.filter((x) => x.status !== 'killed')) {

@@ -10,6 +10,7 @@ import test from 'node:test';
 import { STEPS } from '../ci/checks/lib/steps.mjs';
 import { form, isKey, KIND_ORDER, KINDS, line, ownerBusy, thing, WHO } from '../ci/checks/lib/owed.mjs';
 import { citationFor, decisionThings } from '../ci/checks/lib/decision-lines.mjs';
+import { resolveDecision } from '../ci/checks/lib/decision-ref.mjs';
 import { CAP, near, OFFLINE, plan } from '../ci/checks/lib/plan.mjs';
 
 // An owed thing of a kind, with files and what a case changes.
@@ -279,6 +280,9 @@ test('every kind names its backstop: a check, none needed and why, the owner\'s 
   for (const [kind, k] of Object.entries(KINDS)) {
     assert.equal(typeof k.backstop, 'string', kind);
     assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|the owner's no \(D-\d+\): \S|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+    // A recorded no names a decision that is in the record, and decided.
+    const no = k.backstop.match(/^the owner's no \((D-\d+)\)/)?.[1];
+    if (no) assert.ok(resolveDecision(readFileSync('decisions.md', 'utf8'), no, { decided: true }).ok, `${kind}: ${no} is not a decided decision`);
     // A named check reports each code it is said to hold the kind with: a segment is `{ID} {code}[ and {code}]…`.
     for (const segment of k.backstop.replace(/\(.*?\)/g, '').split(';')) {
       const id = segment.trim().match(/^([A-Z]+\d+) /)?.[1];

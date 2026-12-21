@@ -173,6 +173,7 @@ test('DC1 counts a test milestone as past the skeleton only once the skeleton is
   for (const s of ['shaping', 'active']) assert.deepEqual(at(open, skeleton('M1', s), test_('M1.1', 'active'))[0], [], `skeleton ${s}`);
   for (const s of ['closed', 'killed']) assert.deepEqual(at(open, skeleton('M1', s), test_('M1.1', 'active'))[0], red, `skeleton ${s}`);
   assert.deepEqual(at(open, test_('M1', 'active'))[0], red, 'no skeleton to compare with');
+  assert.deepEqual(at(open, skeleton('M1', 'active'), test_('launch-test', 'active'))[0], red, 'an id that cannot be compared');
 });
 
 test('an open decision whose named event has happened stays green here: status asks for the re-read (D-064, known limitation)', () => {
@@ -203,7 +204,7 @@ test('a reopened date that is no real day, or is after today, is no exemption; t
 });
 
 // AR-1 of the 0.5 review: open is read from the record's entries, so a heading written another way never passes in silence.
-const SHAPES = ['### PD-1 — t *(open — week 1)*', '## PD-1: t *(open — week 1)*', '## PD-1 — t *(Open — week 1)*', '## PD-1 — t *(open — week 1 (see D-005))*', '## PD-1 - t *(open — week 1)*', '## PD-1 t *( open)*', '## PD-1 — t *(open — week 1', '## PD-1 — A *(design)* step *(open)*', `## PD-1 — ${'x'.repeat(600)} *(open)*`];
+const SHAPES = ['### PD-1 — t *(open — week 1)*', '## PD-1: t *(open — week 1)*', '## PD-1 — t *(Open — week 1)*', '## PD-1 — t *(open — week 1 (see D-005))*', '## PD-1 - t *(open — week 1)*', '## PD-1 t *( open)*', '## PD-1 — t *(open — week 1', '## PD-1 — A *(design)* step *(open)*', `## PD-1 — ${'x'.repeat(600)} *(open)*`, '## PD-1 — t _(open — week 1)_'];
 
 test('DC1 and status both read an open decision whatever its heading level, mark, case or inner bracket', () => {
   for (const h of SHAPES) assert.deepEqual(at(`${h}\n`, staged('M2', 'active'))[0], ['decisions.md#decision/open/PD-1'], h.slice(0, 80));
@@ -222,10 +223,23 @@ test('DC1 and status both read an open decision whatever its heading level, mark
 test('the title and status of an open decision are as written; an id over nine digits is listed by its line', () => {
   const read = (md) => openDecisions(md, parseDecisions(md).entries).map(({ id, title, status }) => [id, title, status]);
   assert.deepEqual(read('## PD-3 — Which map — ours? *(open — week 1)*\n\n### PD-4: Cash *(Open — week 2 (see D-005))*\n'), [['PD-3', 'Which map — ours?', 'open — week 1'], ['PD-4', 'Cash', 'Open — week 2 (see D-005)']]);
+  assert.deepEqual(read('## PD-5 — Keys _(open — week 3)_\n'), [['PD-5', 'Keys', 'open — week 3']]);
   const long = `# x\n\n## PD-${'1'.repeat(2000)} — t *(open)*\n`;
   assert.deepEqual(read(long), [['line-3', 't', 'open']]);
   const r = inTree({ 'decisions.md': long, 'docs/milestones/M2.md': staged('M2', 'active') }, (dir) => dc1(dir));
   assert.deepEqual([r.findings, r.out.includes('1111111111')], [['decisions.md#decision/open/line-3'], false]);
+});
+
+test('a Contents item is read whole: a feature or a decision named past 500 characters of its joined lines counts', () => {
+  const md = '## PD-1 — t *(decided 2026-03-01)*\n\nAmends: F-07\n';
+  const long = `x${'\n   six words on a wrapped line'.repeat(30)}`;
+  assert.deepEqual(at(md, staged('M2', 'closed', { items: [`${long}\n   (F-07) · #12`] }))[0], ['decisions.md#decision/uncited/PD-1/F-07']);
+  assert.deepEqual(at(md, staged('M2', 'closed', { items: [`${long}\n   (F-07, PD-1) · #12`] }))[0], []);
+});
+
+test('an open decision is the owner\'s to answer or put off, and the fix says so', () => {
+  const fix = inTree({ 'decisions.md': '## PD-1 — t *(open)*\n', 'docs/milestones/M2.md': staged('M2', 'active') }, (dir) => dc1(dir).fixes[0]);
+  assert.equal(fix, "Name the event or date that brings it back on a `Reopens when:` line under its heading, or answer it: either is the owner's call (/clarify asks).");
 });
 
 test('an item moved to another milestone was not built by the one it left; the one it moved to counts (AR-3)', () => {

@@ -141,7 +141,7 @@ STATUS: READY | GAPS — ask: "Cover these while building, or sharpen the issue 
    - Before changing a component, function or response shape, find its tests and the tests of its callers. A changed interface updates those tests in the same commit.
    - A schema change goes through the project's one migration path, as `Stack constraints` says: never by hand, never pushed straight to a database.
    - No `any`, no suppressed type error, no `TODO` without an issue number, never `--no-verify`. A git hook may not be installed: a commit going through proves nothing, only the gate does.
-   - A condition line in `decisions.md` (`Amends:`, `Reopens when:`, `Closes when:`, or a heading's clause) removed, edited, or added to an entry already decided: ask the owner first, and name the line in the PR body. P1 cannot tell a deletion from an outcome write, so the ask is the check.
+   - A condition line in `decisions.md` (`Amends:`, `Reopens when:`, `Closes when:`, or a heading's clause) removed, edited, or added to an entry already decided or still open, or an open decision's heading status changed: ask the owner first, and name the line in the PR body. P1 cannot tell a deletion from an outcome write, so the ask is the check.
 
 ## Phase 4 — Prove it
 
