@@ -561,8 +561,8 @@ other people's text: one it cannot read is counted as unreadable, never passed a
     §2's entries, whatever the heading's level, mark, case or inner bracket, and `_(open…)_` as well as `*(open…)*`. §5's
     fixture row does not list those cases.
   - §5's `decision/uncited` row counts every Contents item citing the feature. The check leaves out one marked as moved.
-  - Status still says that an open decision, an unreadable condition and a stray line block nothing, also once DC1 fails
-    them, and it offers the prose exit for an open decision too. #791's second pull request changes those words.
+  - §6 quotes an unreadable condition as blocking nothing, with a way into prose for any decision. Status says which milestone
+    event the checks wait for, or that they are red, and an open decision takes a date instead (F-17 §2, 0.13).
   - §9 gives `/clarify` one exit into prose. The skill keeps it for a decision already made, and gives an open one an event or a date.
   - §7 does not say that the first run after a sync can fail, when a project is already past one of §5's milestone events.
   - A decision marked as reopened waits by its milestone's planned start, so one reopened after that start passes even when

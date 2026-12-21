@@ -5,7 +5,7 @@ status: draft
 
 # F-17 — Parallel plan: `pnpm status` names the work that can start now, who does it, and what waits on you
 
-Version: 0.12 (2026-12-16)
+Version: 0.13 (2026-12-21)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -102,6 +102,10 @@ readiness, checks or changed files, nor a branch.
 
 ## Contract
 
+Verified against: e69ca8ef 2026-12-21 — 0.13's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
+`decision-lines.mjs`, `open-decisions.mjs` and `register.mjs`, and the checks K1, MS1, R1 and DC1. The checks 0.13 adds are
+new in the pull request that carries it.
+
 Verified against: 12e5239 2026-12-16 — 0.12's code claims, read in `ci/work-order.mjs`, `ci/checks/lib/github-lines.mjs`,
 `github-state.mjs` and `owed.mjs`.
 
@@ -170,7 +174,7 @@ nothing status tracks. It waits on #12.` The page (§10) renders the same things
 | rank | blocks |
 |---|---|
 | 1 | the active milestone closing |
-| 2 | a milestone going active (a value or existential risk, a design item, the PRD's approval) |
+| 2 | a milestone going active (a value or existential risk, a design item, the PRD's approval), or the checks, now or at a milestone event |
 | 3 | a feature's shaping, review or build, or a pull request going ready |
 | 4 | a date (a lesson's review-by), earlier first |
 | 5 | nothing status tracks; the words still say what it is for |
@@ -192,23 +196,25 @@ in this table are the files the thing writes.
 | kind | the line today starts | who | blocks (rank) | waits on | files | backstop |
 |---|---|---|---|---|---|---|
 | `prd-review` | Run /review-doc docs/PRD.md | fresh session | the PRD's approval, which a milestone needs (2) | nothing | `docs/reviews/**` | R1 `review/missing` once the PRD leaves draft |
-| `prd-approve` | Resolve the review's findings | you | the PRD's approval, which the next milestone needs (2) | nothing | `docs/PRD.md` | follow-up #791 |
-| `agent-rows` | Fill each unfilled AGENT.md row | you | the skills that read them (5) | nothing | `AGENT.md` | follow-up #791 |
+| `prd-approve` | Resolve the review's findings | you | the PRD's approval, which the next milestone needs (2) | nothing | `docs/PRD.md` | follow-up #378 |
+| `agent-rows` | Fill each unfilled AGENT.md row | you | the checks, once a milestone is active; red from then on (2) | nothing | `AGENT.md` | MS1 `agent/unfilled` once a milestone is active or closed |
 | `risk-test` | (from Also unblocked) Test the untested value risks | you | what `riskBlocksSentence` names (2) | nothing | `docs/product/evidence/**`, `docs/product/FRAME.md` | K1 `risk/unresolved` when a milestone past the skeleton is underway |
 | `build-ahead` | To build ahead of the risk | you | nothing: it is a choice, not owed (5) | nothing | `decisions.md`, `docs/product/FRAME.md` | none needed: a choice, not owed |
 | `risk-tracker` | File the issue that runs each untested value risk | you or an agent | the checks, once a milestone past the skeleton is underway (2) | nothing | `docs/product/FRAME.md` | K1 `risk/untracked` once a milestone is underway |
 | `skeleton` | (from Also unblocked) Activate the walking skeleton | agent | the skeleton milestone, which every later milestone builds on (2) | nothing | the skeleton's milestone file, each workspace package folder `discoverWorkspace()` reports, `package.json`, `pnpm-lock.yaml` (the owner, Q4) | none needed: the Next line's own step |
-| `register` | Review register / Review finding | you or an agent | the milestone its Blocks cell names when it is active (1); else nothing status tracks (5) | nothing | that review's file | follow-up #791 |
+| `register` | Review register / Review finding | you or an agent | the active milestone its Blocks cell names, closing (1); else, once R1 fails on it, the checks; else the shaping milestones it names, closing; else the checks, once a milestone closes (2). A register nothing can read, a severity nothing can read, a register with no Tracker column and no S0 or S1, and the line that counts what is not listed: nothing status tracks (5), bar that last one, which is as its findings are (2) | nothing | that review's file | R1 `register/untracked` once the milestone it blocks is closed, or any when it names none; the owner's no (D-065) for a register nothing can read |
 | `feature-review` | Run /review-doc {doc} | fresh session | the feature's build tickets (3) | the `owed-citation` for that feature, when one is listed | `docs/reviews/**` | P1 `spec/unreviewed`; R1 `review/owed` once a doc has reviews |
 | `design` | {id} has no design item / {id}'s Gate | you or an agent | {id} going active (2) | nothing | `docs/milestones/**` | DS1 `design/missing` and `gate/accessibility` when the milestone goes active |
 | `design-frame` | docs/product/FRAME.md does not say where | you | every shaping milestone's design check (2) | nothing | `docs/product/FRAME.md` | DS1 `frontend/unrecorded` when a milestone goes active |
-| `odd-id` | {file} has an id: line that is not text | you | nothing status tracks (5) | nothing | that milestone's file | follow-up #791 |
-| `existential` | Existential risk | you | the first bet ({id}) going active (2) | nothing | `docs/PRD.md`, `docs/product/FRAME.md` | follow-up #791; K1 `risk/overdue` when the PRD's Resolves by names a milestone |
-| `open-decision` | Decide / Answer | you | nothing status tracks (5) | nothing | `decisions.md` | follow-up #791 |
-| `owed-citation` | (F-15) Write what the decision … changes | you or an agent | the feature's review and build (3) | nothing; "its doc" when no doc carries the feature | that doc, or the milestone file | follow-up #791 |
-| `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` | P1 `decision/awaits-outcome` on the pull request that closes the named issue |
-| `decision-closes`, `decision-unreadable`, `decision-stray`, `decision-folder` | (F-15) | as printed | as F-15's lines say (5) | nothing | `decisions.md` | follow-up #791: DC1 warns, never fails |
-| `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; the feature's review (3) for a feature doc; else nothing status tracks (5) | nothing | that file | K1 and F1 `placeholder/present` for FRAME.md and the PRD; follow-up #791 for other files |
+| `odd-id` | {file} has an id: line that is not text | you | the checks, red until it is done (2) | nothing | that milestone's file | MS1 `id/unreadable`, always |
+| `existential` | Existential risk | you | the first bet ({id}) going active; the checks, red, once a bet is (2) | nothing | `docs/PRD.md`, `docs/product/FRAME.md` | K1 `risk/existential` once the first bet is active or closed; K1 `risk/overdue` at an earlier deadline |
+| `open-decision` | Decide / Answer | you | the checks, once a milestone past the skeleton is active, or, for one marked reopened, starts after that date; red from then on (2). One with a readable condition: nothing until its condition happens (5) | nothing | `decisions.md` | DC1 `decision/open` once a milestone past the skeleton is active or closed |
+| `owed-citation` | (F-15) Write what the decision … changes | you or an agent | the feature's review and build (3); the checks, red, once a closed milestone built it (2) | nothing; "its doc" when no doc carries the feature | that doc, or the milestone file | DC1 `decision/uncited` once a milestone that builds the feature is closed |
+| `decision-reopens` | (F-15) Re-read the decision | you | anything new built on it (3) | nothing | `decisions.md` | P1 `decision/awaits-outcome` on the pull request that closes the named issue, for an issue event only; follow-up #818 for the other events |
+| `decision-closes` | (F-15) Close the decision | you or an agent | nothing (5) | nothing | `decisions.md` | the owner's no (D-064): it constrains no new work, so status only reminds |
+| `decision-unreadable`, `decision-stray` | (F-15) Say what should bring the decision back / Move each condition line | you or an agent | the checks, once a milestone closes; red from then on (2) | nothing | `decisions.md` | DC1 `decision/unreadable` and `decision/stray` once a milestone is closed |
+| `decision-folder` | (F-15) Make {folder} a plain folder | you or an agent | the checks, red until it is done (2) | nothing | `decisions.md` | DC1 `decision/folder`, always |
+| `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; that milestone going active (2) for a milestone's file; the feature's review (3) for a feature doc; the checks, once a milestone closes (2), for any other; nothing status tracks (5) for a review or a killed milestone's file. Once K1 `question/open` fails on it, the checks, red (2) | nothing | that file | K1 `placeholder/present` for FRAME.md; F1 `placeholder/present` for the PRD; K1 `question/open` for any other but a review |
 | `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines, ending `result on #m` where the check line has `→ #m`) | you or an agent; you for an owed check in staging or production (#682), and for a check whose line says `by: you` | the active milestone closing (1) | the check line's `after #m` (`#m`) or `after deploy` (`a deploy`); else, for an owed check, the item issue's open `Blocked by` numbers, or `an unknown issue` with why when status cannot read them; else nothing (#706). Status never clears an `after` part: its row waits until the part is removed | the active milestone's file | MS1 `checks/owed` on a closed milestone, a failed `Ran:` line with no bug named included; MS1 `checks/unreadable` in any milestone |
 | `parked` | Parked: | nobody | nothing status tracks (5) | its tracker | none | K1 `parked/deadline` once a milestone has closed (#612) |
 | `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing status tracks (5) | nothing | that lesson's file, or the reviews file | L1 `review/due` |
@@ -217,13 +223,37 @@ in this table are the files the thing writes.
 | `unplannable` | (§5) Split {id} item {k} | you or an agent | nothing status tracks (5) | nothing | none | none needed: status reads it from GitHub on every online run |
 | `other-account` | (§5, #535) N pull requests from this repo's branches were opened by another account | you | nothing (5) | nothing | none | none needed: status reads it from GitHub on every online run |
 | `blocker-unknown`, `blocker-closed` | (§5, #607) Correct or remove #{n} on #{m}'s Blocked by line / #{m} is held: PR #{n} closed unmerged | you | nothing (5), in §5's words: never offered In parallel, always in Needs attention | nothing | none | none needed: status reads them from GitHub on every online run |
-| `item-not-found` | (§5, #607) Check item {k} of {id}: its issue #{n} is not found | you | the active milestone closing (1) | nothing | `docs/milestones/**` | follow-up #791 |
+| `item-not-found` | (§5, #607) Check item {k} of {id}: its issue #{n} is not found | you | the active milestone closing (1) | nothing | `docs/milestones/**` | none needed: status reads it from GitHub on every online run |
 | `item-held` | (§4, #787) the close row's holds, one line each: Check item {k} of {id}: its issue is in another repository / Check #{n} (item {k} of {id}): it has a sub-issue in another repository / Finish #{p}, which names #{n} / Close #{n} (item {k} of {id}), or file what is left on it | you | the active milestone closing (1) | nothing | unknown: never offered In parallel, always in Needs attention | none needed: status reads it from the milestone file and GitHub on every online run |
 | `merge`, `review-owed`, `red-check`, `needs-shape` | (§6) | §6 | §6 | §6 | §6 | §6; `red-check` is held by the pull request's own failing check, `review-owed` by P1 `spec/unreviewed`, the rest none needed |
 
-**Backstop** (#612) is what holds the kind while it is open: the check that fails, `none needed` and why, or the
-follow-up #791, which gives the kind a deadline or records the owner's no. `KINDS` in `ci/checks/lib/owed.mjs` carries
-it as each row's `backstop`, and a test fails on a kind with none.
+**Backstop** (#612) is what holds the kind while it is open: the check that fails, `none needed` and why, the owner's no
+with the decision that records it, or the open issue that decides its deadline (`prd-approve`, #378). `KINDS` in
+`ci/checks/lib/owed.mjs` carries it as each row's `backstop`, and a test fails on a kind with none.
+
+**A line a check will fail on says so** (#791, D-064 and D-065). Before the event, its blocks words name the event the
+checks wait for: `the checks, once a milestone is active`, `the checks, once a milestone closes` or `the checks, once a
+milestone past the skeleton is active`, or the milestone itself, going active or closing. From the event on, they are
+`the checks, which stay red until this is done`. Both are rank 2, bar the register row that blocks the active milestone
+and what blocks a feature's work first (3). `nothing status tracks` is only for a line no check fails on. Status and the
+check read each kind through one reader in `ci/checks/lib/`, so they agree on what is late. These words replace the ones
+F-15 §6 quotes at the end of its lines.
+
+What each check of D-065 reads:
+
+- **K1 `question/open`**: one finding per file, naming its lines. A milestone's file is due once that milestone is active
+  or closed, and never when it was killed; a doc in `docs/features/` once a closed milestone's Contents cites one of its
+  features in an item not marked moved; any other file under `docs/`, or a feature doc with no `F-<n>` heading, once any
+  milestone is closed. A review never is. `FRAME.md` and the PRD keep `placeholder/present`. A marker its line does not
+  close counts as a question.
+- **K1 `risk/existential`**: a milestone past the skeleton, the first or a later one, is active or closed, and the risk
+  has no Result and is not due before the first. Read only where the PRD's risk table has a Resolves by column and the
+  Impact cell starts with the word. A test milestone started for that risk, or a killed one, is no such milestone. A risk
+  K1 already reports as `risk/unresolved` or `risk/overdue` is not reported twice.
+- **R1 `register/untracked`**: an S0 or S1 finding with no tracker, in a review of the PRD's current version, once a
+  milestone its Blocks cell names is closed. One that names none, or only ids no file has or a killed milestone's, is due
+  once any milestone is closed. A register with no Tracker column tracks nothing.
+- **MS1 `agent/unfilled`**: one finding naming the rows. **MS1 `id/unreadable`**: nothing else is read from that file.
 
 **The milestone a thing blocks** (#612). A thing that blocks a milestone going active or closing carries that
 milestone's id in `blocks.milestone`: `design` its milestone, `existential` the first bet, `risk-test` the shaping
@@ -231,7 +261,9 @@ milestones it holds (none once a milestone past the skeleton is underway), `regi
 names. §3 folds a thing whose every milestone is later than near. `parked` carries none: it is rank 5 and never a pick,
 and its `by M<n>` deadline is K1's to hold (its backstop), so a parked question is always listed in full.
 
-The F-15 lines keep their wording (three reviews fixed it); `decision-lines.mjs` returns each as an owed thing
+The F-15 lines keep their wording (three reviews fixed it), bar their blocks words (above) and the last sentence of the
+unreadable line: `When no event fits, an open decision takes a date, and one already made has its condition moved into the
+entry's prose.` `decision-lines.mjs` returns each as an owed thing
 whose `text` is today's line less its two closing sentences, which §1 rebuilds from `blocks` and `waits` to the same
 words. Also unblocked's PRD review and open-questions summary are dropped: the `prd-review` and `open-question`
 lines already say them (the owner, Q4).
@@ -598,7 +630,8 @@ every pick when `online` is false; three ready leaves (no shaping offered), and 
 item and an untested existential risk (the second leaf and shaping are taken, the risk is marked startable); near,
 with and without an active milestone, killed and closed ones skipped and M1.1 between M1 and M2; the fold, never a pick
 nor in `rest`, only when every milestone a thing names is later, never on an unknown, closed or killed one; and every
-kind's backstop naming a check code that check reports (#612).
+kind's backstop naming a check code that check reports (#612); and, for each kind D-064 and D-065 gave a check, status's
+line and the check just before the event and at it (#791).
 
 **Recorded GitHub answers**, `scripts/github-state.test.mjs` with a stubbed `gh` answering from
 `scripts/fixtures/github-state/*.json`, as `scripts/work-order.test.mjs` does; no test calls GitHub:
@@ -801,6 +834,12 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   progress only once your own pull request for it is open.
 - The timed run with an active milestone and sub-issues was made on a project on slipway, inside the budget; its figures
   stay out of this repository (#761).
+- K1 never fails on an existential risk when the PRD's risk table has no Resolves by column, or when the Impact cell does
+  not start with the word (#791). Status lists none of those either.
+- A review's register is read only while the review is of the PRD's current version. Moving the version drops its
+  untracked findings from status and from R1, until the next review names them.
+- A project already past one of these events goes red on its first sync, until each item is fixed or parked (D-065).
+- An open question in `dev/features/` is read by neither status nor K1: `docFiles()` reads `docs/` only.
 
 ## Acceptance
 
@@ -821,7 +860,17 @@ Given the same plan with M1 closed and M2 active
 Then  both M3 lines are listed in full, and there is no fold line
 
 Given each kind in KINDS
-Then  it has a backstop: a check, none needed and why, or #791
+Then  it has a backstop: a check, none needed and why, the owner's no in a decided decision, or #378 for the PRD's approval
+
+Given each kind D-064 or D-065 gave a check at a milestone event, just before that event (#791)
+When  node ci/status.mjs <root> and the check run
+Then  its line says which event the checks wait for, never that it blocks nothing, and the check reports nothing for it
+
+Given the same root once the event has happened
+Then  its line says the checks stay red until it is done, and the check reports the code its backstop names
+
+Given an open decision with no readable condition, and a condition status cannot read
+Then  no line offers to move an open decision's condition into prose
 
 Given two owed things where one waits on the other (an owed citation, and the review of the same feature)
 Then  only the first is in In parallel; the second is in Needs attention, waiting on the first
@@ -1114,3 +1163,6 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   sub-issues does, and §9's cases for the Close row and the other-repository hold (AR-1 to AR-5 of the 0.9 review).
 - 2026-12-16 · MODIFIED · 0.12 (#786), wording only: the 0.8 review's AR-3, AR-4 (§5), AR-6 and AR-7, the unknown-paths
   `review-unchecked` line as #784 built it, and the 0.10 review's AR-2, AR-4 (§2) and AR-5 to AR-8.
+- 2026-12-21 · MODIFIED · 0.13 (#791): each kind that waited on #791 has a check at a milestone event, the owner's no or a
+  reason it needs none (§2; D-064 and D-065), and a line a check will fail on names the event, or says the checks are red,
+  in place of "nothing status tracks" (AR-4 of F-15's 0.5 review). An open decision is no longer offered prose as a way out.
