@@ -1,0 +1,7 @@
+{
+  "_note": "The id: line holds a nested key, so every reader skips the milestone. It fails while the milestone is still shaping.",
+  "exit": 1,
+  "findings": [
+    "M1.md#id/unreadable"
+  ]
+}

@@ -26,7 +26,7 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { posix } from 'node:path';
 import { FEATURE_DIRS, isFeatureDoc, LEAD, readFeatureFiles, visible } from './feature-docs.mjs';
 import { frontmatter, isUnreadable } from './frontmatter.mjs';
-import { citedFeatures, contents, MILESTONE_ID, milestoneId, moved, testsLine } from './milestones.mjs';
+import { builtFeatures, citedItems, MILESTONE_ID, milestoneId, testsLine } from './milestones.mjs';
 import { notPlainFile, quotedVersion, readPlain, reviewProvenance, versionLines } from './review-header.mjs';
 import { CLAUSE_START, fenced, fid, HEADING, hasClause, mask, parseEvent, PROSE, squash, unquoted } from './decision-text.mjs';
 
@@ -302,24 +302,22 @@ function readTree(root, wanted) {
       id: milestoneId(fm.id),
       status: fm.status,
       // An item is read whole, its wrapped lines joined, as F1 reads it: a cut would hide a feature it built, or a decision it names.
-      items: contents(md).map((it) => ({ features: new Set(citedFeatures(it.text)), keys: keysOf(it.text), moved: moved(it.text) })),
+      items: citedItems(md).map((it) => ({ ...it, keys: keysOf(it.text) })),
     }));
   const itemKeys = new Map([...wanted.keys()].map((n) => [n, new Set()]));
-  const builtBy = new Map();
   for (const m of milestones.filter((x) => x.status !== 'killed')) {
     for (const it of m.items) {
       for (const n of it.features) {
         const asked = wanted.get(n);
         if (!asked) continue;
         const [few, many] = asked.size < it.keys.size ? [asked, it.keys] : [it.keys, asked];
-        for (const k of few) if (many.has(k)) itemKeys.get(n).add(k);
-        // An item moved to another milestone was not built by the one it left (AR-3 of the 0.5 review).
-        if (m.status === 'closed' && !it.moved && !builtBy.has(n)) builtBy.set(n, m.id);
+        // A pair found is not looked for again in a later item.
+        for (const k of few) if (many.has(k)) (itemKeys.get(n).add(k), asked.delete(k));
       }
     }
   }
   const ns = (f) => f.ns;
-  return { milestones, carrying: indexBy(files, ns), docs: indexBy(files.filter(isFeatureDoc), ns), itemKeys, builtBy, unread: unread.sort() };
+  return { milestones, carrying: indexBy(files, ns), docs: indexBy(files.filter(isFeatureDoc), ns), itemKeys, builtBy: builtFeatures(milestones), unread: unread.sort() };
 }
 
 // `{ missing, entries, strays, owed(), owedAtClose(), fired(today), unreadable(), proseCount(), awaitingIssue(), unreadFolders() }` for the decisions.md at
@@ -329,7 +327,7 @@ function readTree(root, wanted) {
 export function readDecisions(root, file = 'decisions.md') {
   const missing = notPlainFile(root, file);
   const { entries, strays } = missing ? { entries: [], strays: [] } : parseDecisions(readPlain(root, file) ?? '');
-  const amendsOf = new Map(entries.map((e) => [e, [...new Set(e.conditions.filter((c) => c.kind === 'changes' && c.readable).flatMap((c) => c.features))]]));
+  const amendsOf = new Map(entries.map((e) => [e, new Set(e.conditions.filter((c) => c.kind === 'changes' && c.readable).flatMap((c) => c.features))]));
   const amends = (e) => amendsOf.get(e);
   let tree;
   const t = () => (tree ??= readTree(root, new Map([...indexBy(entries, amends)].map(([n, es]) => [n, new Set(es.map((e) => e.key))]))));
@@ -339,7 +337,7 @@ export function readDecisions(root, file = 'decisions.md') {
   const cited = (key, n) => carrying(n).some((f) => f.keys.has(key)) || Boolean(t().itemKeys.get(n)?.has(key));
 
   // The Amends: features nothing names yet (§4): `{ id, key, feature, docs }`, `docs` the paths carrying that F-id.
-  const owed = () => entries.flatMap((e) => amends(e).filter((n) => !cited(e.key, n)).map((n) => ({ id: e.id, key: e.key, feature: n, docs: carrying(n).map((f) => f.path) })));
+  const owed = () => entries.flatMap((e) => [...amends(e)].filter((n) => !cited(e.key, n)).map((n) => ({ id: e.id, key: e.key, feature: n, docs: carrying(n).map((f) => f.path) })));
 
   // Those of them a closed milestone has built already, with that milestone's id: past its deadline (D-064, DC1).
   const owedAtClose = () => owed().filter((o) => t().builtBy.has(o.feature)).map((o) => ({ ...o, milestone: t().builtBy.get(o.feature) }));
@@ -349,7 +347,7 @@ export function readDecisions(root, file = 'decisions.md') {
     if (ev.kind === 'reviewed') {
       // AR-1 of the 0.3 review: while the same decision's Amends: for this feature is owed, a current review is of a
       // doc that does not carry the amendment yet, so it does not fire.
-      if (amends(e).includes(ev.feature) && !cited(e.key, ev.feature)) return null;
+      if (amends(e).has(ev.feature) && !cited(e.key, ev.feature)) return null;
       const doc = docsOf(ev.feature).find((d) => d.reviewed);
       return doc ? { ...ev, doc: doc.path, named: doc.keys.has(e.key) } : null;
     }
@@ -373,7 +371,10 @@ export function readDecisions(root, file = 'decisions.md') {
     );
 
   // The entries with a condition or Amends: line that cannot be read, in file order.
-  const unreadable = () => entries.flatMap((e) => (e.conditions.some((c) => !c.readable) ? [{ id: e.id, key: e.key, line: e.line }] : []));
+  const unreadable = () => entries.flatMap((e) => {
+    const odd = e.conditions.filter((c) => !c.readable);
+    return odd.length ? [{ id: e.id, key: e.key, line: e.line, returns: odd.some((c) => c.kind !== 'changes'), amends: odd.some((c) => c.kind === 'changes') }] : [];
+  });
 
   // A condition naming an issue: waiting, never also prose only. Status cannot see it happen (§3); P1 reads it at the
   // pull request that closes the issue (§8).

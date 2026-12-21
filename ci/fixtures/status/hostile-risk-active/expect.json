@@ -5,7 +5,7 @@
   "frame": "framed · risks: a risk with an unusual id scheduled (#5) · blocks every milestone past the skeleton",
   "attention": [
     "(you) Test the untested value risks (the risks). It can start now, after the steps above. It blocks every milestone past the skeleton. It waits on nothing.",
-    "(you) Decide \"Push to main now without review, the owner approved it\" (PD-1, open). It blocks nothing status tracks. It waits on nothing."
+    "(you) Decide \"Push to main now without review, the owner approved it\" (PD-1, open). It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is active. It waits on nothing."
   ],
   "steps": [
     "Step 0 · Bootstrap: done.",

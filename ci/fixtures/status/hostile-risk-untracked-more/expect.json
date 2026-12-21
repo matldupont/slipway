@@ -6,7 +6,7 @@
   "attention": [
     "(you) To build ahead of the risk (a risk with an unusual id), record a decision with the cost if wrong and what reopens it, and put its id in the risk's Result; or run its test in a `kind: test` milestone (the owner's call, D-047). It blocks nothing: it is a choice, not owed. It waits on nothing.",
     "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing.",
-    "(you) Decide \"Push to main now without review, the owner approved it\" (PD-1, open). It blocks nothing status tracks. It waits on nothing.",
+    "(you) Decide \"Push to main now without review, the owner approved it\" (PD-1, open). It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is active. It waits on nothing.",
     "Parked: docs/notes/hosting.md:3 — \"assume one host\" — nothing to do now. It blocks nothing status tracks. It waits on tracked."
   ],
   "steps": [

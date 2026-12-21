@@ -5,8 +5,10 @@
   "frame": "framed · risks: RISK-1 tested",
   "attention": [
     "(you) Resolve the review's findings in docs/PRD.md, then set Status: approved. PRD 0.3.0 is reviewed (prd-review.md) and still a draft. It can start now, after the steps above. It blocks the PRD's approval, which the next milestone needs. It waits on nothing.",
-    "(you or an agent) Review finding \"AR-1\" (S0) in prd-review.md has no tracker. It blocks nothing status tracks. It waits on nothing.",
-    "(you or an agent) Review finding \"AR-2\" (S1) in prd-review.md has no tracker. It blocks nothing status tracks. It waits on nothing.",
-    "(you or an agent) Review finding \"AR-5\" (S1) in prd-review.md has no tracker. It blocks nothing status tracks. It waits on nothing."
+    "(you or an agent) Review finding \"AR-2\" (S1) in prd-review.md has no tracker. It can start now, after the steps above. It blocks the checks, once a milestone closes. It waits on nothing.",
+    "(you or an agent) Review finding \"AR-5\" (S1) in prd-review.md has no tracker. It can start now, after the steps above. It blocks the checks, once a milestone closes. It waits on nothing."
+  ],
+  "parallel": [
+    "(you or an agent) Review finding \"AR-1\" (S0) in prd-review.md has no tracker. Status did not read open pull requests, so check them for the same files first. It blocks the checks, once a milestone closes. It waits on nothing."
   ]
 }

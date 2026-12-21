@@ -15,7 +15,9 @@ nothing is left dangling. Run it with the owner present — every answer is thei
 
 K1 refuses a framed document holding a `NEEDS CLARIFICATION`, and refuses a `PARKED` missing any of
 its three parts. Once a milestone has closed, it also refuses one with no `by M<n>`, the milestone it is due by. That
-milestone is neither closed nor killed (`process/intake.md` → Parked question). That is the whole rule: **you may proceed without an answer, but not without saying
+milestone is neither closed nor killed (`process/intake.md` → Parked question). An open question in any other document but a review fails at a milestone. In a milestone's
+file, that is once it is active. In a feature doc, it is once a milestone that built the feature has closed. Anywhere else, it is
+once any milestone has closed. That is the whole rule: **you may proceed without an answer, but not without saying
 what you are assuming, what it costs if you are wrong, and where the real answer is being chased.**
 
 ## 1 — Collect

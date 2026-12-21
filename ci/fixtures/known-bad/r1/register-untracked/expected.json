@@ -1,0 +1,10 @@
+{
+  "_note": "M1 is closed and M2 active; the PRD is a draft. named.md: AR-1 (S0) blocks M1 with no tracker; AR-2 blocks M2, not closed; AR-3 has a tracker; AR-4 is S2. unnamed.md names no milestone and its Tracker cell names none. no-column.md has no Tracker column, which tracks nothing. high.md's AR-1 has a severity that reads none of S0 to S3 (High), which counts as severe; its AR-2 does too, and has a tracker. later.md blocks only M2, and unreadable.md's register nothing can read (the owner's no, D-065): neither is a finding.",
+  "exit": 1,
+  "findings": [
+    "docs/reviews/high.md#register/untracked",
+    "docs/reviews/named.md#register/untracked",
+    "docs/reviews/no-column.md#register/untracked",
+    "docs/reviews/unnamed.md#register/untracked"
+  ]
+}

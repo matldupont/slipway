@@ -20,25 +20,27 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today as localToday } from './checks/lib/clock.mjs';
+import { unfilledRows } from './checks/lib/agent-rows.mjs';
 import { citationFor, decisionThings } from './checks/lib/decision-lines.mjs';
 import { resolveDecision } from './checks/lib/decision-ref.mjs';
 import { readDecisions, testStart } from './checks/lib/decisions.mjs';
-import { openDecisions } from './checks/lib/open-decisions.mjs';
+import { existentialRisks } from './checks/lib/first-bet.mjs';
+import { decisionDeadlines, openDecisions } from './checks/lib/open-decisions.mjs';
+import { openQuestions, questionDeadlines, readDocs } from './checks/lib/open-questions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
-import { docFiles } from './checks/lib/doc-files.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
 import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
 import { dueDate, latestReviews, readLessonReviews, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
 import { MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
-import { commentLines, replaceComments, section } from './checks/lib/markdown.mjs';
-import { appetiteClock, compareMilestones, contents, marker, MILESTONE_ID, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, milestoneKey, moved, owing, parseAppetite, readMilestones, started } from './checks/lib/milestones.mjs';
-import { KINDS, line as lineOf, thing } from './checks/lib/owed.mjs';
+import { section } from './checks/lib/markdown.mjs';
+import { appetiteClock, compareMilestones, contents, marker, MILESTONE_ID, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, moved, oddId, owing, parseAppetite, readMilestones, started } from './checks/lib/milestones.mjs';
+import { KINDS, line as lineOf, RED, RED_RESULT, thing } from './checks/lib/owed.mjs';
 import { plan } from './checks/lib/plan.mjs';
-import { readRegister, milestonesNamed } from './checks/lib/register.mjs';
+import { milestonesNamed, notCarried, readRegister, readsPrior, untrackedSevere } from './checks/lib/register.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
 import { isPrdPath, MISSING, notPlainFile, notPlainFolder, quotedVersion, readPlain, reviewProvenance, versionLines } from './checks/lib/review-header.mjs';
 import { owedReviews, readReviews } from './checks/lib/spec-review.mjs';
@@ -106,7 +108,7 @@ const printed = (a) => (typeof a === 'string' ? a : lineOf(a));
 // ---- facts
 const agent = read('AGENT.md') ?? '';
 // The AGENT.md rows only the owner can fill, still holding their `<…>` placeholder (backticked or not).
-const placeholders = [...agent.matchAll(/^\|\s*(Product name|Issue repo|GitHub project|Timezone|Domain invariants doc)[^|]*\|\s*`?</gm)].map((m) => m[1]);
+const placeholders = unfilledRows(agent);
 const bootstrapped = placeholders.length === 0;
 let packages = 0;
 let packageDirs = [];
@@ -184,6 +186,19 @@ const registers = prdReviews.map((f) => {
     return { file: f, state: 'unparsed', rows: [], hasTracker: false };
   }
 });
+// A review of an earlier PRD version, read the way R1 reads it (lib/register.mjs → readsPrior, notCarried): only its
+// severe findings with no tracker that no current review carries, and nothing else about its register.
+const priorRegisters = plainFolder('docs/reviews') && prd
+  ? readdirSync(reviewsDir).filter((f) => f.endsWith('.md') && f !== 'TEMPLATE.md' && !prdReviews.includes(f)).flatMap((f) => {
+      const text = readPlain(root, `docs/reviews/${f}`);
+      if (text === null || !readsPrior(text)) return [];
+      const { reviewed, version } = reviewProvenance(text);
+      if (!reviewed || !version || !isPrdPath(reviewed.path)) return [];
+      const r = notCarried(readRegister(text), registers.filter((x) => x.state === 'ok'));
+      return [{ file: f, ...r, rows: r.rows.filter((x) => !x.tracked && x.sev !== 'S2' && x.sev !== 'S3'), skipped: 0, hasTracker: true, prior: true }];
+    })
+  : [];
+registers.push(...priorRegisters.filter((r) => r.rows.length));
 // Each feature doc not shipped whose current version no review names (#493), the way P1 holds a pull request to one
 // (spec-review.mjs → owedReviews): one line each. A doc's id, version and path are printed only in their plain shapes; a
 // doc with no `Version:` line, or several, is said so in words.
@@ -219,7 +234,9 @@ const againText = (path, unusual = 'a document a review names (a file with an un
 };
 // What the decisions record still owes (F-15 §6): ids, event words and paths only.
 const record = readDecisions(root);
-const owedDecisions = decisionThings(record, today);
+const { milestones } = readMilestones(root);
+const anyClosed = milestones.some((m) => m.fm?.status === 'closed');
+const owedDecisions = decisionThings(record, today, { closed: anyClosed, uncited: record.owedAtClose() });
 const featureLines = owedReviews(root).map((f) => {
   const ids = f.ns.filter((n) => Number.isSafeInteger(n) && n <= 9999).slice(0, 3).map((n) => `F-${n}`).join(', ') || 'Its feature';
   const doc = named(f.path) === f.path ? f.path : `on the doc for ${ids} (a file with an unusual name)`;
@@ -239,10 +256,11 @@ const openSince = (status) => {
   const m = status.match(/^open — (week \d{1,3}|reopened \d{4}-\d{2}-\d{2})$/);
   return m ? (m[1].startsWith('week') ? `open since ${m[1]}` : `open, ${m[1]}`) : 'open';
 };
-// An id prints only in its plain shape. The reader is lib/open-decisions.mjs, which DC1 fails an overdue one from.
-const openThings = openDecisions(decisions, record.entries).map(({ id, title, status }) => owe('open-decision', { key: `open-decision:${id}` }, `${title.endsWith('?') ? 'Answer' : 'Decide'} ${quoted(title) || 'the open decision'} (${DECISION_ID.test(id) ? `${id}, ` : ''}${openSince(status)})`));
+// An id prints only in its plain shape. The reader is lib/open-decisions.mjs, which DC1 fails an overdue one from: one that
+// says when it returns never fails, and one marked reopened fails only at a milestone that starts after that date.
+const decisionBlocks = ({ deferred, after, past }) => (past ? { words: RED } : deferred ? { rank: 5, words: 'nothing until its condition happens' } : after ? { words: `the checks, once a milestone past the skeleton starts after ${after}` } : {});
+const openThings = decisionDeadlines(openDecisions(decisions, record.entries), record.entries, milestones, today).map(({ id, title, status, ...due }) => owe('open-decision', { key: `open-decision:${id}`, ...decisionBlocks(due) }, `${title.endsWith('?') ? 'Answer' : 'Decide'} ${quoted(title) || 'the open decision'} (${DECISION_ID.test(id) ? `${id}, ` : ''}${openSince(status)})`));
 
-const { milestones } = readMilestones(root);
 let decisionsByKey;
 const decisionOf = (key) => (decisionsByKey ??= new Map(record.entries.map((e) => [e.key, e]))).get(key);
 // Whether a test milestone is started, by the owner's decision, for this risk.
@@ -251,7 +269,7 @@ const ms = milestones
   .filter((m) => typeof m.fm?.id === 'string' && m.fm.id)
   .map((m) => ({ ...m.fm, status: asText(m.fm.status), kind: asText(m.fm.kind), appetite: asText(m.fm.appetite), file: m.file, md: m.md, title: (m.md.match(/^#\s+(.+)$/m) ?? [])[1] ?? m.fm.id }));
 // A milestone whose id: line holds keys under it, not text: never read as a milestone, and said so.
-const oddIds = milestones.filter((m) => m.fm?.id && typeof m.fm.id !== 'string').map((m) => owe('odd-id', { key: `odd-id:${m.file}`, files: [`docs/milestones/${m.file}`] }, `docs/milestones/${named(m.file)} has an id: line that is not text, so status skips it: write it as id: M<n>`));
+const oddIds = milestones.filter((m) => oddId(m.fm)).map((m) => owe('odd-id', { key: `odd-id:${m.file}`, files: [`docs/milestones/${m.file}`] }, `docs/milestones/${named(m.file)} has an id: line that is not text, so status skips it: write it as id: M<n>`));
 const active = ms.filter((m) => m.status === 'active');
 const cur = active[0];
 // Design before screens (F-14 §4), asked of a plan: DS1 holds the active milestone, status says what each shaping one in a
@@ -283,7 +301,7 @@ const pastSkeletonUnderway = ms.filter((m) => held(m) && (m.status === 'active' 
 const blockedByRisk = ms.filter((m) => held(m) && m.status === 'shaping').map((m) => m.id);
 // What an untested value risk holds back, in words: the `It blocks` words of its owed thing and of its sentence when no milestone is underway; an underway one is said in the sentence alone.
 const riskBlockedWords = pastSkeletonUnderway.length
-  ? 'the checks, which stay red until it has a result'
+  ? RED_RESULT
   : `${blockedByRisk.length ? `${idList(ms.filter((m) => blockedByRisk.includes(m.id)), MID, 'a milestone')} activation` : 'every milestone past the skeleton'}`;
 const riskBlocks = pastSkeletonUnderway.length
   ? `${idList(pastSkeletonUnderway, MID, 'a milestone')} underway with it untested — pnpm meta is red until it has a Result`
@@ -295,29 +313,16 @@ const milestoneRef = (m, fallback) => (MID.test(String(m.id)) ? m.id : fallback)
 const riskUnderway = pastSkeletonUnderway.length
   ? ` ${idList(pastSkeletonUnderway, MID, 'A milestone')} ${pastSkeletonUnderway.length > 1 ? 'are' : 'is'} underway with it untested, so the checks stay red until it has a result${pastSkeletonUnderway.some((m) => m.status === 'active') ? ', or until its test runs in a \`kind: test\` milestone (the owner\'s call, D-047)' : ''}.`
   : '';
-// An existential risk — any category, so K1's value gate may not cover it — whose test the PRD schedules
-// after the first milestone past the skeleton starts, or at no milestone at all. A warning, not a K1
-// finding: "existential" is the owner's word, and building ahead of it on purpose is a recorded decision.
-// The Impact cell must start with the word (`Existential: no lawful revenue`), so "not existential" is not.
-// Read only where the PRD's risk table has a Resolves by column.
-const deadlines = readDeadlines(prd);
-const idsOf = (pred) => ms.filter(pred).map((m) => milestoneId(m.id)).filter(Boolean).sort(compareMilestones);
-const skeletons = idsOf((m) => m.kind === 'skeleton');
-const bets = idsOf((m) => m.kind !== 'skeleton');
-const firstBet = bets.length ? bets[0] : skeletons.length ? `M${milestoneKey(skeletons.at(-1))[0] + 1}` : null;
-// For one risk, a test milestone started for it is not a bet: it runs the test this warning asks for (#477). A killed
-// test milestone is no bet either.
-const firstBetFor = (r) => idsOf((m) => m.kind !== 'skeleton' && !(m.kind === 'test' && (m.status === 'killed' || frees(m, r))))[0] ?? (skeletons.length ? `M${milestoneKey(skeletons.at(-1))[0] + 1}` : null);
-const existential = deadlines && firstBet !== null
-  ? risks.filter((r) => !r.tested && /^\W*existential\b/i.test(r.impact ?? '')).flatMap((r) => {
-      const d = deadlines.get((r.id ?? '').toUpperCase());
-      const firstBet = firstBetFor(r);
-      if (firstBet === null || (d?.before && compareMilestones(d.before, firstBet) <= 0)) return [];
-      const when = !d ? 'has no row in the PRD risk table' : d.before ? `resolves ${quoted(d.cell) || 'in a cell that cannot be shown'}, after ${firstBet} starts` : `resolves ${quoted(d.cell || 'blank')}, which names no milestone`;
-      const who = RID.test(String(r.id)) ? r.id : 'A risk with an unusual id';
-      return [owe('existential', { key: `existential:${RID.test(String(r.id)) ? r.id : 'unusual'}`, words: `the first bet (${firstBet}) going active`, milestone: [firstBet] }, `Existential risk: ${who} is existential and untested, and ${when}: schedule its test before ${firstBet}, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in ${RID.test(String(r.id)) ? `${r.id}'s` : 'its'} Result`)];
-    })
-  : [];
+// An existential risk (any category, so K1's value gate may not cover it) whose test the PRD schedules after the first
+// milestone past the skeleton starts, or at no milestone at all. The reader is lib/first-bet.mjs, which K1 fails one from
+// once that milestone is active; building ahead of the risk on purpose is a recorded decision.
+const existential = existentialRisks({ risks, deadlines: readDeadlines(prd), fms: milestones.filter((m) => m.fm).map((m) => m.fm), frees }).map(({ risk: r, deadline: d, firstBet, past }) => {
+  const when = !d ? 'has no row in the PRD risk table' : d.before ? `resolves ${quoted(d.cell) || 'in a cell that cannot be shown'}, after ${firstBet ?? 'a milestone past the skeleton'} starts` : `resolves ${quoted(d.cell || 'blank')}, which names no milestone`;
+  const id = RID.test(String(r.id)) ? r.id : null;
+  // Once the bet is underway, no schedule clears it: only a Result does, the owner's decision to build ahead included.
+  const fix = past ? 'record its test\'s result, or' : `schedule its test before ${firstBet}, or`;
+  return owe('existential', { key: `existential:${id ?? 'unusual'}`, ...(past ? { words: RED } : { words: `the first bet (${firstBet}) going active`, milestone: [firstBet] }) }, `Existential risk: ${id ?? 'A risk with an unusual id'} is existential and untested, and ${when}: ${fix} record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in ${id ? `${id}'s` : 'its'} Result`);
+});
 
 // A high-severity finding with no tracker, and the active or closed milestone its Blocks cell names. A cell that
 // names no milestone adds nothing.
@@ -332,30 +337,29 @@ let registerUnlisted = 0;
 let registerHot = 0;
 // `f` carries the thing's facts: the review's file, and the milestone a finding blocks when it is active.
 const say = (line, f) => (registerLeft > 0 ? (registerLeft--, registerLines.push(owe('register', { key: `register:${registerKey++}`, ...f }, line))) : registerUnlisted++);
+const ended = ms.map((m) => ({ id: milestoneId(m.id), status: m.status }));
+const waitsFor = (row) => milestonesNamed(row.blocks).map(milestoneId).filter((id) => ended.some((m) => m.id === id && m.status === 'shaping'));
+// A register nothing can read: R1 does not fail on it (D-065). A finding whose severity reads none of S0 to S3 counts as
+// severe, so R1 fails on it as on an S1 (lib/register.mjs).
+const NO_CHECK = { rank: 5, words: 'nothing status tracks' };
 for (const r of registers) {
   const of = { files: [`docs/reviews/${r.file}`] };
-  if (r.state === 'unparsed') say(`Review register in ${named(r.file)} cannot be read — no ID and Sev columns, or no finding with a severity of S0 to S3`, of);
+  if (r.state === 'unparsed') say(`Review register in ${named(r.file)} cannot be read — it has no ID and Sev columns`, { ...of, ...NO_CHECK });
   if (r.state !== 'ok') continue;
-  if (r.skipped) say(`Review register in ${named(r.file)} has ${r.skipped} finding(s) whose severity reads none of S0 to S3 — they are not counted; write each as S0, S1, S2 or S3`, of);
+  if (r.skipped) say(`Review register in ${named(r.file)} has ${r.skipped} finding(s) whose severity reads none of S0 to S3 — each counts as severe until it is written as S0, S1, S2 or S3`, { ...of, ...(r.rows.some((f) => !f.sev && !f.tracked) ? {} : NO_CHECK) });
+  // The findings R1 fails on, with what holds each (lib/register.mjs). A register with no Tracker column is one line.
+  const severe = untrackedSevere(r, ended);
   if (!r.hasTracker) {
-    say(`Review register in ${named(r.file)} has no Tracker column — no finding is reported as untracked; add the column (docs/reviews/TEMPLATE.md)`, of);
+    say(`Review register in ${named(r.file)} has no Tracker column — no finding is reported as untracked; add the column (docs/reviews/TEMPLATE.md)`, { ...of, ...(!severe.length ? NO_CHECK : severe.some((x) => x.past) ? { words: RED } : {}) });
     continue;
   }
-  const untracked = r.rows
-    .filter((f) => !f.tracked && (f.sev === 'S0' || f.sev === 'S1'))
-    .map((f) => ({
-      f,
-      held: milestonesNamed(f.blocks).flatMap((id) => {
-        const m = ms.find((x) => String(x.id).toUpperCase() === id && (x.status === 'active' || x.status === 'closed'));
-        return m ? [`${id} (${m.status})`] : [];
-      }),
-    }))
-    .sort((x, y) => (y.held.length > 0) - (x.held.length > 0) || x.f.sev.localeCompare(y.f.sev));
+  const untracked = severe
+    .map(({ row, held, past }) => ({ f: row, past, active: held.filter((m) => m.status === 'active').map((m) => m.id), held: held.map((m) => `${m.id} (${m.status})`), waits: waitsFor(row) }))
+    .sort((x, y) => (y.held.length > 0) - (x.held.length > 0) || (x.f.sev ?? 'S1').localeCompare(y.f.sev ?? 'S1'));
   const shown = untracked.slice(0, Math.max(registerLeft, 0));
-  for (const { f, held } of shown) {
-    const active_ = held.filter((h) => h.endsWith('(active)'));
-    const blocked = { ...of, milestone: milestonesNamed(f.blocks) };
-    say(`Review finding "${excerpt(f.id)}" (${f.sev}) in ${named(r.file)} has no tracker${held.length ? `; blocks ${held.join(', ')}` : ''}`, active_.length ? { ...blocked, rank: 1, words: `${active_.map((h) => h.split(' ')[0]).join(', ')} closing` } : blocked);
+  for (const { f, held, active: now, past, waits } of shown) {
+    const blocks = now.length ? { rank: 1, words: `${now.join(', ')} closing`, milestone: milestonesNamed(f.blocks) } : past ? { words: RED } : waits.length ? { words: `${waits.join(', ')} closing`, milestone: waits } : {};
+    say(`Review finding "${excerpt(f.id)}" (${f.sev ?? 'severity unread'}) in ${named(r.file)} has no tracker${held.length ? `; blocks ${held.join(', ')}` : ''}`, { ...of, ...blocks });
   }
   const rest = untracked.slice(shown.length);
   if (rest.length) {
@@ -371,23 +375,29 @@ const registerStanding = (r) => {
   return `${named(r.file)}: ${sevs.map((s) => `${s} ${r.rows.filter((f) => f.sev === s && f.tracked).length} with a tracker, ${r.rows.filter((f) => f.sev === s && !f.tracked).length} without`).join(' · ')}`;
 };
 
-// The files are docFiles()'s (lib/doc-files.mjs), the ones K1 holds parked questions in.
+// The files are docFiles()'s, read by lib/open-questions.mjs, which K1 fails the late ones from.
 // Open questions, with the question itself: a count tells nobody what to answer. Parked ones
 // (assumption + cost + tracker) are listed apart — they are decided-enough to build on.
 // Marker text, quoted through excerpt(); empty when nothing printable is left.
 const open_ = [];
 const parked_ = [];
-// What an open question in a file holds back, by file (F-17 §2): the frame or the PRD's approval, a feature's review, else nothing.
-const questionBlocks = (rel) => (rel === 'docs/product/FRAME.md' ? { rank: 2, words: 'the frame being done' } : rel === 'docs/PRD.md' ? { rank: 2, words: "the PRD's approval" } : /^(?:docs|dev)\/features\//.test(rel) ? { rank: 3, words: "the feature's review" } : { rank: 5, words: 'nothing status tracks' });
-for (const file of docFiles(root)) {
-  const raw_ = relative(root, file).split(sep).join('/');
-  const rel_ = named(relative(root, file));
-  // Comments are blanked, not removed, so line numbers hold. A marker sitting whole inside inline code is the
-  // template explaining the syntax, not a question; an escaped backtick is not code. Every span is matched so
-  // that the gap between two spans is never read as one.
-  const lines = replaceComments(readFileSync(file, 'utf8'), commentLines).split(/\r?\n/).map((l) => l.replace(/(?<!\\)`[^`\n]*`/g, (span) => (/\[(?:NEEDS CLARIFICATION|PARKED)[^\]]*\]/.test(span) ? '' : span)));
+// What an open question in a file holds back, by file (F-17 §2): the frame or the PRD's approval, a feature's review, its
+// milestone, else the checks; and the checks alone once K1 fails on it (lib/open-questions.mjs).
+const dueOf = questionDeadlines(root, milestones);
+const questionBlocks = (rel) => {
+  if (rel === 'docs/product/FRAME.md') return { words: 'the frame being done' };
+  if (rel === 'docs/PRD.md') return { words: "the PRD's approval" };
+  const { by, id, past } = dueOf(rel);
+  if (past) return { words: RED };
+  if (by === 'never') return { rank: 5, words: 'nothing status tracks' };
+  if (by === 'underway') return id ? { words: `${id} going active`, milestone: [id] } : { words: 'a milestone going active' };
+  return rel.startsWith('docs/features/') ? { rank: 3, words: "the feature's review" } : {};
+};
+for (const { path: raw_, lines } of readDocs(root)) {
+  const rel_ = named(raw_);
+  const blocks = questionBlocks(raw_);
+  for (const { line, body } of openQuestions(lines)) open_.push(owe('open-question', { key: `open-question:${raw_}:${line}`, files: [raw_], ...blocks }, `Open question: ${rel_}:${line} — ${quoted(body) || 'no question written'}`));
   lines.forEach((line, i) => {
-    for (const [, body] of line.matchAll(/\[NEEDS CLARIFICATION:?([^\]]*)\]/g)) open_.push(owe('open-question', { key: `open-question:${raw_}:${i + 1}`, files: [raw_], ...questionBlocks(raw_) }, `Open question: ${rel_}:${i + 1} — ${quoted(body) || 'no question written'}`));
     for (const [, body] of line.matchAll(/\[PARKED:([^\]]*)\]/g)) {
       const found = body.match(TRACKER)?.[0];
       // The tracker is what it waits on, in the line's last sentence; nothing is to do until it moves.
@@ -659,7 +669,7 @@ const owed = [
   ...(prd && !prdReviews.length && (owedAgain.has('docs/PRD.md') || frame === 'framed' || prdStatus !== 'draft') ? [owe('prd-review', {}, owedAgain.has('docs/PRD.md') ? againText('docs/PRD.md') : `Run /review-doc docs/PRD.md in a fresh session. PRD ${prdAt('', '')} has no adversarial review, and it needs one before it leaves draft.`)] : []),
   // While no milestone is active or closed the step 3 line is the Next line (next() above); with one, the approval is still owed.
   ...(prdStatus === 'draft' && prdReviews.length && (cur || ms.some((m) => m.status === 'closed')) ? [owe('prd-approve', {}, `Resolve the review's findings in docs/PRD.md, then set Status: approved. PRD ${prdAt('', '')} is reviewed (${prdReviews.map(named).join(', ')}) and still a draft.`)] : []),
-  ...(!bootstrapped && !step0 ? [owe('agent-rows', {}, `Fill each unfilled AGENT.md row: ${placeholders.join(', ')}. The skills read them${placeholders.includes('Timezone') ? ', and Timezone also sets when a deadline day ends' : ''}.`)] : []),
+  ...(!bootstrapped && !step0 ? [owe('agent-rows', milestones.some((m) => m.fm?.status === 'active' || m.fm?.status === 'closed') ? { words: RED } : {}, `Fill each unfilled AGENT.md row: ${placeholders.join(', ')}. The skills read them${placeholders.includes('Timezone') ? ', and Timezone also sets when a deadline day ends' : ''}.`)] : []),
   ...risksOwed,
   ...(riskNamed ? [owe('build-ahead', {}, `To build ahead of the risk (${riskNamed}), record a decision with the cost if wrong and what reopens it, and put its id in the risk's Result; or run its test in a \`kind: test\` milestone (the owner's call, D-047).`)] : []),
   ...((riskNamed || (cur && untestedValue.length)) && untracked.length ? [owe('risk-tracker', {}, 'File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md.')] : []),
@@ -716,7 +726,7 @@ L.push(...stepLines({
 L.push(`- Bootstrap: ${bootstrapped ? 'AGENT.md filled' : 'AGENT.md has placeholders'} · ${packages} workspace package(s)`);
 L.push(`- Frame: ${word(frame, ['draft', 'framed', 'missing', 'unknown'], 'in a status status cannot name')}${risks.length ? ` · risks: ${risks.map(riskState).join(', ')}${untestedValue.length ? ` · ${riskBlocks}` : ''}` : ''}`);
 L.push(`- PRD: ${prdStatusShown}${prdVersion ? ` ${prdAt('', '')}` : ''} · review: ${prdReviews.length ? prdReviews.map(named).join(', ') : 'none for this version'}${ods.length ? ` · open questions: ${ods.map((o) => (OD_ID.test(o.id) ? o.id : 'one with an unusual id') + (o.blocking ? ' (BLOCKING)' : '')).join(', ')}` : ''}`);
-for (const r of registers) if (r.state === 'ok' && r.hasTracker && r.rows.length) L.push(`- Review register: ${registerStanding(r)}`);
+for (const r of registers) if (r.state === 'ok' && r.hasTracker && r.rows.length && !r.prior) L.push(`- Review register: ${registerStanding(r)}`);
 if (cur) {
   const c = curAppetite && appetiteClock(curAppetite, today);
   const clock = c ? `day ${c.day} of ${c.of}, last day ${c.end}${c.overrun ? ' — OVERRUN' : ''}` : 'no appetite';

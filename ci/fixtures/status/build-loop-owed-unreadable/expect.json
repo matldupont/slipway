@@ -4,7 +4,7 @@
   "next": "Start item 5 of M2 in a fresh session with /log-feature M2#5. It reads \"Reminders go out the night before (F-05)\". You and an agent, one issue per session.",
   "frame": "framed · risks: RISK-1 tested",
   "attention": [
-    "(you) Open question: docs/milestones/M2-booking.md:12 — \"which walkers first?\". It blocks nothing status tracks. It waits on nothing.",
+    "(you) Open question: docs/milestones/M2-booking.md:12 — \"which walkers first?\". It can start now, after the steps above. It blocks the checks, which stay red until this is done. It waits on nothing.",
     "Owed checks (docs/milestones/M2-booking.md): run each, comment the result on its issue, then change Owed to Ran with that comment's link. An item's issue stays open until then; reopen it if it was closed.",
     "(you) #15 · item 4 · 2 owed · staging. It blocks the active milestone closing. It waits on an unknown issue, since status did not read GitHub.",
     "Failed checks (docs/milestones/M2-booking.md): fix and run each again, file the bug and name it on the Ran line, or, when the owner accepts the result, remove its line in a pull request that records that decision.",

@@ -4,6 +4,9 @@
   "next": "Shape the next bet from docs/product/metrics.md. No milestone is active or shaped. You, weekly.",
   "frame": "framed · risks: RISK-1 tested",
   "attention": [
-    "(you or an agent) Move each condition line in decisions.md under its decision's heading, which starts with the decision's id. Lines 11, 15, 17 hold conditions under no decision heading status can read, or in a heading whose id it cannot read. Otherwise correct a heading's id, or close the fence or end the heading that cut it off. It blocks nothing, because nothing reads them until then. It waits on nothing."
+    "nothing"
+  ],
+  "parallel": [
+    "(you or an agent) Move each condition line in decisions.md under its decision's heading, which starts with the decision's id. Lines 11, 15, 17 hold conditions under no decision heading status can read, or in a heading whose id it cannot read. Otherwise correct a heading's id, or close the fence or end the heading that cut it off. Status did not read open pull requests, so check them for the same files first. It blocks the checks, once a milestone closes. It waits on nothing."
   ]
 }

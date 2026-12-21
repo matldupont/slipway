@@ -1,0 +1,11 @@
+{
+  "_note": "M1 (skeleton) closed, M2 (the first bet) active, M3 shaping. RISK-1 is due before M3, after the first bet; RISK-2's deadline names no milestone; RISK-3 has no row in the PRD's table and its Impact is written bold. RISK-4 has a Result; RISK-5's Impact says not existential; RISK-6 is due before M2, already risk/overdue, and RISK-7 is a value risk, already risk/unresolved, so neither is reported twice.",
+  "exit": 1,
+  "findings": [
+    "RISK-1#risk/existential",
+    "RISK-2#risk/existential",
+    "RISK-3#risk/existential",
+    "RISK-6#risk/overdue",
+    "RISK-7#risk/unresolved"
+  ]
+}

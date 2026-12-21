@@ -73,13 +73,17 @@ function pastSkeleton(milestones) {
 // stopped by it. A date that is no real day, or is after `today`, waits for nothing (AR-8). An appetite that cannot be
 // read starts after nothing here; MS1 fails it (appetite/missing, appetite/invalid). `entries` are readDecisions()'s,
 // `milestones` readMilestones()'s, `today` clock.mjs's.
-export function overdueDecisions(open, entries, milestones, today) {
+export const overdueDecisions = (open, entries, milestones, today) => decisionDeadlines(open, entries, milestones, today).filter((o) => o.past);
+
+// The same for every open decision, so status says of each line what DC1 does with it: `past` is null until then,
+// `deferred` is whether a readable condition says when it returns, and `after` is the date it was marked reopened on, or null.
+export function decisionDeadlines(open, entries, milestones, today) {
   const past = pastSkeleton(milestones);
-  if (!past.length) return [];
-  const deferred = new Set(entries.filter((e) => e.conditions.some((c) => c.kind !== 'changes' && c.readable)).map((e) => e.line));
-  return open.filter((o) => !deferred.has(o.line)).flatMap((o) => {
-    const reopened = o.reopened && isDay(o.reopened) && o.reopened <= today ? o.reopened : null;
-    const by = reopened ? past.find((m) => typeof m.fm.appetite === 'string' && parseAppetite(m.fm.appetite)?.start > reopened) : past[0];
-    return by ? [{ ...o, past: by }] : [];
+  const conditions = new Set(entries.filter((e) => e.conditions.some((c) => c.kind !== 'changes' && c.readable)).map((e) => e.line));
+  return open.map((o) => {
+    const deferred = conditions.has(o.line);
+    const after = o.reopened && isDay(o.reopened) && o.reopened <= today ? o.reopened : null;
+    const by = after ? past.find((m) => typeof m.fm.appetite === 'string' && parseAppetite(m.fm.appetite)?.start > after) : past[0];
+    return { ...o, deferred, after, past: (!deferred && by) || null };
   });
 }

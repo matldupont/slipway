@@ -270,6 +270,7 @@ test('a long Contents item, and many items and decisions on one feature, are rea
     'one item of distinct ids, its features amended': [amending(many, (i) => `F-${i + 10}`), [list(n, (i) => `F-${i + 10} PD-${i + 100_000}`).join(' ')]],
     'one item repeating a feature many decisions amend': [amending(many, () => 'F-07'), [list(n, (i) => `F-07 PD-${i + 100_000}`).join(' ')]],
     'many items citing one feature many decisions amend': [amending(many, () => 'F-07'), list(n, (i) => `x (F-07, PD-${i + 100_000})`)],
+    'many items that each name every decision and every feature it amends': [amending(40, () => list(40, (i) => `F-${i + 10}`).join(', ')), list(n / 40, () => `x (${list(40, (i) => `F-${i + 10} PD-${i + 1}`).join(' ')})`)],
     'many items, and many decisions amending other features': [amending(many, (i) => `F-${i + 10_000}`), list(n, (i) => `x (F-${i + 10}, PD-${i + 100_000})`)],
   };
   for (const [name, [md, items]] of Object.entries(shapes)) {
@@ -282,6 +283,15 @@ test('a long Contents item, and many items and decisions on one feature, are rea
 test('an open decision is the owner\'s to answer or put off, and the fix says so', () => {
   const fix = inTree({ 'decisions.md': '## PD-1 — t *(open)*\n', 'docs/milestones/M2.md': staged('M2', 'active') }, (dir) => dc1(dir).fixes[0]);
   assert.equal(fix, "Name the event or date that brings it back on a `Reopens when:` line under its heading, or answer it: either is the owner's call (/clarify asks).");
+});
+
+test('the fix for an unreadable line is for the line it is: a condition, an Amends: line, or both', () => {
+  const fix = (md) => inTree({ 'decisions.md': `## PD-1 — t *(decided 2026-03-01)*\n\n${md}\n`, 'docs/milestones/M1.md': staged('M1', 'closed') }, (dir) => dc1(dir).fixes[0]);
+  const [condition, amends, both] = ['Reopens when: the moon is full', 'Amends: the booking page', 'Amends: the booking page\nReopens when: the moon is full'].map(fix);
+  assert.match(condition, /^Say which event or date brings it back, /);
+  assert.equal(amends, 'Name each feature it changes as `F-<n>` on its `Amends:` line, with nothing else on that line.');
+  assert.match(both, /^Name each feature it changes as `F-<n>` on its `Amends:` line, and say which event or date brings it back/);
+  for (const f of [condition, amends, both]) assert.ok(f.length <= 160, f);
 });
 
 test('an item moved to another milestone was not built by the one it left; the one it moved to counts (AR-3)', () => {
@@ -363,7 +373,7 @@ test('status lines: none without a record; the Unreadable and stray lines cap at
   const strays = Array.from({ length: 22 }, () => 'Amends: F-07').join('\n');
   const [s] = lines({ 'decisions.md': `# Decisions\n\n${strays}\n` });
   assert.match(s, /^\(you or an agent\) Move each condition line in decisions\.md under its decision's heading, .* Lines 3, 4, .*, 22 and 2 more hold conditions under no decision heading /);
-  assert.match(lines({ 'decisions.md': '# Decisions\n\nAmends: F-07\n' })[0], /Line 3 holds a condition under no decision heading .* correct a heading's id, .* nothing reads it until then\. It waits on nothing\.$/);
+  assert.match(lines({ 'decisions.md': '# Decisions\n\nAmends: F-07\n' })[0], /Line 3 holds a condition under no decision heading .* correct a heading's id, .* It blocks the checks, once a milestone closes\. It waits on nothing\.$/);
 });
 
 test('status lines: every line says who acts first, then what it blocks and what it waits on, in the writing standard\'s form, and prints no record text', () => {
