@@ -309,7 +309,7 @@ for (const { path: file, lines } of docs) {
   findings.push({
     where: `${file}#question/open`,
     detail: `${open.length > 1 ? 'Lines' : 'Line'} ${open.slice(0, 10).join(', ')}${open.length > 10 ? ` and ${open.length - 10} more` : ''} ${open.length > 1 ? 'hold open questions' : 'holds an open question'}, and ${past.id ?? 'a milestone'} is ${past.status}.`,
-    fix: 'Answer each one with the owner, or park it with what you assume, the cost if wrong and its tracker (/clarify does both).',
+    fix: "Answer each one with the owner, or park it with the owner's assumption, the cost if wrong and its tracker (/clarify does both).",
   });
 }
 

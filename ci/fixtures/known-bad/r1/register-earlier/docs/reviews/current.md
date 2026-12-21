@@ -5,7 +5,7 @@ Version line: Version: 0.4.0
 Supersedes: docs/reviews/after.md
 Supersedes: docs/reviews/before.md
 Supersedes: docs/reviews/undated.md
-Supersedes: docs/reviews/carried.md
+Supersedes: docs/reviews/same-id.md
 Review date: 2026-12-23
 
 ## Register

@@ -21,14 +21,14 @@ export function firstBetFor(r, fms, frees) {
 }
 
 // `[{ risk, deadline, firstBet, past }]`: `deadline` is readDeadlines()'s row for the risk or undefined, `firstBet` an id
-// or null, and `past` the header of a bet that is active or closed, or null. A bet later than the first counts, as a
+// or null, and `past` the header of any bet that is active or closed, or null: every bet is the first or later. A later one counts, as a
 // skipped or killed first bet does not defer the risk (as risk/overdue reads it), and so does one whose id cannot be
 // compared: what cannot be told is not let through.
 export function existentialRisks({ risks, deadlines, fms, frees }) {
   return risks.filter((r) => !r.tested && /^\W*existential\b/i.test(plain(r.impact ?? ''))).flatMap((risk) => {
     const deadline = deadlines?.get((risk.id ?? '').toUpperCase());
     const firstBet = firstBetFor(risk, fms, frees);
-    const past = fms.find((fm) => ['active', 'closed'].includes(fm.status) && isBet(fm, risk, frees) && !(compareMilestones(fm.id, firstBet) < 0)) ?? null;
+    const past = fms.find((fm) => ['active', 'closed'].includes(fm.status) && isBet(fm, risk, frees)) ?? null;
     if ((firstBet === null && !past) || (deadline?.before && firstBet !== null && compareMilestones(deadline.before, firstBet) <= 0)) return [];
     return [{ risk, deadline, firstBet, past }];
   });

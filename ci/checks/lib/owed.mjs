@@ -38,7 +38,7 @@ export const ONCE = {
 // with the decision that records it, or the open issue that decides its deadline.
 export const KINDS = {
   'prd-review': { who: 'fresh session', rank: 2, words: "the PRD's approval, which a milestone needs", files: DOCS_REVIEWS, backstop: 'R1 review/missing once the PRD leaves draft' },
-  'prd-approve': { who: 'you', rank: 2, words: "the PRD's approval, which the next milestone needs", files: ['docs/PRD.md'], backstop: 'follow-up: #378 (F1 and R1 start only once the PRD leaves draft)' },
+  'prd-approve': { who: 'you', rank: 2, words: "the PRD's approval, which the next milestone needs", files: ['docs/PRD.md'], backstop: "the owner's no (D-065): #378 decides when a PRD must leave draft, and F1 and R1 start only once it has" },
   'agent-rows': { who: 'you', rank: 2, words: ONCE.underway, files: ['AGENT.md'], backstop: 'MS1 agent/unfilled once a milestone is active or closed' },
   'risk-test': { who: 'you', rank: 2, words: 'every milestone past the skeleton', files: ['docs/product/evidence/**', 'docs/product/FRAME.md'], backstop: 'K1 risk/unresolved when a milestone past the skeleton is underway' },
   'build-ahead': { who: 'you', rank: 5, words: 'nothing: it is a choice, not owed', files: ['decisions.md', 'docs/product/FRAME.md'], backstop: 'none needed: a choice, not owed' },
@@ -77,7 +77,7 @@ export const KINDS = {
   'needs-shape': { who: 'you and an agent', rank: 3, words: "the issue's build", files: ['docs/features/**', 'dev/features/**', 'docs/milestones/**', 'decisions.md'], backstop: 'none needed: status reads it from GitHub on every online run' },
   // #607: a milestone item whose issue GitHub does not hold, and a leaf's Blocked by line naming a number it does not
   // hold or a pull request closed unmerged. Each is the owner's to correct; a leaf's line says which leaf it holds back.
-  'item-not-found': { who: 'you', rank: 1, words: CLOSING, files: ['docs/milestones/**'], backstop: 'none needed: status reads it from GitHub on every online run' },
+  'item-not-found': { who: 'you', rank: 1, words: CLOSING, files: ['docs/milestones/**'], backstop: "the owner's no (D-065): status reads it from GitHub on every online run" },
   // #787: an item the close row skips, and the line that says why: its issue or a sub-issue is in another repository, an open pull request of yours names it, or it waits behind an item that owes a check.
   'item-held': { who: 'you', rank: 1, words: CLOSING, files: null, backstop: 'none needed: status reads it from the milestone file and GitHub on every online run' },
   'blocker-unknown': { who: 'you', rank: 5, words: NOTHING, files: [], backstop: 'none needed: status reads it from GitHub on every online run' },

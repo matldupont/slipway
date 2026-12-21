@@ -196,7 +196,7 @@ in this table are the files the thing writes.
 | kind | the line today starts | who | blocks (rank) | waits on | files | backstop |
 |---|---|---|---|---|---|---|
 | `prd-review` | Run /review-doc docs/PRD.md | fresh session | the PRD's approval, which a milestone needs (2) | nothing | `docs/reviews/**` | R1 `review/missing` once the PRD leaves draft |
-| `prd-approve` | Resolve the review's findings | you | the PRD's approval, which the next milestone needs (2) | nothing | `docs/PRD.md` | follow-up #378 |
+| `prd-approve` | Resolve the review's findings | you | the PRD's approval, which the next milestone needs (2) | nothing | `docs/PRD.md` | the owner's no (D-065): #378 decides when a PRD must leave draft |
 | `agent-rows` | Fill each unfilled AGENT.md row | you | the checks, once a milestone is active (2); then red (1) | nothing | `AGENT.md` | MS1 `agent/unfilled` once a milestone is active or closed |
 | `risk-test` | (from Also unblocked) Test the untested value risks | you | what `riskBlocksSentence` names (2); red, in its own words, once a milestone past the skeleton is underway (1) | nothing | `docs/product/evidence/**`, `docs/product/FRAME.md` | K1 `risk/unresolved` when a milestone past the skeleton is underway |
 | `build-ahead` | To build ahead of the risk | you | nothing: it is a choice, not owed (5) | nothing | `decisions.md`, `docs/product/FRAME.md` | none needed: a choice, not owed |
@@ -223,12 +223,12 @@ in this table are the files the thing writes.
 | `unplannable` | (§5) Split {id} item {k} | you or an agent | nothing status tracks (5) | nothing | none | none needed: status reads it from GitHub on every online run |
 | `other-account` | (§5, #535) N pull requests from this repo's branches were opened by another account | you | nothing (5) | nothing | none | none needed: status reads it from GitHub on every online run |
 | `blocker-unknown`, `blocker-closed` | (§5, #607) Correct or remove #{n} on #{m}'s Blocked by line / #{m} is held: PR #{n} closed unmerged | you | nothing (5), in §5's words: never offered In parallel, always in Needs attention | nothing | none | none needed: status reads them from GitHub on every online run |
-| `item-not-found` | (§5, #607) Check item {k} of {id}: its issue #{n} is not found | you | the active milestone closing (1) | nothing | `docs/milestones/**` | none needed: status reads it from GitHub on every online run |
+| `item-not-found` | (§5, #607) Check item {k} of {id}: its issue #{n} is not found | you | the active milestone closing (1) | nothing | `docs/milestones/**` | the owner's no (D-065): status reads it from GitHub on every online run |
 | `item-held` | (§4, #787) the close row's holds, one line each: Check item {k} of {id}: its issue is in another repository / Check #{n} (item {k} of {id}): it has a sub-issue in another repository / Finish #{p}, which names #{n} / Close #{n} (item {k} of {id}), or file what is left on it | you | the active milestone closing (1) | nothing | unknown: never offered In parallel, always in Needs attention | none needed: status reads it from the milestone file and GitHub on every online run |
 | `merge`, `review-owed`, `red-check`, `needs-shape` | (§6) | §6 | §6 | §6 | §6 | §6; `red-check` is held by the pull request's own failing check, `review-owed` by P1 `spec/unreviewed`, the rest none needed |
 
 **Backstop** (#612) is what holds the kind while it is open: the check that fails, `none needed` and why, the owner's no
-with the decision that records it, or the open issue that decides its deadline (`prd-approve`, #378). `KINDS` in
+with the decision that records it. `KINDS` in
 `ci/checks/lib/owed.mjs` carries it as each row's `backstop`, and a test fails on a kind with none.
 
 **A line a check will fail on says so** (#791, D-064 and D-065). Before the event, its blocks words name the event the
@@ -256,9 +256,10 @@ What each check of D-065 reads:
   K1 already reports as `risk/unresolved` or `risk/overdue` is not reported twice.
 - **R1 `register/untracked`**: an S0 or S1 finding with no tracker, in a review of the PRD's current version, once a
   milestone its Blocks cell names is closed. A finding whose severity reads none of S0 to S3 (`High`, `P0`) counts as
-  severe. A review of an earlier PRD version is read too when its `Review date:` is D-065's day or later, or cannot be
-  read, for each finding no current review carries: carrying is a row of the same ID at S0, S1 or an unread severity. One that names none, or only ids no file has or a killed milestone's, is due
-  once any milestone is closed. A register with no Tracker column tracks nothing.
+  severe. One that names no milestone, or only ids no file has or a killed milestone's, is due once any milestone is
+  closed. A register with no Tracker column tracks nothing. A review of an earlier PRD version is read too when its
+  `Review date:` is D-065's day or later, or cannot be read; each of its findings clears only with a tracker in its own
+  row, since a newer review's row with the same ID may be another finding.
 - **MS1 `agent/unfilled`**: one finding naming the rows. **MS1 `id/unreadable`**: nothing else is read from that file.
 
 **The milestone a thing blocks** (#612). A thing that blocks a milestone going active or closing carries that
@@ -869,7 +870,7 @@ Given the same plan with M1 closed and M2 active
 Then  both M3 lines are listed in full, and there is no fold line
 
 Given each kind in KINDS
-Then  it has a backstop: a check, none needed and why, the owner's no in a decided decision, or #378 for the PRD's approval
+Then  it has a backstop: a check, none needed and why, or the owner's no in a decided decision
 
 Given each kind in KINDS whose backstop names a check at a milestone event, bar those whose check came before D-064,
       just before that event (#791)
@@ -1183,4 +1184,5 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   in place of "nothing status tracks" (AR-4 of F-15's 0.5 review). An open decision is no longer offered prose as a way out.
   Then the 0.13 review's findings, before it merged: a red line is rank 1 (AR-1); a review of an earlier PRD version
   written from D-065's day on is still read (AR-2); a severity nothing can read counts as severe (AR-3); Acceptance, §9's test and §2 agree (AR-4, AR-5); a missing Resolves by column no longer turns the
-  existential check off (AR-6); and AR-7 to AR-12's wording.
+  existential check off (AR-6); and AR-7 to AR-12's wording. Code review of the build: an earlier review's finding clears only with a tracker in its
+  own row, and the PRD's approval and an item GitHub does not hold are the owner's no (D-065).

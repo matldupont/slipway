@@ -40,7 +40,7 @@ import { section } from './checks/lib/markdown.mjs';
 import { appetiteClock, compareMilestones, contents, marker, MILESTONE_ID, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, moved, oddId, owing, parseAppetite, readMilestones, started } from './checks/lib/milestones.mjs';
 import { KINDS, line as lineOf, RED, RED_RESULT, thing } from './checks/lib/owed.mjs';
 import { plan } from './checks/lib/plan.mjs';
-import { milestonesNamed, notCarried, readRegister, readsPrior, untrackedSevere } from './checks/lib/register.mjs';
+import { milestonesNamed, readRegister, readsPrior, untrackedSevere } from './checks/lib/register.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
 import { isPrdPath, MISSING, notPlainFile, notPlainFolder, quotedVersion, readPlain, reviewProvenance, versionLines } from './checks/lib/review-header.mjs';
 import { owedReviews, readReviews } from './checks/lib/spec-review.mjs';
@@ -186,15 +186,15 @@ const registers = prdReviews.map((f) => {
     return { file: f, state: 'unparsed', rows: [], hasTracker: false };
   }
 });
-// A review of an earlier PRD version, read the way R1 reads it (lib/register.mjs → readsPrior, notCarried): only its
-// severe findings with no tracker that no current review carries, and nothing else about its register.
+// A review of an earlier PRD version, read the way R1 reads it (lib/register.mjs → readsPrior): only its severe
+// findings with no tracker, and nothing else about its register.
 const priorRegisters = plainFolder('docs/reviews') && prd
   ? readdirSync(reviewsDir).filter((f) => f.endsWith('.md') && f !== 'TEMPLATE.md' && !prdReviews.includes(f)).flatMap((f) => {
       const text = readPlain(root, `docs/reviews/${f}`);
       if (text === null || !readsPrior(text)) return [];
       const { reviewed, version } = reviewProvenance(text);
       if (!reviewed || !version || !isPrdPath(reviewed.path)) return [];
-      const r = notCarried(readRegister(text), registers.filter((x) => x.state === 'ok'));
+      const r = readRegister(text);
       return [{ file: f, ...r, rows: r.rows.filter((x) => !x.tracked && x.sev !== 'S2' && x.sev !== 'S3'), skipped: 0, hasTracker: true, prior: true }];
     })
   : [];
@@ -316,8 +316,9 @@ const riskUnderway = pastSkeletonUnderway.length
 // An existential risk (any category, so K1's value gate may not cover it) whose test the PRD schedules after the first
 // milestone past the skeleton starts, or at no milestone at all. The reader is lib/first-bet.mjs, which K1 fails one from
 // once that milestone is active; building ahead of the risk on purpose is a recorded decision.
-const existential = existentialRisks({ risks, deadlines: readDeadlines(prd), fms: milestones.filter((m) => m.fm).map((m) => m.fm), frees }).map(({ risk: r, deadline: d, firstBet, past }) => {
-  const when = !d ? 'has no row in the PRD risk table' : d.before ? `resolves ${quoted(d.cell) || 'in a cell that cannot be shown'}, after ${firstBet ?? 'a milestone past the skeleton'} starts` : `resolves ${quoted(d.cell || 'blank')}, which names no milestone`;
+const prdDeadlines = readDeadlines(prd);
+const existential = existentialRisks({ risks, deadlines: prdDeadlines, fms: milestones.filter((m) => m.fm).map((m) => m.fm), frees }).map(({ risk: r, deadline: d, firstBet, past }) => {
+  const when = !prdDeadlines ? 'nothing in the PRD schedules its test (no Resolves by column)' : !d ? 'has no row in the PRD risk table' : d.before ? `resolves ${quoted(d.cell) || 'in a cell that cannot be shown'}, after ${firstBet ?? 'a milestone past the skeleton'} starts` : `resolves ${quoted(d.cell || 'blank')}, which names no milestone`;
   const id = RID.test(String(r.id)) ? r.id : null;
   // Once the bet is underway, no schedule clears it: only a Result does, the owner's decision to build ahead included.
   const fix = past ? 'record its test\'s result, or' : `schedule its test before ${firstBet}, or`;
@@ -350,7 +351,7 @@ for (const r of registers) {
   // The findings R1 fails on, with what holds each (lib/register.mjs). A register with no Tracker column is one line.
   const severe = untrackedSevere(r, ended);
   if (!r.hasTracker) {
-    say(`Review register in ${named(r.file)} has no Tracker column — no finding is reported as untracked; add the column (docs/reviews/TEMPLATE.md)`, { ...of, ...(!severe.length ? NO_CHECK : severe.some((x) => x.past) ? { words: RED } : {}) });
+    say(`Review register in ${named(r.file)} has no Tracker column — none of its findings counts as tracked; add the column (docs/reviews/TEMPLATE.md)`, { ...of, ...(!severe.length ? NO_CHECK : severe.some((x) => x.past) ? { words: RED } : {}) });
     continue;
   }
   const untracked = severe

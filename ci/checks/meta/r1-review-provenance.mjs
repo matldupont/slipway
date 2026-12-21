@@ -29,7 +29,7 @@
 //                               from). No Tracker column tracks nothing. A register nothing can read is a status line only.
 //                               A severity that reads none of S0 to S3 counts as severe. A review of an earlier PRD
 //                               version written on or after D-065's day, or with no readable Review date, is read too,
-//                               for the findings no current review carries (readsPrior(), notCarried()).
+//                               each finding clearing only with a tracker in its own row (readsPrior()).
 //
 // WHY: a review written from conversation memory rather than the file cites values the
 // document no longer holds, and re-raises findings that were already applied. A
@@ -83,7 +83,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { excerpt, report, UNSAFE } from '../lib/report.mjs';
 import { milestoneId, readMilestones } from '../lib/milestones.mjs';
-import { notCarried, readRegister, readsPrior, untrackedSevere } from '../lib/register.mjs';
+import { readRegister, readsPrior, untrackedSevere } from '../lib/register.mjs';
 import { docLines, isPrdPath, MAX_LINE, MISSING, notPlainFile, quotedVersion, readings, readPlain, reviewProvenance, versionLines } from '../lib/review-header.mjs';
 
 const root = process.argv[2] ?? '.';
@@ -274,17 +274,14 @@ if (prd && prdStatus !== 'draft' && reviewedPrd.length === 0) {
 }
 
 const ended = reviewedPrd.length || priorPrd.length ? readMilestones(root).milestones.filter((m) => m.fm).map((m) => ({ id: milestoneId(m.fm.id), status: m.fm.status })) : [];
-const current = reviewedPrd.map((rel) => readRegister(readPlain(root, rel) ?? ''));
-const prior = priorPrd.map((rel) => [rel, readPlain(root, rel) ?? '']).filter(([, md]) => readsPrior(md)).map(([rel, md]) => [rel, notCarried(readRegister(md), current)]);
-for (const [rel, register, earlier] of [...reviewedPrd.map((rel, i) => [rel, current[i], false]), ...prior.map(([rel, r]) => [rel, r, true])]) {
+for (const rel of [...reviewedPrd, ...priorPrd.filter((r) => readsPrior(readPlain(root, r) ?? ''))]) {
+  const register = readRegister(readPlain(root, rel) ?? '');
   const late = untrackedSevere(register, ended).filter((f) => f.past);
   if (!late.length) continue;
   findings.push({
     where: `${rel}#register/untracked`,
     detail: `${late.length} severe finding${late.length > 1 ? 's' : ''} in its register ${late.length > 1 ? 'have' : 'has'} no tracker, and ${late[0].past.id ?? 'a milestone'} is closed.`,
-    fix: earlier
-      ? "Name what tracks each one in its Tracker column, or carry it into the register of the review of the PRD's current version."
-      : register.hasTracker
+    fix: register.hasTracker
       ? 'Name the issue or decision that tracks each one in the Tracker column (`pnpm status` lists them).'
       : 'Add a Tracker column to its register, and name in it the issue or decision that tracks each one.',
   });

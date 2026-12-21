@@ -47,7 +47,8 @@ anything but an open issue (a pull request, whose `url` holds `/pull/`, included
 evidence, and one `pnpm meta` cannot see. Each parked question whose `by` names this milestone is answered in this pull
 request, or the owner names a later milestone for its `by`. The frame check (`K1`) fails one due by a closed milestone
 (`process/intake.md` → Parked question). Closing also fails what `pnpm status` lists as due "once a milestone closes" or
-as this milestone closing: settle each of those lines in this pull request.
+as this milestone closing, and each owed citation and open question in a feature doc this milestone built: settle each
+of those lines in this pull request.
 
 ## 3. Write the retro — from the record, not memory
 

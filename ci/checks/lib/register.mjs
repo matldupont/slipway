@@ -80,20 +80,16 @@ export function untrackedSevere(register, milestones) {
 }
 
 // A review of an earlier PRD version (AR-2 of F-17 0.13's review, D-065). Moving the PRD's version must not drop its
-// untracked severe findings, so R1 and status still read such a review when it was written on or after CARRY_SINCE, the
+// untracked severe findings, so R1 and status still read such a review when it was written on or after PRIOR_SINCE, the
 // day D-065 was decided (scripts/plan.test.mjs holds the two equal), or when its `Review date:` cannot be read: what cannot
-// be told is not let through. Older reviews are not read, so a sync turns no project red on findings nobody planned.
-export const CARRY_SINCE = '2026-12-21';
+// be told is not let through. Each of its findings clears only with a tracker in its own row: a newer review's row with the
+// same ID is no proof of the same finding, since every review numbers from AR-1 (round 1 of #820's review). Older reviews
+// are not read, so a sync turns no project red on findings nobody planned.
+export const PRIOR_SINCE = '2026-12-21';
 const REVIEW_DATE = /^Review date:[ \t]*(\d{4}-\d{2}-\d{2})(?!\d)/m;
 const isDay = (d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; };
 export function readsPrior(md) {
   const head = md.split(/^## /m)[0];
   const d = head.match(REVIEW_DATE)?.[1];
-  return !d || !isDay(d) || d >= CARRY_SINCE;
-}
-// The rows of an earlier version's register still owed: those no current review carries. A current review carries a finding
-// when its register has a row with the same ID whose severity is S0, S1 or unread, so that row is checked in its place.
-export function notCarried(prior, current) {
-  const carried = new Set(current.flatMap((r) => r.rows.filter((x) => x.sev !== 'S2' && x.sev !== 'S3').map((x) => x.id)));
-  return { ...prior, rows: prior.rows.filter((row) => !carried.has(row.id)) };
+  return !d || !isDay(d) || d >= PRIOR_SINCE;
 }

@@ -13,7 +13,7 @@ import test from 'node:test';
 import { unfilledRows } from '../ci/checks/lib/agent-rows.mjs';
 import { existentialRisks } from '../ci/checks/lib/first-bet.mjs';
 import { openQuestions, questionDeadlines } from '../ci/checks/lib/open-questions.mjs';
-import { CARRY_SINCE, notCarried, readRegister, readsPrior, untrackedSevere } from '../ci/checks/lib/register.mjs';
+import { PRIOR_SINCE, readRegister, readsPrior, untrackedSevere } from '../ci/checks/lib/register.mjs';
 import { placeholderText } from '../ci/checks/lib/markdown.mjs';
 import { STEPS } from '../ci/checks/lib/steps.mjs';
 import { form, isKey, KIND_ORDER, KINDS, line, ownerBusy, thing, WHO } from '../ci/checks/lib/owed.mjs';
@@ -297,7 +297,7 @@ test('the file sets the kinds write are the wide ones: a narrower set lets a pic
 test('every kind names its backstop: a check, none needed and why, the owner\'s no, or the open issue that decides its deadline', () => {
   for (const [kind, k] of Object.entries(KINDS)) {
     assert.equal(typeof k.backstop, 'string', kind);
-    assert.match(k.backstop, /^(?:none needed: \S|follow-up: #378\b|the owner's no \(D-\d+\): \S|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+    assert.match(k.backstop, /^(?:none needed: \S|the owner's no \(D-\d+\): \S|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
     // A recorded no names a decision that is in the record, and decided.
     for (const [, no] of k.backstop.matchAll(/the owner's no \((D-\d+)\)/g)) assert.ok(resolveDecision(readFileSync('decisions.md', 'utf8'), no, { decided: true }).ok, `${kind}: ${no} is not a decided decision`);
     // A named check reports each code it is said to hold the kind with: a segment is `{ID} {code}[ and {code}]…`.
@@ -516,6 +516,7 @@ test('an existential risk: the word starts the Impact cell, a killed or started 
     inTree({ 'docs/product/FRAME.md': frame, ...ms, ...(prd ? { 'docs/PRD.md': prd } : {}) }, (dir) => {
       assert.ok(codes(dir, 'k1-frame').includes('risk/existential'), `${prd ? 'no column' : 'no PRD'}: ${codes(dir, 'k1-frame')}`);
       assert.ok(lineOf(dir, 'Existential risk')?.includes(RED), lineOf(dir, 'Existential risk'));
+      assert.ok(lineOf(dir, 'Existential risk').includes('nothing in the PRD schedules its test'), 'it says why, never that the row is missing');
     });
   }
 });
@@ -533,17 +534,15 @@ test('an untracked severe finding is held by the milestone it names, else by any
 
 test('a review of an earlier PRD version is read when written on or after the day of D-065, or when its date cannot be read', () => {
   const decided = readFileSync('decisions.md', 'utf8').match(/^## D-065 — .*\*\(decided (\d{4}-\d{2}-\d{2})\)\*$/m)?.[1];
-  assert.equal(CARRY_SINCE, decided, "the day R1 starts reading earlier reviews is D-065's own");
+  assert.equal(PRIOR_SINCE, decided, "the day R1 starts reading earlier reviews is D-065's own");
   const dated = (d) => `# R\n\nReviewed: docs/PRD.md @ a\n${d === null ? '' : `Review date: ${d}\n`}\n## Register\n`;
   assert.deepEqual(['2026-12-20', '2026-12-21', '2027-01-02', null, 'soon', '2026-02-30', '2026-12-210'].map((d) => readsPrior(dated(d))), [false, true, true, true, true, true, true]);
   assert.equal(readsPrior(`${dated(null)}\nReview date: 2026-01-01\n`), true, 'a date below the header is not the review\'s');
-  const kept = notCarried(readRegister(REVIEW('| AR-1 | a | S0 | o | M1 | |\n| AR-2 | b | S1 | o | M1 | |\n| AR-3 | c | S1 | o | M1 | |')), [readRegister(REVIEW('| AR-1 | x | S1 | o | M1 | #4 |\n| AR-2 | y | S3 | o | M1 | |\n| AR-3 | z | High | o | M1 | |'))]);
-  assert.deepEqual(kept.rows.map((r) => r.id), ['AR-2'], 'an S3 of the same id carries nothing');
   // Status lists what R1 fails, file by file, on the known-bad fixture.
   const dir = 'ci/fixtures/known-bad/r1/register-earlier';
   const out = spawnSync(process.execPath, ['ci/status.mjs', dir], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: '2026-12-24', CI: '' } }).stdout;
-  const listed = ['after.md', 'before.md', 'undated.md', 'carried.md', 'current.md'].filter((f) => out.split('\n').some((l) => l.includes('Review finding') && l.includes(f)));
-  assert.deepEqual(listed, ['after.md', 'undated.md']);
+  const listed = ['after.md', 'before.md', 'undated.md', 'same-id.md', 'current.md'].filter((f) => out.split('\n').some((l) => l.includes('Review finding') && l.includes(f)));
+  assert.deepEqual(listed, ['after.md', 'undated.md', 'same-id.md'], 'a newer row with the same ID clears nothing');
 });
 
 test('a register with no Tracker column says what its severe findings do, and nothing when it has none', () => {
