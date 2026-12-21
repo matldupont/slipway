@@ -23,7 +23,7 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { posix } from 'node:path';
 import { FEATURE_DIRS, isFeatureDoc, LEAD, readFeatureFiles, visible } from './feature-docs.mjs';
 import { frontmatter, isUnreadable } from './frontmatter.mjs';
-import { citedFeatures, contents, MILESTONE_ID, milestoneId, testsLine } from './milestones.mjs';
+import { citedFeatures, contents, MILESTONE_ID, milestoneId, moved, testsLine } from './milestones.mjs';
 import { notPlainFile, quotedVersion, readPlain, reviewProvenance, versionLines } from './review-header.mjs';
 import { CLAUSE_START, fenced, fid, HEADING, hasClause, mask, parseEvent, PROSE, squash, unquoted } from './decision-text.mjs';
 
@@ -296,7 +296,7 @@ function readTree(root) {
     .map(({ md, fm }) => ({
       id: milestoneId(fm.id),
       status: fm.status,
-      items: contents(md).map((it) => ({ features: citedFeatures(it.text.slice(0, MAX)), keys: keysOf(it.text.slice(0, MAX)) })),
+      items: contents(md).map((it) => ({ features: citedFeatures(it.text.slice(0, MAX)), keys: keysOf(it.text.slice(0, MAX)), moved: moved(it.text) })),
     }));
   const itemKeys = new Map();
   for (const m of milestones.filter((x) => x.status !== 'killed')) {
@@ -330,10 +330,11 @@ export function readDecisions(root, file = 'decisions.md') {
   // The Amends: features nothing names yet (§4): `{ id, key, feature, docs }`, `docs` the paths carrying that F-id.
   const owed = () => entries.flatMap((e) => amends(e).filter((n) => !cited(e.key, n)).map((n) => ({ id: e.id, key: e.key, feature: n, docs: carrying(n).map((f) => f.path) })));
 
-  // Those of them a closed milestone has built already, with that milestone's id: past its deadline (D-064, DC1).
+  // Those of them a closed milestone has built already, with that milestone's id: past its deadline (D-064, DC1). An item
+  // moved to another milestone was not built by the one it left (AR-3 of the 0.5 review).
   const owedAtClose = () =>
     owed().flatMap((o) => {
-      const m = t().milestones.find((x) => x.status === 'closed' && x.items.some((it) => it.features.includes(o.feature)));
+      const m = t().milestones.find((x) => x.status === 'closed' && x.items.some((it) => !it.moved && it.features.includes(o.feature)));
       return m ? [{ ...o, milestone: m.id }] : [];
     });
 

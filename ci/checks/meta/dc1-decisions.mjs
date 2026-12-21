@@ -15,8 +15,10 @@
 //                                           cites none, or says there is no such item
 //   decisions.md#decision/open/<id>         exit 1: an open decision with no readable Reopens when: or Closes when:, once a
 //                                           milestone past the skeleton is active or closed. One marked `open — reopened
-//                                           YYYY-MM-DD` waits for such a milestone whose appetite starts after that date
-//   decisions.md#decision/uncited/<id>/<F-n>  exit 1: an Amends: feature nothing names, once a milestone that builds it closed
+//                                           YYYY-MM-DD` waits for such a milestone whose appetite starts after that date, when
+//                                           it is a real day and not after today. An id over nine digits prints as line-<n>
+//   decisions.md#decision/uncited/<id>/<F-n>  exit 1: an Amends: feature nothing names, once a milestone that builds it closed (a moved
+//                                           item does not count)
 //   decisions.md#decision/unreadable/<id>   a condition or Amends: line status cannot read, the entries status groups in its
 //                                           Unreadable line: a warning, and exit 1 once any milestone is closed
 //   decisions.md#decision/stray             condition lines under no decision, by line number: the same two steps
@@ -33,6 +35,7 @@
 //
 //   node ci/checks/meta/dc1-decisions.mjs <root>
 
+import { today as localToday } from '../lib/clock.mjs';
 import { fid, readDecisions } from '../lib/decisions.mjs';
 import { citedFeatures, contents, milestoneId, readMilestones } from '../lib/milestones.mjs';
 import { openDecisions, overdueDecisions } from '../lib/open-decisions.mjs';
@@ -76,7 +79,7 @@ for (const e of record.entries) {
 
 // What the record still owes, each at its milestone event (D-064). A milestone is named by its id in its plain shape.
 const at = (m) => milestoneId(m.fm.id) ?? 'A milestone';
-for (const o of overdueDecisions(openDecisions(readPlain(root, 'decisions.md') ?? ''), record.entries, milestones)) {
+for (const o of overdueDecisions(openDecisions(readPlain(root, 'decisions.md') ?? '', record.entries), record.entries, milestones, localToday(root))) {
   findings.push({
     where: `decisions.md#decision/open/${o.id}`,
     detail: `A decision (line ${o.line}) is still open and does not say when it returns, and ${at(o.past)} is ${o.past.fm.status}.`,
@@ -104,7 +107,7 @@ const late = milestones.some((m) => m.fm?.status === 'closed') ? findings : warn
 late.push(...record.unreadable().map((u) => ({
   where: `decisions.md#decision/unreadable/${u.id}`,
   detail: `A decision (line ${u.line}) has a condition or Amends: line that status cannot read.`,
-  fix: "Say what brings it back in the form status reads, or move a condition no event fits into the entry's prose.",
+  fix: "Say what brings it back in the form status reads, a date if no event fits, or move it into the entry's prose if the decision is already made.",
 })));
 if (record.strays.length) {
   const n = record.strays.length;

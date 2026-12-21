@@ -42,7 +42,9 @@ For each question, in the order they block things (frame before PRD before evide
    - **Answered** → write it into the text, delete the marker. If it rules something out for good,
      add a line to `decisions.md` (an ID, the next free one: `process/intake.md` → Next free number; why, consequences), with an `Amends: F-<n>` line when it changes a
      feature and a `Reopens when:` or `Closes when:` line when something should bring it back or end it. A heading clause no event fits is
-     removed from the heading, and the condition kept as body prose beneath, where the sync note counts it. A re-read
+     removed from the heading, and the condition kept as body prose beneath, where the sync note counts it. That exit is
+     for a decision already made. An open one gets an event or a date (`Reopens when: <yyyy-mm-dd> passes`), never prose
+     alone: the checks fail an open decision with no such line once a milestone past the skeleton is active. A re-read
      that leaves the decision open writes `open — reopened YYYY-MM-DD` as the heading's status and
      `Reopened YYYY-MM-DD: open again` in place of the condition.
    - **Parked** → rewrite as `[PARKED: … · assume: … · if wrong: … · <ref> · by M<n>]`, `M<n>` the milestone the
@@ -52,7 +54,8 @@ For each question, in the order they block things (frame before PRD before evide
    - **Blocking** → leave it as `NEEDS CLARIFICATION` and say plainly that the frame cannot be
      finished until someone answers it. Do not invent an assumption to unblock the check.
 4. **Every parked question gets a tracker before you move on**: an existing issue, a new one, or a
-   PRD `OD-` / `decisions.md` `PD-` entry when it is a decision rather than a task. With no existing
+   PRD `OD-` / `decisions.md` `PD-` entry when it is a decision rather than a task. A `PD-` entry that tracks a parked
+   question carries `Reopens when: M<n> is active`, the milestone of its `by M<n>`, or a date before then. With no existing
    one, offer to file it now — `/log-followup` with the parent, or, in a fresh folder (`mktemp -d`, its path
    written out), write with the file tool, never `echo`, the question to `{dir}/title.txt` and its file:line, the
    assumption, the cost if wrong and what it blocks to `{dir}/issue.md`, in the issue form's shape

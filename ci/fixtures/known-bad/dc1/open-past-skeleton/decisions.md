@@ -17,3 +17,23 @@ Reopened 2026-01-20: open again
 ## PD-4 — Group size *(open — reopened 2026-02-10)*
 
 Reopened 2026-02-10: open again
+
+### PD-5 — Leash length *(open — week 1)*
+
+A heading of level three is a decision too.
+
+## PD-6: Walk length *(open — week 1)*
+
+A colon after the id.
+
+## PD-7 — Rain plan *(Open — week 1)*
+
+A capital letter.
+
+## PD-8 — Late pickup *(open — week 1 (see PD-2))*
+
+A bracket inside the status.
+
+## PD-9 - Key safe *(open — week 1)*
+
+A hyphen after the id.

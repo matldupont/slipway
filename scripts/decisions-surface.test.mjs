@@ -7,13 +7,14 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decisionLines } from '../ci/checks/lib/decision-lines.mjs';
 import { parseDecisions, readDecisions } from '../ci/checks/lib/decisions.mjs';
+import { openDecisions } from '../ci/checks/lib/open-decisions.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DC1 = join(SRC, 'ci/checks/meta/dc1-decisions.mjs');
@@ -29,8 +30,8 @@ const inTree = (files, fn) => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
-const dc1 = (dir) => {
-  const r = spawnSync(process.execPath, [DC1, dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1' } });
+const dc1 = (dir, env = {}) => {
+  const r = spawnSync(process.execPath, [DC1, dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1', ...env } });
   const json = JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('@@json ')).slice(7));
   return { exit: r.status, findings: json.findings.map((f) => f.where), warnings: json.warnings.map((w) => w.where), details: json.findings.map((f) => f.detail), fixes: json.findings.map((f) => f.fix), out: r.stdout };
 };
@@ -143,7 +144,7 @@ test('DC1 warns on an unreadable condition and stays green before a milestone cl
   assert.deepEqual([r.exit, r.findings, r.warnings], [0, [], ['decisions.md#decision/unreadable/PD-1']]);
   assert.equal(/SECRET/.test(r.out), false);
   assert.match(r.out, /A decision \(line 1\) has a condition or Amends: line that status cannot read\./);
-  assert.match(r.out, /Fix: Say what brings it back in the form status reads/);
+  assert.match(r.out, /Fix: Say what brings it back in the form status reads, a date if no event fits, or move it into the entry's prose if the decision is already made\./);
 });
 
 // D-064 (#791): what the record owes fails at a milestone event. The fixtures under known-bad/dc1 pin each red; these pin
@@ -193,6 +194,45 @@ test('DC1 waits for a reopened decision until a milestone whose appetite starts 
   assert.deepEqual(at(md, staged('M2', 'closed'), staged('M3', 'shaping', { appetite: '2026-03-02..2026-03-27' }))[0], []);
   assert.deepEqual(at(md, staged('M2', 'closed'), staged('M3', 'active', { appetite: '2026-02-10..2026-03-27' }))[0], []);
   assert.deepEqual(at(md, staged('M2', 'closed'), staged('M3', 'active', { appetite: '2026-02-11..2026-03-27' }))[0], red);
+});
+
+test('a reopened date that is no real day, or is after today, is no exemption; today itself is one (AR-8)', () => {
+  const found = (date) => inTree({ 'decisions.md': `## PD-1 — t *(open — reopened ${date})*\n`, 'docs/milestones/M2.md': staged('M2', 'active') }, (dir) => dc1(dir, { CHECK_TODAY: '2026-03-10' }).findings);
+  for (const date of ['2026-03-10', '2026-02-10']) assert.deepEqual(found(date), [], date);
+  for (const date of ['2026-03-11', '2099-01-01', '2026-02-30', '2026-02-99']) assert.deepEqual(found(date), ['decisions.md#decision/open/PD-1'], date);
+});
+
+// AR-1 of the 0.5 review: open is read from the record's entries, so a heading written another way never passes in silence.
+const SHAPES = ['### PD-1 — t *(open — week 1)*', '## PD-1: t *(open — week 1)*', '## PD-1 — t *(Open — week 1)*', '## PD-1 — t *(open — week 1 (see D-005))*', '## PD-1 - t *(open — week 1)*', '## PD-1 t *( open)*', '## PD-1 — t *(open — week 1', '## PD-1 — A *(design)* step *(open)*', `## PD-1 — ${'x'.repeat(600)} *(open)*`];
+
+test('DC1 and status both read an open decision whatever its heading level, mark, case or inner bracket', () => {
+  for (const h of SHAPES) assert.deepEqual(at(`${h}\n`, staged('M2', 'active'))[0], ['decisions.md#decision/open/PD-1'], h.slice(0, 80));
+  for (const h of ['## PD-1 — t *(decided 2026-03-01)*', '## PD-1 — t *(accepted)*', '## PD-1 — t, still open', '## PD1 — t *(open)*', '## Notes *(open)*']) assert.deepEqual(at(`${h}\n`, staged('M2', 'active'))[0], [], h);
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-surface-'));
+  try {
+    cpSync(join(SRC, 'ci/fixtures/status/decisions-control'), dir, { recursive: true });
+    writeFileSync(join(dir, 'decisions.md'), SHAPES.map((h, i) => h.replace('PD-1', `PD-${i + 1}`)).join('\n\n'));
+    const out = spawnSync(process.execPath, [join(SRC, 'ci/status.mjs'), dir], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: '2026-03-10' } }).stdout;
+    SHAPES.forEach((h, i) => assert.match(out, new RegExp(`\\(you\\) Decide "[^"]+" \\(PD-${i + 1}, open`), h.slice(0, 80)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the title and status of an open decision are as written; an id over nine digits is listed by its line', () => {
+  const read = (md) => openDecisions(md, parseDecisions(md).entries).map(({ id, title, status }) => [id, title, status]);
+  assert.deepEqual(read('## PD-3 — Which map — ours? *(open — week 1)*\n\n### PD-4: Cash *(Open — week 2 (see D-005))*\n'), [['PD-3', 'Which map — ours?', 'open — week 1'], ['PD-4', 'Cash', 'Open — week 2 (see D-005)']]);
+  const long = `# x\n\n## PD-${'1'.repeat(2000)} — t *(open)*\n`;
+  assert.deepEqual(read(long), [['line-3', 't', 'open']]);
+  const r = inTree({ 'decisions.md': long, 'docs/milestones/M2.md': staged('M2', 'active') }, (dir) => dc1(dir));
+  assert.deepEqual([r.findings, r.out.includes('1111111111')], [['decisions.md#decision/open/line-3'], false]);
+});
+
+test('an item moved to another milestone was not built by the one it left; the one it moved to counts (AR-3)', () => {
+  const md = '## PD-1 — t *(decided 2026-03-01)*\n\nAmends: F-07\n';
+  const m2 = staged('M2', 'closed', { items: ['x (F-07) · moved to M3#1'] });
+  for (const s of ['shaping', 'active']) assert.deepEqual(at(md, m2, staged('M3', s, { items: ['x (F-07)'] }))[0], [], s);
+  assert.deepEqual(at(md, m2, staged('M3', 'closed', { items: ['x (F-07)'] }))[0], ['decisions.md#decision/uncited/PD-1/F-07']);
 });
 
 test('DC1 fails an uncited amendment once a milestone that builds the feature is closed; a citation clears it', () => {

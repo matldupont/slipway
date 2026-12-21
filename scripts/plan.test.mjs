@@ -289,6 +289,7 @@ test('every kind names its backstop: a check, none needed and why, the owner\'s 
       for (const [code] of segment.matchAll(/\b[a-z]+\/[a-z-]+\b/g)) assert.ok(source.includes(code), `${kind}: ${id} reports no ${code}`);
     }
   }
+  assert.match(KINDS['decision-reopens'].backstop, /for an issue event only; follow-up: #818 for the other events$/, 'P1 holds issue events only');
   assert.match(KINDS.parked.backstop, /^K1 parked\/deadline/);
 });
 

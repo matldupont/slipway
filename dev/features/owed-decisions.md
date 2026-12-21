@@ -556,6 +556,16 @@ other people's text: one it cannot read is counted as unreadable, never passed a
 - P1 compares a closing word's repository as it compares "leaves open": a sentence with no repository may name the pull
   request's own, so a bare `#12` condition meets `Closes other/app#12` too. The finding is cleared by writing the outcome,
   or by naming the repository in the condition (`acme/app#12 lands`).
+- Six limits from the 0.5 review (`docs/reviews/2026-12-21-owed-decisions-0.5.md`). The Contract text behind them waits for 0.6 (#492):
+  - §2 says status reads open decisions more narrowly than the reader does. The code no longer does: both take them from
+    §2's entries, whatever the heading's level, mark, case or inner bracket, and §5's fixture row does not list those cases.
+  - §5's `decision/uncited` row counts every Contents item citing the feature. The check leaves out one marked as moved.
+  - Status still says that an open decision, an unreadable condition and a stray line block nothing, also once DC1 fails
+    them. #791's second pull request changes those words.
+  - §9 gives `/clarify` one exit into prose. The skill keeps it for a decision already made, and gives an open one an event or a date.
+  - §7 does not say that the first run after a sync can fail, when a project is already past one of §5's milestone events.
+  - A decision marked as reopened waits by its milestone's planned start, so one reopened after that start passes even when
+    the milestone went active later. An open decision that fails under an active milestone passes again if it is killed.
 
 ## Acceptance
 
@@ -898,4 +908,4 @@ before the line that asks for it (3); the counts (4) and the pull-request reader
   owner's yes, 2026-10-15). Known limitations gain the stray heading, the 500-character cut and the repository
   comparison · PR for #440 step 5
 - 2026-10-15 · MODIFIED · the wording of the status lines in §6 follows `process/writing.md` (F-16): who acts first, then the action, each id after its meaning in brackets, and the last two sentences say what it blocks and what it waits on. The forms quoted in §6 are the earlier wording; what each line says is unchanged · #456
-- 2026-12-21 · MODIFIED · 0.5: §5 gives an open decision, an uncited amendment, an unreadable or stray condition and an unreadable folder a finding at a milestone event, where status alone listed them; a decision whose closing condition has happened stays a reminder (D-064, the owner, 2026-12-21). §9: `/kickoff` defers a week-1 decision with an event or a date, never prose alone · #791
+- 2026-12-21 · MODIFIED · 0.5: §5 gives an open decision, an uncited amendment, an unreadable or stray condition and an unreadable folder a finding at a milestone event, where status alone listed them; a decision whose closing condition has happened stays a reminder (D-064, the owner, 2026-12-21). §9: `/kickoff` defers a week-1 decision with an event or a date, never prose alone. #492 keeps the findings of the 0.4 review and the Contract text of the 0.5 review · #791

@@ -1,9 +1,14 @@
 {
-  "_note": "M2, past the skeleton, is active. PD-1 is open and says nothing about when it returns. PD-3 was reopened before M2's appetite started. PD-2 names a date and PD-4 was reopened while M2 ran, so neither is a finding (D-064).",
+  "_note": "M2, past the skeleton, is active. PD-1 is open and says nothing about when it returns. PD-3 was reopened before M2's appetite started. PD-2 names a date and PD-4 was reopened while M2 ran, so neither is a finding. PD-5 to PD-9 are open in headings written another way: level three, a colon, a capital, a bracket inside the status, a hyphen (D-064).",
   "exit": 1,
   "findings": [
     "decisions.md#decision/open/PD-1",
-    "decisions.md#decision/open/PD-3"
+    "decisions.md#decision/open/PD-3",
+    "decisions.md#decision/open/PD-5",
+    "decisions.md#decision/open/PD-6",
+    "decisions.md#decision/open/PD-7",
+    "decisions.md#decision/open/PD-8",
+    "decisions.md#decision/open/PD-9"
   ],
   "details": {
     "decisions.md#decision/open/PD-1": "does not say when it returns, and M2 is active"

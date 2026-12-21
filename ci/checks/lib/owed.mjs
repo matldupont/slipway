@@ -42,7 +42,7 @@ export const KINDS = {
   'odd-id': { who: 'you', rank: 5, words: NOTHING, backstop: 'follow-up: #791 (MS1 tests only that id: is present)' },
   'open-decision': { who: 'you', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/open once a milestone past the skeleton is active or closed' },
   'owed-citation': { who: 'you or an agent', rank: 3, words: "the feature's review and build", backstop: 'DC1 decision/uncited once a milestone that builds the feature is closed' },
-  'decision-reopens': { who: 'you', rank: 3, words: 'anything new built on it', files: ['decisions.md'], backstop: 'P1 decision/awaits-outcome on the pull request that closes the named issue' },
+  'decision-reopens': { who: 'you', rank: 3, words: 'anything new built on it', files: ['decisions.md'], backstop: 'P1 decision/awaits-outcome on the pull request that closes the named issue, for an issue event only; follow-up: #818 for the other events' },
   'decision-closes': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: "the owner's no (D-064): it constrains no new work, so status only reminds" },
   'decision-unreadable': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/unreadable once a milestone is closed' },
   'decision-stray': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/stray once a milestone is closed' },
