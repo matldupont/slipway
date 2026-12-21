@@ -7,7 +7,7 @@ Version: 1.0.0
 
 | ID | Risk or unknown | Spike (issue) | Resolves by |
 |---|---|---|---|
-| RISK-1 | Bank | #9 | before M3 |
-| RISK-2 | Licence | #9 | when the lawyer answers |
-| RISK-5 | Map | #9 | before M3 |
-| RISK-6 | Insurer | #9 | before M2 |
+| RISK-1 | Supplier | #9 | before M3 |
+| RISK-2 | Pricing | #9 | when the vendor answers |
+| RISK-5 | Search | #9 | before M3 |
+| RISK-6 | Hosting | #9 | before M2 |
