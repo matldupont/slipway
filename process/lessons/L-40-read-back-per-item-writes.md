@@ -6,7 +6,9 @@ failure: A loop reports success for writes that never landed.
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-40
-  review-by: +90d
+  review-by: +210d
 ---
 
 Success output from the loop is not evidence the writes landed.
+
+Reviewed 2026-12-21 (#811): the checklist asks for a read-back; no check can tell a write loop was verified; extended to +210d.

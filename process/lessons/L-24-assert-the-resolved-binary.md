@@ -6,7 +6,9 @@ failure: A tool upgrade "succeeds" while the command still resolves the old bina
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-24
-  review-by: +90d
+  review-by: +240d
 ---
 
 The install succeeding and the command changing are different facts.
+
+Reviewed 2026-12-21 (#811): the checklist asks it; no check reads a CI install step for a binary assertion; extended to +240d.

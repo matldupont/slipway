@@ -6,7 +6,9 @@ failure: A clause of a compound condition that no test kills silently changes th
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-09
-  review-by: +90d
+  review-by: +210d
 ---
 
 A clause no test kills is not defence in depth; it is a silent narrowing of what gets reported.
+
+Reviewed 2026-12-21 (#811): the checklist asks it; the tests-can-fail step judges tests, not each clause of a condition; extended to +210d.

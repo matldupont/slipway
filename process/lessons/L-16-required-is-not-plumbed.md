@@ -6,7 +6,9 @@ failure: The cheapest value that satisfies a new required parameter reproduces t
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-16
-  review-by: +90d
+  review-by: +210d
 ---
 
 Compiling is not the same as being plumbed.
+
+Reviewed 2026-12-21 (#811): the checklist asks for a table per call site; the compiler still only names the sites; extended to +210d.

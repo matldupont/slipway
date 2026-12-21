@@ -6,7 +6,9 @@ failure: A change is reported verified while something (motion, a real device, l
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-36
-  review-by: +90d
+  review-by: +210d
 ---
 
 The PR template asks what was not verified; saying so is the honest line.
+
+Reviewed 2026-12-21 (#811): the checklist and the pull request format ask what was not verified; no check can tell whether the answer is true; extended to +210d.

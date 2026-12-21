@@ -6,7 +6,9 @@ failure: A subagent's characterisation ("legacy", "unused") is built on without 
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-29
-  review-by: +90d
+  review-by: +210d
 ---
 
 File and line references, quoted code and exit codes are cheap to trust; characterisations are not.
+
+Reviewed 2026-12-21 (#811): the checklist asks for evidence; no check can weigh an adjective; extended to +210d.

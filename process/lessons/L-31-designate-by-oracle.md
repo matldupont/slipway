@@ -6,7 +6,9 @@ failure: Model and effort are chosen by the kind of deliverable rather than by w
 enforcement:
   status: prose
   pointer: process/designation.md
-  review-by: +90d
+  review-by: +240d
 ---
 
 With an oracle, verification does the work and the cases pick the tier, except discovery work, which takes the strongest tier (the tier that lands code, not the discovery tier). Without one, only a better thinker helps.
+
+Reviewed 2026-12-21 (#811): the designation guide opens with this question; choosing a tier stays a call; extended to +240d.

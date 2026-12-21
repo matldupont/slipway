@@ -6,7 +6,9 @@ failure: Independent review is skipped where the author is most confident, which
 enforcement:
   status: prose
   pointer: process/cold-review.md#When
-  review-by: +90d
+  review-by: +210d
 ---
 
 Confidence is where unchecked errors live.
+
+Reviewed 2026-12-21 (#811): cold review's When section says it; /work-ticket tiers its own reviews, not other pull requests; extended to +210d.
