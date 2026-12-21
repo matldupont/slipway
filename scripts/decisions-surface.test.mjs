@@ -241,31 +241,41 @@ test('a Contents item is read whole: a feature or a decision named past 500 char
   assert.deepEqual(inTree(two, (dir) => readDecisions(dir).owedAtClose().map((o) => o.milestone)), ['M2'], 'the first milestone that built it is named');
 });
 
-// Status reads the milestones in every session's hook, with no time limit. What is pinned is how the work grows, not how
-// long it takes, so a loaded machine cannot fail it (#778): the CPU time at size n and 4n, best of 3 each. Linear grows
-// about 4 times, quadratic about 16; above 8 fails. The first shape is one item near 1 MB at the larger size.
-test('a long Contents item, and many items citing one feature many decisions amend, are read in time that grows with their length', () => {
-  const ids = (n, f) => Array.from({ length: n }, (_, i) => f(i));
-  const amending = (n) => ids(n, (i) => `## PD-${i + 1} — t *(decided 2026-03-01)*\n\nAmends: F-07\n`).join('\n');
+// How many times `fn` looks in a set or adds to one. A count of work, never a time, so a loaded machine changes nothing
+// (#778). One past `limit` stops `fn`: what an item names is being compared pair by pair again.
+const setWork = (limit, fn) => {
+  const { has, add } = Set.prototype;
+  let count = 0;
+  const counted = (real) => function (x) {
+    if (++count > limit) throw new Error(`more than ${limit} set operations: the work no longer grows with the text`);
+    return real.call(this, x);
+  };
+  Object.assign(Set.prototype, { has: counted(has), add: counted(add) });
+  try {
+    return fn();
+  } finally {
+    Object.assign(Set.prototype, { has, add });
+  }
+};
+
+// Status reads the milestones in every session's hook, with no time limit (#791). Each shape is 4,000 ids or items, and
+// pair by pair is 1,000,000 operations or more.
+test('a long Contents item, and many items and decisions on one feature, are read once each, never pair by pair', () => {
+  const n = 4_000;
+  const list = (count, f) => Array.from({ length: count }, (_, i) => f(i));
+  const amending = (count, f) => list(count, (i) => `## PD-${i + 1} — t *(decided 2026-03-01)*\n\nAmends: ${f(i)}\n`).join('\n');
+  const many = n / 4;
   const shapes = {
-    'one item of distinct ids': (n) => [amending(1), [ids(n, (i) => `F-${i + 10} PD-${i + 100}`).join(' ')]],
-    'many items citing one feature': (n) => [amending(n / 4), ids(n / 4, (i) => `x (F-07, PD-${i + 900_000})`)],
+    'one item of distinct ids': [amending(1, () => 'F-07'), [list(n, (i) => `F-${i + 10} PD-${i + 100_000}`).join(' ')]],
+    'one item of distinct ids, its features amended': [amending(many, (i) => `F-${i + 10}`), [list(n, (i) => `F-${i + 10} PD-${i + 100_000}`).join(' ')]],
+    'one item repeating a feature many decisions amend': [amending(many, () => 'F-07'), [list(n, (i) => `F-07 PD-${i + 100_000}`).join(' ')]],
+    'many items citing one feature many decisions amend': [amending(many, () => 'F-07'), list(n, (i) => `x (F-07, PD-${i + 100_000})`)],
+    'many items, and many decisions amending other features': [amending(many, (i) => `F-${i + 10_000}`), list(n, (i) => `x (F-${i + 10}, PD-${i + 100_000})`)],
   };
-  const cpuMs = (dir) => {
-    const from = process.cpuUsage();
-    const r = readDecisions(dir);
-    r.unreadFolders();
-    r.owedAtClose();
-    const used = process.cpuUsage(from);
-    return (used.user + used.system) / 1000;
-  };
-  for (const [name, shape] of Object.entries(shapes)) {
-    const best = (n) => {
-      const [md, items] = shape(n);
-      return inTree({ 'decisions.md': md, 'docs/milestones/M2.md': staged('M2', 'closed', { items }) }, (dir) => Math.min(cpuMs(dir), cpuMs(dir), cpuMs(dir)));
-    };
-    const grew = best(60_000) / Math.max(1, best(15_000));
-    assert.ok(grew < 8, `${name}: grew ${grew.toFixed(1)} times`);
+  for (const [name, [md, items]] of Object.entries(shapes)) {
+    inTree({ 'decisions.md': md, 'docs/milestones/M2.md': staged('M2', 'closed', { items }) }, (dir) => {
+      assert.doesNotThrow(() => setWork(20 * n, () => { const r = readDecisions(dir); r.unreadFolders(); r.owedAtClose(); }), name);
+    });
   }
 });
 
