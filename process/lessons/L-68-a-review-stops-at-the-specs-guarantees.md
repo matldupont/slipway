@@ -6,7 +6,9 @@ failure: PR #20 (template sync step 2) went three refute-by-default rounds witho
 enforcement:
   status: prose
   pointer: process/cold-review.md#When to stop
-  review-by: +90d
+  review-by: +240d
 ---
 
 A review with no bar finds a new layer every round. The bar is the GUARANTEES block in `/work-ticket` (its baseline holds with no threat model); a review never writes a threat model, and a spec being shaped states one before it is built.
+
+Reviewed 2026-12-21 (#811): cold review and /work-ticket hold one stop rule; a test pins its text, not whether a session follows it; extended to +240d.

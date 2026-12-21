@@ -6,7 +6,9 @@ failure: A fixture that shares the disputed assumption (units, origin, timezone)
 enforcement:
   status: prose
   pointer: docs/testing-strategy.md#Fixtures
-  review-by: +90d
+  review-by: +240d
 ---
 
 A fixture that shares the disputed assumption cannot observe the defect, however many cases it generates.
+
+Reviewed 2026-12-21 (#811): the testing strategy's Fixtures section says it; which axis a fixture must disagree on is judgment; extended to +240d.

@@ -713,6 +713,11 @@ test('status in a project notes slipway\'s lesson past its date and asks for no 
   assert.doesNotMatch(r.stdout, note);
 });
 
+// L-02's days, from its own review-by, so a later extension of it needs no edit here.
+const L02_DAYS = Number(/^  review-by: \+(\d+)d$/m.exec(readFileSync(join(SRC, 'process', 'lessons', 'L-02-title-bounds-the-diff.md'), 'utf8'))?.[1]);
+const plusDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+assert.ok(Number.isInteger(L02_DAYS) && L02_DAYS > 0, 'L-02 no longer has a +<N>d review-by: pick another lesson for these tests');
+
 // #554: a project answers a +<N>d review of one of slipway's lessons in process/lesson-reviews.yaml, a file of its own, so
 // L1 clears with no edit to the lesson and D1 never sees drift. Status counts the next review from the same answer.
 test('a project answers slipway\'s +Nd lesson review in process/lesson-reviews.yaml: L1 reads it, D1 sees no drift, status counts from it', () => {
@@ -724,40 +729,43 @@ test('a project answers slipway\'s +Nd lesson review in process/lesson-reviews.y
   assert.equal(manifest.files['process/lesson-reviews.yaml']?.class, 'seeded', 'the manifest records the file as managed');
   assert.ok(readFileSync(REV).equals(readFileSync(join(SRC, 'process', 'lesson-reviews.yaml'))), "the project starts from slipway's empty copy");
   const l1 = (day) => check(dest, 'l1-lessons.mjs', { CHECK_TODAY: day });
+  const first = plusDays('2026-10-01', L02_DAYS); // due with no answer
+  const answered = plusDays(first, 6); // the day of the project's answer
+  const next = plusDays(answered, L02_DAYS);
   const due = (r) => flat(r.stdout).match(/^L1: L-02-title-bounds-the-diff\.md#review\/due: .*$/m)?.[0];
   const answer = (lines) => writeFileSync(REV, `reviews:\n${lines}`);
   const line = (lesson, reviewed, reason = 'still holds') => `  - lesson: ${lesson}\n    reviewed: ${reviewed}\n    reason: ${reason}\n`;
 
-  // Due on anchor+90 with no answer: L1 names the lesson and the line to add, and offers no edit to slipway's lesson.
-  assert.equal(due(l1('2026-12-29')), undefined);
-  let r = l1('2026-12-30');
+  // Due on anchor+N with no answer: L1 names the lesson and the line to add, and offers no edit to slipway's lesson.
+  assert.equal(due(l1(plusDays(first, -1))), undefined);
+  let r = l1(first);
   assert.equal(r.status, 1);
-  assert.match(due(r) ?? '', /review was due 2026-12-30: add to process\/lesson-reviews\.yaml an entry with lesson: L-02, reviewed: 2026-12-30 and reason: still holds/, r.stdout);
+  assert.match(due(r) ?? '', new RegExp(`review was due ${first}: add to process/lesson-reviews\\.yaml an entry with lesson: L-02, reviewed: ${first} and reason: still holds`), r.stdout);
   assert.doesNotMatch(due(r), /mechanise/, "slipway's lesson was offered an edit");
 
   // One line answers it with the lesson untouched, D1 stays green, and the clock restarts from the review day.
-  answer(line('L-02', '2027-01-05'));
-  assert.equal(due(l1('2027-01-05')), undefined, l1('2027-01-05').stdout);
-  assert.equal(due(l1('2027-04-04')), undefined);
-  assert.match(due(l1('2027-04-05')) ?? '', /review was due 2027-04-05 \(last reviewed 2027-01-05\)/);
+  answer(line('L-02', answered));
+  assert.equal(due(l1(answered)), undefined, l1(answered).stdout);
+  assert.equal(due(l1(plusDays(next, -1))), undefined);
+  assert.match(due(l1(next)) ?? '', new RegExp(`review was due ${next} \\(last reviewed ${answered}\\)`));
   const d1 = check(dest, 'd1-drift.mjs');
   assert.equal(d1.status, 0, d1.stdout);
 
   // Latest by day, not by place in the file: an earlier day written below it moves nothing back.
-  answer(line('L-02', '2027-01-05') + line('L-02', '2026-12-31', 'backfilled'));
-  assert.equal(due(l1('2027-04-04')), undefined);
+  answer(line('L-02', answered) + line('L-02', plusDays(first, 1), 'backfilled'));
+  assert.equal(due(l1(plusDays(next, -1))), undefined);
 
   // A bad line fails on its line and answers nothing.
   for (const [lines, rule] of [
-    [line('L-9999', '2027-01-05'), 'unknown-lesson'],
-    [line('L-02', '2027-02-01'), 'future'],
+    [line('L-9999', answered), 'unknown-lesson'],
+    [line('L-02', plusDays(answered, 27)), 'future'],
     [line('L-02', '2027-02-30'), 'invalid'],
-    [line('L-02', '2027-01-05', '"  "'), 'invalid'],
-    [line('L-01', '2027-01-05'), 'invalid'], // L-01 has no review-by: nothing to answer, and not called a fixed date
+    [line('L-02', answered, '"  "'), 'invalid'],
+    [line('L-01', answered), 'invalid'], // L-01 has no review-by: nothing to answer, and not called a fixed date
     ['  - lesson: L-02\n    reviewd: 2027-01-05\n    reason: still holds\n', 'unreadable'],
   ]) {
     answer(lines);
-    r = l1('2027-01-10');
+    r = l1(plusDays(answered, 5));
     assert.equal(r.status, 1, `${rule}: ${r.stdout}`);
     assert.match(flat(r.stdout), new RegExp(`^L1: lesson-reviews\\.yaml#reviews/${rule}: ${rule === 'unreadable' ? '' : 'line 2: '}`, 'm'), r.stdout);
     assert.ok(due(r), `${rule}: the bad line answered L-02's review`);
@@ -765,13 +773,13 @@ test('a project answers slipway\'s +Nd lesson review in process/lesson-reviews.y
 
   // A fixed date: on slipway's own lesson (L-71, as a sync may give a +<N>d lesson), the entry stays and counts for
   // nothing; on the project's own lesson, it fails.
-  answer(line('L-02', '2027-01-05') + line('L-71', '2027-01-05'));
-  r = l1('2027-01-10');
+  answer(line('L-02', answered) + line('L-71', answered));
+  r = l1(plusDays(answered, 5));
   assert.doesNotMatch(r.stdout, /lesson-reviews\.yaml#/, 'an entry for slipway\'s fixed-date lesson was called wrong');
   assert.equal(due(r), undefined);
   writeFileSync(join(dest, 'process', 'lessons', 'PL-1-own.md'), '---\nid: PL-1\nrule: x\nenforcement:\n  status: prose\n  pointer: process/writing.md\n  review-by: 2099-01-01\n---\n');
-  answer(line('L-02', '2027-01-05') + line('PL-1', '2027-01-05'));
-  assert.match(flat(l1('2027-01-10').stdout), /^L1: lesson-reviews\.yaml#reviews\/fixed-date: line 5: PL-1's review-by is a fixed date/m);
+  answer(line('L-02', answered) + line('PL-1', answered));
+  assert.match(flat(l1(plusDays(answered, 5)).stdout), /^L1: lesson-reviews\.yaml#reviews\/fixed-date: line 5: PL-1's review-by is a fixed date/m);
   rmSync(join(dest, 'process', 'lessons', 'PL-1-own.md'));
 
   // A file that is there and cannot be read is never "no reviews".
@@ -783,21 +791,21 @@ test('a project answers slipway\'s +Nd lesson review in process/lesson-reviews.y
   rmSync(REV, { recursive: true });
 
   // No file, as in a project made before #554, is no answers, and the line says to create it.
-  r = l1('2026-12-30');
+  r = l1(first);
   assert.doesNotMatch(r.stdout, /reviews\/unreadable/);
   assert.match(due(r) ?? '', /create process\/lesson-reviews\.yaml with a "reviews:" line, then add an entry with lesson: L-02,/);
 
   // Status reads the same answer, and says when the file cannot be read.
   const status = (day) => spawnSync(process.execPath, [join(dest, 'ci', 'status.mjs'), dest], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: day } });
-  assert.match(status('2026-12-20').stdout, /^- \(you\) Review the lesson \(L-02\) by 2026-12-30\./m);
-  answer(line('L-02', '2026-12-20'));
-  assert.doesNotMatch(status('2026-12-20').stdout, /Review the lesson \(L-02\)/);
-  assert.match(status('2027-03-10').stdout, /^- \(you\) Review the lesson \(L-02\) by 2027-03-20\./m);
+  assert.match(status(plusDays(first, -10)).stdout, new RegExp(`^- \\(you\\) Review the lesson \\(L-02\\) by ${first}\\.`, 'm'));
+  answer(line('L-02', plusDays(first, -10)));
+  assert.doesNotMatch(status(plusDays(first, -10)).stdout, /Review the lesson \(L-02\)/);
+  assert.match(status(plusDays(first, L02_DAYS - 20)).stdout, new RegExp(`^- \\(you\\) Review the lesson \\(L-02\\) by ${plusDays(first, L02_DAYS - 10)}\\.`, 'm'));
   answer('  - lesson: L-02\n    oops\n');
-  const s = status('2026-12-20');
+  const s = status(plusDays(first, -10));
   assert.equal(s.status, 0, s.stderr);
   assert.match(s.stdout, /^- \(you\) process\/lesson-reviews\.yaml cannot be read at line 3, so no review in it counts: pnpm meta's L1 names the problem\./m, 'status quoted the project\'s line');
-  assert.match(s.stdout, /^- \(you\) Review the lesson \(L-02\) by 2026-12-30\./m, 'an unreadable file answered the review in status');
+  assert.match(s.stdout, new RegExp(`^- \\(you\\) Review the lesson \\(L-02\\) by ${first}\\.`, 'm'), 'an unreadable file answered the review in status');
 });
 
 // #554, round 1: slipway's own copy is the one every project starts from, so in slipway L1 fails any entry in it, and a
@@ -807,12 +815,13 @@ test('in slipway itself, process/lesson-reviews.yaml stays empty: L1 fails an en
   git(tmp(), 'clone', '-q', SRC, src);
   const l1 = (day) => check(src, 'l1-lessons.mjs', { CHECK_TODAY: day });
   assert.equal(readFileSync(join(src, 'process', 'lesson-reviews.yaml'), 'utf8').match(/^reviews:.*$/m)?.[0], 'reviews: []', "slipway's copy holds an entry");
+  const first = plusDays('2026-09-21', L02_DAYS); // slipway's own anchor
   assert.equal(l1('2026-10-28').status, 0);
   appendFileSync(join(src, 'process', 'lesson-reviews.yaml'), '  - lesson: L-02\n    reviewed: 2026-10-28\n    reason: still holds\n');
-  const r = l1('2026-12-25');
+  const r = l1(plusDays(first, 5));
   assert.equal(r.status, 1);
   assert.match(flat(r.stdout), /^L1: lesson-reviews\.yaml#reviews\/in-slipway: line \d+: slipway's copy ships to every project/m);
-  assert.match(flat(r.stdout), /^L1: L-02-title-bounds-the-diff\.md#review\/due: review was due 2026-12-20: mechanise it, extend it with a reason, or delete it$/m, 'slipway answered its own review with an entry');
+  assert.match(flat(r.stdout), new RegExp(`^L1: L-02-title-bounds-the-diff\\.md#review/due: review was due ${first}: mechanise it, extend it with a reason, or delete it$`, 'm'), 'slipway answered its own review with an entry');
 });
 
 // A `vale` that names a version CI does not pin, first on PATH: new-project then records no prose count (#549), on a machine
