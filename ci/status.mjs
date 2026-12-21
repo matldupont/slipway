@@ -26,6 +26,7 @@ import { today as localToday } from './checks/lib/clock.mjs';
 import { citationFor, decisionThings } from './checks/lib/decision-lines.mjs';
 import { resolveDecision } from './checks/lib/decision-ref.mjs';
 import { readDecisions, testStart } from './checks/lib/decisions.mjs';
+import { openDecisions } from './checks/lib/open-decisions.mjs';
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { docFiles } from './checks/lib/doc-files.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
@@ -217,7 +218,8 @@ const againText = (path, unusual = 'a document a review names (a file with an un
   return `Review owed: ${plain ? path : unusual} has no review of ${v ? `version ${v}` : 'its current Version: line'}. ${plain && fix(path).length <= 160 ? fix(path) : fix('on it')}`;
 };
 // What the decisions record still owes (F-15 §6): ids, event words and paths only.
-const owedDecisions = decisionThings(readDecisions(root), today);
+const record = readDecisions(root);
+const owedDecisions = decisionThings(record, today);
 const featureLines = owedReviews(root).map((f) => {
   const ids = f.ns.filter((n) => Number.isSafeInteger(n) && n <= 9999).slice(0, 3).map((n) => `F-${n}`).join(', ') || 'Its feature';
   const doc = named(f.path) === f.path ? f.path : `on the doc for ${ids} (a file with an unusual name)`;
@@ -237,23 +239,12 @@ const openSince = (status) => {
   const m = status.match(/^open — (week \d{1,3}|reopened \d{4}-\d{2}-\d{2})$/);
   return m ? (m[1].startsWith('week') ? `open since ${m[1]}` : `open, ${m[1]}`) : 'open';
 };
-// Read one line at a time, by position after the id: a pattern that ran across a line break and retried from every
-// space took the square of a long run of spaces, and the hook has no time limit. An id prints only in its plain shape.
-const openDecisions = decisions.split(/\r?\n/).flatMap((line) => {
-  const head = line.match(/^##[ \t]+(P?D-\d+)[ \t]+—[ \t]/);
-  if (!head) return [];
-  const rest = line.slice(head[0].length);
-  const at = rest.indexOf('*(open');
-  const close = at < 0 ? -1 : rest.indexOf(')', at);
-  const title = at < 0 ? '' : rest.slice(0, at).trim();
-  if (!title || close < 0 || rest[close + 1] !== '*') return [];
-  const id = DECISION_ID.test(head[1]) ? `${head[1]}, ` : '';
-  return [owe('open-decision', { key: `open-decision:${head[1]}` }, `${title.endsWith('?') ? 'Answer' : 'Decide'} ${quoted(title) || 'the open decision'} (${id}${openSince(rest.slice(at + 2, close))})`)];
-});
+// An id prints only in its plain shape. The reader is lib/open-decisions.mjs, which DC1 fails an overdue one from.
+const openThings = openDecisions(decisions, record.entries).map(({ id, title, status }) => owe('open-decision', { key: `open-decision:${id}` }, `${title.endsWith('?') ? 'Answer' : 'Decide'} ${quoted(title) || 'the open decision'} (${DECISION_ID.test(id) ? `${id}, ` : ''}${openSince(status)})`));
 
 const { milestones } = readMilestones(root);
 let decisionsByKey;
-const decisionOf = (key) => (decisionsByKey ??= new Map(readDecisions(root).entries.map((e) => [e.key, e]))).get(key);
+const decisionOf = (key) => (decisionsByKey ??= new Map(record.entries.map((e) => [e.key, e]))).get(key);
 // Whether a test milestone is started, by the owner's decision, for this risk.
 const frees = (m, r) => Boolean(testStart(m, decisionOf)?.released.includes((r.id ?? '').toUpperCase()));
 const ms = milestones
@@ -678,7 +669,7 @@ const owed = [
   ...designLines,
   ...oddIds,
   ...existential,
-  ...openDecisions,
+  ...openThings,
   ...owedDecisions,
   ...open_,
   ...owed_,

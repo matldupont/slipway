@@ -1,0 +1,10 @@
+{
+  "_note": "M1 built F-01 and is closed, and nothing for F-01 names PD-1. M2, which builds F-02, is still active, so PD-2 is not a finding yet (D-064).",
+  "exit": 1,
+  "findings": [
+    "decisions.md#decision/uncited/PD-1/F-01"
+  ],
+  "details": {
+    "decisions.md#decision/uncited/PD-1/F-01": "M1 built F-01 and is closed"
+  }
+}

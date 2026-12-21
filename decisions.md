@@ -1875,6 +1875,22 @@ Declined: `→ #n` changing the status row only, with the result still on the it
 
 Declined: leaving the doc's status as it was until every section's check passed. A doc that had nearly all shipped would read as unshipped, and anything that waits on "is shipped" would wait on one late check. Declined too: a narrower status word, which every check that reads `status: shipped` would have to learn.
 
+## D-064 — What `decisions.md` still owes fails the checks at a milestone event, not only in status *(decided 2026-12-21)*
+
+Amends: F-15
+
+Status listed open decisions, uncited amendments and conditions nothing can read, and no check ever failed on one, so each could wait until a project ended (#791). The owner answered on 2026-12-21.
+
+- **An open decision that does not say when it returns fails once a milestone past the skeleton is active or closed.** "Yes, fail (Orchestrator's pick)". A readable `Reopens when:` or `Closes when:` line is the way to defer one. A decision marked `open — reopened YYYY-MM-DD` fails only once a milestone past the skeleton, with an appetite that starts after that date, is active or closed: the work under way when it reopened is not stopped by it. A test milestone counts only once the skeleton is before it and has ended.
+- **A reopen or close line nothing can read, or one under no decision, fails once any milestone has closed.** "Yes, fail (Orchestrator's pick)". A condition nothing reads never fires. Until the first close it stays a warning.
+- **A decision that amends a feature, and that nothing for the feature names, fails once a milestone that builds the feature has closed.** The orchestrator session settled this one, with the Second opinion.
+- **A planning folder that is a link, or is not a folder, always fails,** as a milestone file that is a link does. Settled the same way.
+- **A decision whose closing condition has happened fails nothing.** "Yes, reminders only (Orchestrator's pick)". It constrains no new work, so leaving it open costs nothing, and status keeps the reminder.
+
+On a sync, a project already past one of these events goes red until each item is fixed. The owner chose "Yes, count first (Orchestrator's pick)": the items are counted on a real project before the merge, and a large count comes back to the owner before the release.
+
+Known limitation: any readable condition counts as saying when an open decision returns. One whose event has already happened, or never can, keeps the decision green in the checks; status asks for the re-read once the event has happened.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,

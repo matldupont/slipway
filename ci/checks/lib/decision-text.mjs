@@ -78,7 +78,8 @@ export const PROSE = [
 // What a condition's text reads as: backticks and a closing full stop removed, whitespace squashed.
 export const squash = (s) => s.replace(/`/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '');
 
-function isDay(date) {
+// Whether a `YYYY-MM-DD` text is a day of the calendar.
+export function isDay(date) {
   const day = new Date(`${date}T00:00:00Z`);
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === date;
 }

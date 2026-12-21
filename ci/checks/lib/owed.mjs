@@ -24,7 +24,7 @@ const NOTHING = 'nothing status tracks';
 // §2's table, in the order status prints the kinds; plan.mjs sorts a rank by it. A row with no `files` writes a file set
 // the caller reads from the tree and passes in; `[]` writes none. §5's and §6's kinds follow §2's, with the rows' own facts.
 // `backstop` says what holds the kind while it is open (#612): the check that fails, `none needed:` and why, or the
-// follow-up (#791) that gives it a deadline or records the owner's no.
+// follow-up (#791) that gives it a deadline, or the owner's no with the decision that records it.
 export const KINDS = {
   'prd-review': { who: 'fresh session', rank: 2, words: "the PRD's approval, which a milestone needs", files: DOCS_REVIEWS, backstop: 'R1 review/missing once the PRD leaves draft' },
   'prd-approve': { who: 'you', rank: 2, words: "the PRD's approval, which the next milestone needs", files: ['docs/PRD.md'], backstop: 'follow-up: #791 (F1 and R1 start only once the PRD leaves draft)' },
@@ -40,13 +40,13 @@ export const KINDS = {
   existential: { who: 'you', rank: 2, words: 'the first bet going active', files: ['docs/PRD.md', 'docs/product/FRAME.md'], backstop: "follow-up: #791 (K1 risk/overdue holds it only when the PRD's Resolves by names a milestone)" },
   // Not in §2: a milestone whose `id:` is not text. Status skips it and says so, and the file is the milestone's own.
   'odd-id': { who: 'you', rank: 5, words: NOTHING, backstop: 'follow-up: #791 (MS1 tests only that id: is present)' },
-  'open-decision': { who: 'you', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791' },
-  'owed-citation': { who: 'you or an agent', rank: 3, words: "the feature's review and build", backstop: "follow-up: #791 (only status's order holds it)" },
-  'decision-reopens': { who: 'you', rank: 3, words: 'anything new built on it', files: ['decisions.md'], backstop: 'P1 decision/awaits-outcome on the pull request that closes the named issue' },
-  'decision-closes': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
-  'decision-unreadable': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
-  'decision-stray': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
-  'decision-folder': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'follow-up: #791 (DC1 warns, never fails)' },
+  'open-decision': { who: 'you', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/open once a milestone past the skeleton is active or closed' },
+  'owed-citation': { who: 'you or an agent', rank: 3, words: "the feature's review and build", backstop: 'DC1 decision/uncited once a milestone that builds the feature is closed' },
+  'decision-reopens': { who: 'you', rank: 3, words: 'anything new built on it', files: ['decisions.md'], backstop: 'P1 decision/awaits-outcome on the pull request that closes the named issue, for an issue event only; follow-up: #818 for the other events' },
+  'decision-closes': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: "the owner's no (D-064): it constrains no new work, so status only reminds" },
+  'decision-unreadable': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/unreadable once a milestone is closed' },
+  'decision-stray': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/stray once a milestone is closed' },
+  'decision-folder': { who: 'you or an agent', rank: 5, words: NOTHING, files: ['decisions.md'], backstop: 'DC1 decision/folder, always' },
   'open-question': { who: 'you', rank: 5, words: NOTHING, backstop: 'K1 placeholder/present in FRAME.md and F1 placeholder/present in the PRD; follow-up: #791 for other files' },
   'owed-check': { who: 'you or an agent', rank: 1, words: CLOSING, backstop: 'MS1 checks/owed on a closed milestone' },
   'failed-check': { who: 'you or an agent', rank: 1, words: CLOSING, backstop: 'MS1 checks/owed on a closed milestone, which counts a failed Ran: line with no bug named' },

@@ -10,6 +10,7 @@ import test from 'node:test';
 import { STEPS } from '../ci/checks/lib/steps.mjs';
 import { form, isKey, KIND_ORDER, KINDS, line, ownerBusy, thing, WHO } from '../ci/checks/lib/owed.mjs';
 import { citationFor, decisionThings } from '../ci/checks/lib/decision-lines.mjs';
+import { resolveDecision } from '../ci/checks/lib/decision-ref.mjs';
 import { CAP, near, OFFLINE, plan } from '../ci/checks/lib/plan.mjs';
 
 // An owed thing of a kind, with files and what a case changes.
@@ -275,10 +276,13 @@ test('the file sets the kinds write are the wide ones: a narrower set lets a pic
 });
 
 // #612: what holds each kind while it is open, and the fold of what blocks only a later milestone.
-test('every kind names its backstop: a check, none needed and why, or the follow-up #791', () => {
+test('every kind names its backstop: a check, none needed and why, the owner\'s no, or the follow-up #791', () => {
   for (const [kind, k] of Object.entries(KINDS)) {
     assert.equal(typeof k.backstop, 'string', kind);
-    assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+    assert.match(k.backstop, /^(?:none needed: \S|follow-up: #791\b|the owner's no \(D-\d+\): \S|[A-Z]+\d+ [a-z-]+\/[a-z-]+|the pull request's own failing check$)/, kind);
+    // A recorded no names a decision that is in the record, and decided.
+    const no = k.backstop.match(/^the owner's no \((D-\d+)\)/)?.[1];
+    if (no) assert.ok(resolveDecision(readFileSync('decisions.md', 'utf8'), no, { decided: true }).ok, `${kind}: ${no} is not a decided decision`);
     // A named check reports each code it is said to hold the kind with: a segment is `{ID} {code}[ and {code}]…`.
     for (const segment of k.backstop.replace(/\(.*?\)/g, '').split(';')) {
       const id = segment.trim().match(/^([A-Z]+\d+) /)?.[1];
@@ -289,6 +293,7 @@ test('every kind names its backstop: a check, none needed and why, or the follow
       for (const [code] of segment.matchAll(/\b[a-z]+\/[a-z-]+\b/g)) assert.ok(source.includes(code), `${kind}: ${id} reports no ${code}`);
     }
   }
+  assert.match(KINDS['decision-reopens'].backstop, /for an issue event only; follow-up: #818 for the other events$/, 'P1 holds issue events only');
   assert.match(KINDS.parked.backstop, /^K1 parked\/deadline/);
 });
 
