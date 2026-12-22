@@ -1908,6 +1908,16 @@ The decision above gave the kinds in `decisions.md` a deadline (D-064). These ar
 
 On a sync, a project already past one of these events goes red until each item is fixed, as with the decision above.
 
+## D-066 — verify counts Swift test files, so a package with only Swift tests is not refused *(decided 2026-12-22)*
+
+`pnpm verify` fails a package that declares `test` and has no test file (#392). It knew test files only by JavaScript
+and TypeScript names, so it refused a package whose only tests are Swift (#816). That refusal goes away. The card the
+owner was shown said: "One refusal goes away, as the issue asks: verify now counts Swift test files, so it no longer
+refuses a package whose only tests are Swift. It counts the files; it does not check that the tests ran." The owner, on
+that card: "Yes, approve (Orchestrator's pick)".
+
+- **It counts files, not runs.** A package with no test file in any of these languages still fails.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
