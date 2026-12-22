@@ -4,6 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { rmSync, symlinkSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readByHand } from '../../ci/checks/lib/tests-by-hand.mjs';
@@ -87,6 +89,73 @@ test('a record for another version of the file, or for a file not changed, prove
   assert.ok(out.includes(`blob: ${p.git(['hash-object', SWIFT]).trim()}`), out);
 });
 
+test('old entries left beside a full new proof are only named to remove, and the proof counts', (t) => {
+  const p = start(t);
+  p.commit({ [SWIFT]: swift('a') });
+  const old = p.entries(SWIFT, ['a']);
+  p.commit({ [SWIFT]: `${swift('a')}// edited\n` });
+  p.prove(old, p.entries(SWIFT, ['a']));
+  const { status, out } = p.step();
+  assert.equal(status, 0, out);
+  assert.ok(out.includes('Remove the entries whose `blob:` is not the present one.') && !out.includes('Run each test against broken code again'), out);
+});
+
+test('an entry for a path that is not a Swift test is told so, never that the file is judged or not changed', (t) => {
+  const p = start(t);
+  const spec = 'ios/Checks/CartSpec.swift';
+  p.commit({ [SWIFT]: swift('a'), [spec]: swift('s'), 'pkgs/other/package.json': '{ "name": "other" }\n', 'pkgs/other/x.test.ts': testFile(['x']) });
+  p.prove(p.entries(SWIFT, ['a']), p.entries(spec, ['s']), p.entries('pkgs/other/x.test.ts', ['x']));
+  assert.deepEqual(p.run().record.handUnused.map((u) => [u.file, u.why, u.detail]), [[spec, 'not-needed', 'not-swift'], ['pkgs/other/x.test.ts', 'not-needed', 'not-swift']]);
+  assert.ok(p.step().out.includes(`The proof by hand for \`${spec}\` proves nothing: only a Swift test can be proven by hand`));
+});
+
+test('a change of mode alone is no change to prove, and a link under a Swift test name proves nothing', (t) => {
+  const OLD = 'ios/AppTests/OldTests.swift';
+  const p = start(t, { [OLD]: swift('o') });
+  p.git(['update-index', '--chmod=+x', OLD]);
+  p.git(['commit', '-qm', 'mode']);
+  p.git(['checkout', '-q', '--', '.']);
+  p.prove(p.entries(OLD, ['o']));
+  assert.deepEqual(p.run().record.handUnused.map((u) => [u.file, u.why]), [[OLD, 'not-changed']]);
+  // The link's own text reads as a test, and its blob is that text's.
+  p.write({ [SWIFT]: '' });
+  rmSync(join(p.root, SWIFT));
+  symlinkSync('@Test func a()', join(p.root, SWIFT));
+  p.git(['add', '-A']);
+  p.git(['commit', '-qm', 'link']);
+  p.prove(p.entries(SWIFT, ['a'], p.git(['rev-parse', `HEAD:${SWIFT}`]).trim()));
+  const { record } = p.run();
+  assert.deepEqual([record.byHand, record.handUnused.map((u) => u.why)], [[], ['no-test']]);
+  assert.equal(p.step().status, 1);
+});
+
+test('a record the base tracks and git cannot show stops the run: it is never taken for no record', (t) => {
+  const p = start(t);
+  p.commit({ [SWIFT]: swift('a') });
+  p.prove(p.entries(SWIFT, ['a']));
+  p.commit({ [SWIFT]: null });
+  p.git(['branch', '-f', 'main', 'work']);
+  const blob = p.git(['rev-parse', 'HEAD:ci/tests-by-hand.yaml']).trim();
+  p.commit({ [SWIFT]: swift('a'), 'ci/tests-by-hand.yaml': `# a comment\n${p.read('ci/tests-by-hand.yaml')}` });
+  assert.equal(p.step().status, 1, 'the old entry proves nothing');
+  rmSync(join(p.root, '.git/objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+  assert.equal(p.step().status, 2);
+});
+
+test('when the record on the base is a link, none of the entries of the pull request that replaces it counts', (t) => {
+  const p = start(t);
+  p.commit({ 'ci/tests-by-hand.yaml': '' });
+  rmSync(join(p.root, 'ci/tests-by-hand.yaml'));
+  symlinkSync('elsewhere.yaml', join(p.root, 'ci/tests-by-hand.yaml'));
+  p.git(['add', '-A']);
+  p.git(['commit', '-qm', 'link']);
+  p.git(['branch', '-f', 'main', 'work']);
+  unlinkSync(join(p.root, 'ci/tests-by-hand.yaml'));
+  p.commit({ [SWIFT]: swift('a') });
+  p.prove(p.entries(SWIFT, ['a']));
+  assert.deepEqual([p.run().record.byHand, p.step().status], [[], 1]);
+});
+
 test('an entry counts only in the pull request that adds it: a proven test taken out and put back beside changed code needs a new one', (t) => {
   const p = start(t);
   const land = () => p.git(['branch', '-f', 'main', 'work']);
@@ -163,7 +232,7 @@ test('when the record on the base cannot be read, the pull request that mends it
 
 test('a file with no test found, or an @Test that cannot be named, never passes on a record', (t) => {
   const p = start(t);
-  for (const [text, why] of [['func helper() {}\n', 'no-test'], ['@Test\n', 'unreadable'], ['@Test func helper() {}\nfunc `test two`() {}\n', 'unreadable-func']]) {
+  for (const [text, why] of [['func helper() {}\n', 'no-test'], ['@Test\n', 'unreadable'], ['@Test func helper() {}\n@`Test` func b() {}\n', 'unreadable'], ['@Test func helper() {}\nfunc `test two`() {}\n', 'unreadable-func']]) {
     p.commit({ [SWIFT]: text });
     p.prove(p.entries(SWIFT, ['helper']));
     assert.deepEqual(p.run().record.handUnused.map((u) => u.why), [why]);

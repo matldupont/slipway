@@ -956,8 +956,11 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **A Swift test the step does not find is one nobody is asked about.** It does not see a test a macro writes, one a
   class inherits, one an XCTest suite builds as it runs, or one with a comment between `func` and its name. A test helper
   whose name starts with `test` is asked for as a test, and a generic one (`func testAll<T>(`) makes the file unreadable:
-  rename it. So does `func test` in a comment with no `(` after the name. A test whose `@Test` holds a closure or a
-  multi-line string with the word func may be asked for under that function's name.
+  rename it. So does `func test` in a comment with no `(` after the name. A test whose `@Test` holds a closure with a
+  function in it may be asked for under that function's name.
+- **Some Swift the step cannot follow makes the file unreadable,** so no proof counts for it: between an `@Test` and its
+  function, a raw or multi-line string, a `\(` in a string, a regex or any other `/`, a comment inside a comment,
+  or one ended by a lone CR; an `@Test` written in backticks, after a space or with a comment inside it; and an `@objc(test…)` name on a function not named test. Rewrite it, or excuse the file with a date.
 - **A helper file under a Swift test folder has no test to prove.** Changed with no other test judged, it fails the pull
   request until `ci/exceptions.yaml` excuses it by name with a date.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how

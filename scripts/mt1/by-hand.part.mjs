@@ -23,5 +23,7 @@ test('each kind of entry that proved nothing is a warning that names the file an
   assert.equal(v.exit, 0);
   assert.deepEqual(v.warned, kinds.map((why) => `ci/tests-by-hand.yaml:${FILE}#${why}`));
   assert.equal(new Set(v.warnings.map((w) => w.detail + w.fix)).size, kinds.length);
-  for (const w of v.warnings) assert.ok(w.detail.includes(`\`${FILE}\``) && w.detail.length <= 160 && w.fix.length <= 160, w.detail);
+  const more = judge(rec({ handUnused: [{ file: FILE, why: 'other-version', detail: null }, { file: FILE, why: 'not-needed', detail: 'not-swift' }] }));
+  assert.equal(new Set([...v.warnings, ...more.warnings].map((w) => w.detail + w.fix)).size, kinds.length + 2);
+  for (const w of [...v.warnings, ...more.warnings]) assert.ok(w.detail.includes(`\`${FILE}\``) && w.detail.length <= 160 && w.fix.length <= 160, w.detail);
 });

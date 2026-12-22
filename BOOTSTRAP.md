@@ -134,8 +134,9 @@ into the pull request's `## Verification`.
   the command; `none` turns it off.
 - **What it touches.** Nothing in the project. It judges the last commit, in a copy under the system's temporary
   directory, so commit before it runs. It reads JavaScript and TypeScript tests run by Vitest 4 or 5.
-- **Two files take a test out.** Both are yours, and both sit under `ci/`. A third, `ci/tests-by-hand.yaml`, proves a Swift test by hand (below). The harness asks before an agent edits
-  either, and a pull request that changes one says so under `## Gate changes`.
+- **Two files take a test out.** A third, `ci/tests-by-hand.yaml`, proves a Swift test by hand (below). All three
+  are yours, and all sit under `ci/`. The harness asks before an agent edits any of them, and a pull request that
+  changes one says so under `## Gate changes`.
   - `ci/exceptions.yaml` excuses a test file with a dated entry, id `tests-can-fail#<test file>`. Use it for a test
     that checks something other than what code does: one that reads source text, or a list of migrations.
   - `ci/tests-can-fail.yaml` says how a package's tests run when its `test` script is more than a plain call to

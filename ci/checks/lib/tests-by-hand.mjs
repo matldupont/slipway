@@ -6,7 +6,8 @@
 
 import { expiryProblem } from './exceptions.mjs';
 import { esc, Stop } from './mutation-calls.mjs';
-import { showBlob, showFile } from './mutation-git.mjs';
+import { showBlob, showFile, trackedFiles } from './mutation-git.mjs';
+import { isSwiftTest } from './skips.mjs';
 import { swiftTestNames } from './swift-tests.mjs';
 import { readList } from './yaml-list.mjs';
 
@@ -61,7 +62,12 @@ function added(head, baseText) {
 export function handProofs({ top, record, tracked, mechanicalWhy }) {
   let entries = [];
   try {
-    if (tracked.has(BY_HAND)) entries = added(readByHand(showBlob(top, record.head, BY_HAND)), showFile(top, record.base, BY_HAND));
+    if (tracked.has(BY_HAND)) {
+      // A record the base tracks and git cannot show stops the run: it is never taken for no record.
+      const before = showFile(top, record.base, BY_HAND);
+      if (before === null && trackedFiles(top, record.base).has(BY_HAND)) showBlob(top, record.base, BY_HAND);
+      entries = added(readByHand(showBlob(top, record.head, BY_HAND)), before);
+    }
   } catch (e) {
     throw new Stop(esc(e.message));
   }
@@ -76,7 +82,8 @@ export function handProofs({ top, record, tracked, mechanicalWhy }) {
     if (!own.length) return otherRunner();
     read.add(file);
     const left = own.filter((x) => x.blob === blob);
-    if (left.length < own.length) unused(file, 'other-version', blob);
+    // With entries for this version too, the others are only to remove.
+    if (left.length < own.length) unused(file, 'other-version', left.length ? null : blob);
     if (!left.length) return otherRunner();
     // A symlink or a submodule is not read, so it has no test to prove.
     const found = tracked.has(file) ? swiftTestNames(showBlob(top, record.head, file)) : { names: [] };
@@ -98,7 +105,10 @@ export function handProofs({ top, record, tracked, mechanicalWhy }) {
   };
   const rest = (changed) => {
     const now = new Set(changed.filter((c) => !c.same).map((c) => c.file));
-    for (const file of new Set(entries.map((x) => x.file))) if (!read.has(file)) unused(file, now.has(file) ? 'not-needed' : 'not-changed');
+    for (const file of new Set(entries.map((x) => x.file))) {
+      if (!isSwiftTest(file)) unused(file, 'not-needed', 'not-swift');
+      else if (!read.has(file)) unused(file, now.has(file) ? 'not-needed' : 'not-changed');
+    }
   };
   return { test, rest };
 }

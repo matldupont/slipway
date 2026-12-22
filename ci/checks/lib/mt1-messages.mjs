@@ -89,13 +89,13 @@ export const notProven = (n) => ({
 });
 // #817: an entry this pull request adds that proved nothing, once per file and reason.
 const UNUSED = {
-  'other-version': (d) => ['is for another version of the file', `Run each test against broken code again, then write its entries with \`blob: ${e(d)}\`.`],
+  'other-version': (d) => (d === null ? ['also has entries for another version of the file, which prove nothing', 'Remove the entries whose `blob:` is not the present one. The others count.'] : ['is for another version of the file', `Run each test against broken code again, then write its entries with \`blob: ${e(d)}\`.`]),
   'no-test': () => ['proves nothing, since this step finds no test in the file', 'Remove its entries, and excuse the file in `ci/exceptions.yaml` with a date if it holds no test.'],
-  unreadable: (d) => [`proves nothing, since ${e(d)}`, 'Write each `@Test` right before its `func`, take `@Test` out of comments and strings, or excuse the file in `ci/exceptions.yaml` with a date.'],
+  unreadable: (d) => [`proves nothing, since ${e(d)}`, 'Write a plain `@Test`, then only plain strings and no `/` up to its `func`; take it out of comments; or excuse the file in `ci/exceptions.yaml` with a date.'],
   'unreadable-func': (d) => [`proves nothing, since ${e(d)}`, 'Write its name in letters, digits and `_`, rename a helper so it does not start with `test`, or excuse the file in `ci/exceptions.yaml` with a date.'],
   'no-such-test': (d) => [`names a test the file does not hold, or holds once: "${short(d, 40)}"`, 'Remove the entry, or write the name as its `func` has it, with no brackets.'],
-  'not-needed': () => ['is not needed: this step judges the file, or it is excused or kept out', 'Remove its entries.'],
-  'not-changed': () => ['is not needed: this pull request does not change the file', 'Remove its entries.'],
+  'not-needed': (d) => (d === 'not-swift' ? ['proves nothing: only a Swift test can be proven by hand, and this path is not one', 'Remove its entries. A Swift test file is named `*Tests.swift` or `*Test.swift`, or is under a folder such as `Tests`.'] : ['is not needed: the file is excused or kept out', 'Remove its entries.']),
+  'not-changed': () => ['is not needed: this pull request does not change the text of a file at that path', 'Remove its entries, or correct `file:`.'],
 };
 // The summary's share of tests proven by hand, said only when there is one.
 export const handCount = (list) => (list.length ? `${list.length} proven by hand, ` : '');
