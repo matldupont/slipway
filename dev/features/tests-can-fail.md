@@ -254,7 +254,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    changed only in whitespace, for the summary's "{n} test files changed only in whitespace, and their tests
    were judged".
 2. **Which test files changed.** A changed file that looks like a test (`*.test.*`, `*.spec.*`, under
-   `__tests__/`), in any language. A test file is *changed* when the pull request adds it, when its blob at head
+   `__tests__/`), in any language, or a Swift test file by Swift's own names (`isSwiftTest`, `ci/checks/lib/skips.mjs`, #816). A test file is *changed* when the pull request adds it, when its blob at head
    differs from its blob at the base, when its type changes (a link to a file), or when it is renamed or copied, even
    with identical content. No diff and no place decides that (D-057). A change of mode at one path judges nothing, and
    such a file is still `never-run` when no run picks it up. A folder move takes `tests-can-fail#mechanical` (§3.7). A file under `__snapshots__/`, or whose name ends `.snap`, is never one:
@@ -314,7 +314,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    When no package depends on it, exit 2: "`{file}` was added or changed, and no package here uses Vitest,
    the only test runner this step can judge." An unexpired entry `tests-can-fail#other-runner` in
    `ci/exceptions.yaml` turns that exit into the same warning, by name, for a project on another runner: a
-   dated exception its owner is asked about.
+   dated exception its owner is asked about. A changed Swift test is `other-runner` in any package or none, and never
+   that exit (#816).
 4. **The copy.** The tree of `HEAD` is written out by git into `<tmp>/tests-can-fail-<random>/`
    (`git read-tree HEAD` into an index file of its own there, then `git checkout-index -a --prefix`), so
    nothing is registered in the project's `.git` and its index is not touched. Dependencies are installed

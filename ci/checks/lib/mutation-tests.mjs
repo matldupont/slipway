@@ -7,6 +7,7 @@ import { join, posix } from 'node:path';
 import { discoverWorkspace } from './workspace.mjs';
 import { imports, mutants, reExports } from './mutants.mjs';
 import { EXTENSIONS, looksLikeTest } from './mutation-git.mjs';
+import { isSwiftTest } from './skips.mjs';
 import { notRun } from './runner-output.mjs';
 
 // §3.6: code written for the tests, never a subject. The list is closed: it changes by an edit to the Contract.
@@ -55,7 +56,7 @@ export const keptOut = (config, pkg, file) => config.keepOut.find((k) => k.packa
 
 /**
  * §3.3, §3.7: which changed test files can be judged at all, by package; the rest go in the record. `stop` names a test
- * file when no package uses Vitest and no `tests-can-fail#other-runner` entry says so.
+ * file, never a Swift one (#816), when no package uses Vitest and no `tests-can-fail#other-runner` entry says so.
  */
 export function byPackageOf({ changed, packages, config, excuse, live, record }) {
   const anyVitest = packages.some((p) => p.vitest);
@@ -64,14 +65,13 @@ export function byPackageOf({ changed, packages, config, excuse, live, record })
   for (const entry of changed) {
     const { file } = entry;
     const pkg = packageOf(packages, file);
-    if (!pkg) {
-      notJudged(file, 'no-package');
-      continue;
-    }
-    const kept = keptOut(config, pkg, file);
+    const swift = isSwiftTest(file);
+    if (!pkg && !swift) { notJudged(file, 'no-package'); continue; }
+    const kept = pkg && keptOut(config, pkg, file);
     const excused = kept ? null : excuse(file);
     if (kept) notJudged(file, 'kept-out', kept.reason);
     else if (excused) notJudged(file, 'excused', `${excused.reason} (until ${excused.expires})`);
+    else if (swift) { if (!entry.same) notJudged(file, 'other-runner', pkg?.name ?? null); }
     else if (pkg.vitest) byPackage.set(pkg, [...(byPackage.get(pkg) ?? []), entry]);
     else if (!/\.(?:test|spec)\.[^/]+$/.test(file)) record.notTests.push({ file });
     else if (!anyVitest && !live('tests-can-fail#other-runner')) return { byPackage, stop: file };

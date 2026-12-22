@@ -94,13 +94,25 @@ test('nothing-judged is one line of fixed length; each test it counts has its no
   assert.match(nothingJudged({ 'no-subject': 1 }, 1).detail, /for 1 reason:/);
   // The other-runner line names its entry (AR-4 of the 0.3 review).
   assert.match(judge(rec({ changedTestFiles: [FILE], notJudged: [nj('other-runner', { detail: 'legacy' })] })).warnings[0].fix, /`tests-can-fail#other-runner`/);
+  // A Swift test is told about the entry, never to move to Vitest, with the entry live or not (#816).
+  for (const registry of [[], [entry('tests-can-fail#other-runner')]]) {
+    const [w] = judge(rec({ changedTestFiles: ['ios/FooTests.swift'], notJudged: [nj('other-runner', { file: 'ios/FooTests.swift', name: null })] }), { registry }).warnings;
+    assert.match(w.detail, /^Not judged: `ios\/FooTests\.swift` — it has the name or folder of a Swift test/);
+    assert.match(w.fix, /`tests-can-fail#other-runner`/);
+    assert.match(w.fix, /every test off Vitest/);
+    if (!registry.length) assert.match(w.fix, /once the owner agrees/);
+    assert.doesNotMatch(w.fix, /[Mm]ove/);
+  }
+  // Beside a judged test it is only a warning.
+  const beside = judge(rec({ changedTestFiles: [FILE, 'ios/FooTests.swift'], tests: [judged()], notJudged: [nj('other-runner', { file: 'ios/FooTests.swift', name: null })] }));
+  assert.deepEqual([beside.exit, beside.warned], [0, ['ios/FooTests.swift#not-judged/other-runner']]);
 });
 
 test('excuse-expired has its words for an entry that names a test file and for one that names none', () => {
   const v = judge(rec(), { registry: [entry('tests-can-fail#mechanical', '2026-01-01'), entry('tests-can-fail#other-runner', ''), entry(`tests-can-fail#${FILE}`, '2026-13-01')] });
   const [mechanical, other, file] = v.findings.map((f) => f.detail);
   assert.match(mechanical, /^`tests-can-fail#mechanical` in `ci\/exceptions\.yaml` \(the mechanical-change excuse\) expired 2026-01-01, so it excuses nothing\.$/);
-  assert.match(other, /\(the excuse for a package off Vitest\) has no `expires:` date/);
+  assert.match(other, /\(the excuse for tests off Vitest, Swift ones included\) has no `expires:` date/);
   assert.match(file, /^`tests-can-fail#pkgs\/app\/src\/cart\.test\.ts` in `ci\/exceptions\.yaml` has an `expires:` that is not a real day \(2026-13-01\)/);
   assert.equal(v.exit, 1);
 });
@@ -144,7 +156,7 @@ test('no text of the record prints raw: C0, C1 and bidi characters in every fiel
 });
 
 test('each known-bad fixture of MT1 is one PC1 runs, and every reason a record can give has its wording', () => {
-  assert.deepEqual(readdirSync(KNOWN_BAD).sort(), ['findings', 'lacks-field', 'left-out-flaky', 'narrowed', 'no-record', 'not-json', 'nothing-judged', 'other-head', 'out-of-time-early', 'stopped', 'tried-zero']);
+  assert.deepEqual(readdirSync(KNOWN_BAD).sort(), ['findings', 'lacks-field', 'left-out-flaky', 'narrowed', 'no-record', 'not-json', 'nothing-judged', 'other-head', 'out-of-time-early', 'stopped', 'swift-other-runner', 'tried-zero']);
   const judge = readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-judge.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/mutation.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-tests.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-base.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-compare.mjs', import.meta.url)), 'utf8');
   const given = new Set([...judge.matchAll(/why: '([a-z-]+)'/g), ...judge.matchAll(/notJudged\([^,]+, '([a-z-]+)'/g), ...judge.matchAll(/'(other-runner|kept-out|excused|no-package|mechanical|skipped|flaky|out-at-base|no-subject|support-only|could-not-be-parsed|other-language|no-change-to-make|every-change-dropped)'/g)].map((x) => x[1]));
   for (const why of given) assert.ok(REASONS.includes(why), `the run gives ${why}, which this test does not word`);

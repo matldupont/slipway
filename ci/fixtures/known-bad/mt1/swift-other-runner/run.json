@@ -1,0 +1,38 @@
+{
+ "compared": [],
+ "head": "1111111111111111111111111111111111111111",
+ "base": "2222222222222222222222222222222222222222",
+ "seconds": 40,
+ "budget": 120,
+ "limit": 600,
+ "outOfTime": false,
+ "stopped": null,
+ "signal": null,
+ "uncommitted": 0,
+ "changedTestFiles": [
+  "pkgs/app/Tests/FooTests.swift"
+ ],
+ "runs": [],
+ "order": [],
+ "tests": [],
+ "neverRun": [],
+ "notJudged": [
+  {
+   "file": "pkgs/app/Tests/FooTests.swift",
+   "name": null,
+   "why": "other-runner",
+   "detail": "app"
+  }
+ ],
+ "unreadable": [],
+ "support": [],
+ "noChange": [],
+ "notTests": [],
+ "whitespaceOnly": [],
+ "removedTestFiles": 0,
+ "mechanical": false,
+ "mechanicalSpent": false,
+ "excuseProblems": [],
+ "capped": [],
+ "leftProcesses": 0
+}

@@ -6,7 +6,8 @@
 //
 //   <file>:<line>#skip/no-issue   a skipped test (`.skip`, `.skipIf`, `.runIf`, `.todo`, `.fixme`, the x-prefixed
 //                                 forms, `{ skip: true }` in a test's options, `t.skip()`) with no issue
-//                                 reference (`#14`) on the same line
+//                                 reference (`#14`) on the same line; in a Swift test file, `.disabled(`, `XCTSkip`,
+//                                 `XCTSkipIf` and `XCTSkipUnless`
 //   <file>:<line>#only            a focused test (`.only`, `fit`, `fdescribe`): it silently drops every other
 //                                 test in the file, so an issue reference does not excuse it
 //   <file>#unread                 a test file or folder SK1 could not read (unreadable, over 2 MB, or a symbolic

@@ -13,9 +13,13 @@
 // Every pattern here is built from fixed words, bounded repetition and whitespace runs that cannot be split two ways, and
 // the issue reference is looked for in the first LINE_CAP characters of a line. scripts/sk1.test.mjs times 2 MB lines of
 // every shape that once backtracked (the convention in risks.mjs).
+//
+// A Swift test file (isSwiftTest) is read for Swift's own markers and no others (swiftMarkersIn, #816). Unseen there: a
+// condition that turns a test off (`.enabled(if:)`), and a test left out by an Xcode scheme or test plan. A view's
+// `.disabled(` in a Swift test file is counted too, since the text alone does not tell it from a test's trait.
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
 // A test file is `*.test.*`, `*.spec.*`, `*-test.*`, `*_test.*`, `test-*.*`, `*.e2e-spec.*`, or a bare `test.*` or `spec.*`, in a JavaScript or
 // TypeScript extension (the names `node --test`, Vitest, Jest, Mocha and Playwright run by default), or any such
@@ -23,6 +27,21 @@ import { join, relative, sep } from 'node:path';
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const NAMED = /(?:\.(?:test|spec|e2e-spec)|[-_]test)\.[cm]?[jt]sx?$|^(?:test|spec)\.[cm]?[jt]sx?$|^test-[^/]*\.[cm]?[jt]sx?$/;
 const TEST_DIR = new Set(['test', 'tests', '__tests__', '__test__']);
+// A Swift test file (#816): a `.swift` file named `*Tests.swift` or `*Test.swift` (XCTest's habit), or any under a
+// folder in TEST_DIR, or one whose name ends in `Tests` (`Tests/`, `AppTests/`, `AppUITests/`), since a Swift Testing suite can have
+// any file name. Never one in a folder that holds packages the tools fetched, as node_modules does.
+const SWIFT_NAMED = /Tests?\.swift$/;
+const SWIFT_FETCHED = new Set(['.build', 'Carthage', 'DerivedData', 'Pods', 'SourcePackages']);
+/**
+ * Whether a path is a Swift test file. SK1 and `verify` give it from the package's own folder, that folder's name included, so
+ * a folder above the package makes nothing a test; tests-can-fail gives it from the repository's root, since a Swift test can be in no package.
+ */
+export function isSwiftTest(path) {
+  const dirs = path.split('/');
+  const name = dirs.pop();
+  if (!name.endsWith('.swift') || dirs.some((d) => SWIFT_FETCHED.has(d))) return false;
+  return SWIFT_NAMED.test(name) || dirs.some((d) => TEST_DIR.has(d) || d.endsWith('Tests'));
+}
 // Larger than this is not read, and is said so rather than counted as empty.
 const MAX_BYTES = 2 * 1024 * 1024;
 const LINE_CAP = 4096;
@@ -72,6 +91,15 @@ export function markersIn(text) {
   return out;
 }
 
+// Swift's skips: Swift Testing's `.disabled(…)` trait, and XCTest's `XCTSkip`, `XCTSkipIf` and `XCTSkipUnless`. Swift has
+// no focus marker.
+const SWIFT_SKIP = /\.disabled\s*\(|(?<![\w$])XCTSkip(?:If|Unless)?\b/;
+
+/** The markers in a Swift test file's text, as markersIn gives them. */
+export function swiftMarkersIn(text) {
+  return text.split(LINE_BREAK).flatMap((line, i) => (SWIFT_SKIP.test(line) ? [{ line: i + 1, kind: 'skip', linked: linked(line) }] : []));
+}
+
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const isDir = (path) => {
   try {
@@ -81,7 +109,7 @@ const isDir = (path) => {
   }
 };
 
-function walk(root, dir, others, inTestDir, out, unread) {
+function walk(root, base, dir, others, inTestDir, out, unread) {
   const rel = (p) => relative(root, p).split(sep).join('/');
   let entries;
   try {
@@ -93,7 +121,7 @@ function walk(root, dir, others, inTestDir, out, unread) {
   for (const e of entries) {
     const path = join(dir, e.name);
     if (e.name === 'node_modules' || e.name === '.git') continue;
-    const testFile = SOURCE.test(e.name) && (inTestDir || NAMED.test(e.name));
+    const testFile = (SOURCE.test(e.name) && (inTestDir || NAMED.test(e.name))) || isSwiftTest(relative(base, path).split(sep).join('/'));
     if (e.isSymbolicLink()) {
       // Never followed (it can lead outside the package), but a runner may follow it: said, not skipped silently.
       if (testFile || isDir(path)) {
@@ -101,7 +129,7 @@ function walk(root, dir, others, inTestDir, out, unread) {
       }
     } else if (e.isDirectory()) {
       if (others.has(path)) continue;
-      walk(root, path, others, inTestDir || TEST_DIR.has(e.name), out, unread);
+      walk(root, base, path, others, inTestDir || TEST_DIR.has(e.name), out, unread);
     } else if (e.isFile() && testFile) {
       out.push(path);
     }
@@ -118,7 +146,7 @@ export function scanPackage(root, pkg, packages) {
   const others = new Set(packages.filter((p) => p.dir !== pkg.dir).map((p) => join(root, p.dir)));
   const found = [];
   const unread = [];
-  walk(root, dir, others, false, found, unread);
+  walk(root, dirname(dir), dir, others, false, found, unread);
   const markers = [];
   for (const path of found) {
     const rel = relative(root, path).split(sep).join('/');
@@ -127,7 +155,8 @@ export function scanPackage(root, pkg, packages) {
         unread.push({ path: rel, why: `is larger than ${MAX_BYTES / 1024 / 1024} MB`, fix: 'Split the file, so each part can be read' });
         continue;
       }
-      for (const m of markersIn(readFileSync(path, 'utf8'))) markers.push({ file: rel, ...m });
+      const read = rel.endsWith('.swift') ? swiftMarkersIn : markersIn;
+      for (const m of read(readFileSync(path, 'utf8'))) markers.push({ file: rel, ...m });
     } catch (e) {
       unread.push({ path: rel, why: `cannot be read (${e.code ?? 'error'})`, fix: 'Make the file readable' });
     }

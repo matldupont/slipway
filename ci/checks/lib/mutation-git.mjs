@@ -7,18 +7,21 @@ import { cpSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmdirSync, rm
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
+import { isSwiftTest } from './skips.mjs';
 
 export const EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'];
 
 // §3.2: a file that looks like a test, in any language; a snapshot is the runner's own, never one.
+// Swift names its test files its own way (#816).
 export function looksLikeTest(path) {
   const parts = path.split('/');
   if (parts.includes('__snapshots__') || path.endsWith('.snap')) return false;
-  return parts.slice(0, -1).includes('__tests__') || /\.(?:test|spec)\.[^/]+$/.test(path);
+  return parts.slice(0, -1).includes('__tests__') || /\.(?:test|spec)\.[^/]+$/.test(path) || isSwiftTest(path);
 }
 // §3.5: a name a runner would pick up, so a file of it no call lists is a finding.
 export const isRunnableName = (path) => EXTENSIONS.some((e) => path.endsWith(`.test${e}`) || path.endsWith(`.spec${e}`));
-// D-057: a changed test file, judged whole; every other changed path is a change outside every test file.
+// D-057: a changed test file, judged whole; every other changed path is a change outside every test file. A Swift file
+// under a test name is one of those too (#816): a Vitest test may read it as data.
 export const isTestFile = (path) => looksLikeTest(path) && isRunnableName(path);
 
 const git = (root, args) => trustedGit(root, args);
