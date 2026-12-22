@@ -122,6 +122,8 @@ test('K1 says a linked FRAME.md\'s parked questions were not read, and reads non
   const r = await linkedFrame('[PARKED: which cities first?]');
   assert.match(r.stdout, /FRAME\.md#parked\/unread/);
   assert.match(r.stdout, /not a regular file at that exact name, or is reached through a link/);
+  // A file that differs only in case is read, so the message never says it was not.
+  assert.doesNotMatch(r.stdout, /were not read|does not list them/);
   // Read through the link, the marker above would be reported as incomplete.
   assert.doesNotMatch(r.stdout, /#parked\/(incomplete|deadline|unclosed)/);
   assert.equal(r.status, 1);
@@ -141,11 +143,13 @@ test('K1 still fails an opener alone in inline code, and does not call it a ques
   const dir = mkdtempSync(join(tmpdir(), 'k1-code-'));
   try {
     cpSync('ci/fixtures/known-bad/k1/past-skeleton', join(dir, 'p'), { recursive: true });
-    appendFileSync(join(dir, 'p', 'docs', 'PRD.md'), '\nA question opens with `[PARKED:`.\n\n[PARKED: which `map`?\n');
+    appendFileSync(join(dir, 'p', 'docs', 'PRD.md'), '\nA question opens with `[PARKED:`.\n\nOr with ``[PARKED:``.\n\n[PARKED: which `map`?\n');
     const r = spawnSync(process.execPath, ['ci/checks/meta/k1-frame.mjs', join(dir, 'p')], { encoding: 'utf8' });
     assert.match(r.stdout, /inline code on docs\/PRD\.md:\d+ holds \[PARKED: with no closing \]/);
+    assert.match(r.stdout, /if it is a question, take it out of the inline code and close it/);
+    assert.equal(r.stdout.match(/inline code on docs\/PRD\.md:\d+ holds/g).length, 2);
     assert.match(r.stdout, /a parked question opens on docs\/PRD\.md:\d+ and has no closing/);
-    assert.equal(r.stdout.match(/#parked\/unclosed/g).length, 2);
+    assert.equal(r.stdout.match(/#parked\/unclosed/g).length, 3);
     assert.equal(r.status, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
