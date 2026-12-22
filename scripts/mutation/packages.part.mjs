@@ -3,10 +3,12 @@
 // no package, a package on another runner, and a checkout under a folder named `test`.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { CART, project, testFile } from './project.mjs';
 
 const FILE = 'pkgs/app/src/cart.test.ts';
@@ -71,4 +73,44 @@ test('a checkout under a folder named test makes no file test support: the suppo
   p.commit({ [FILE]: testFile(['a']) });
   const { record } = p.run();
   assert.deepEqual([record.support, record.tests[0].subjects], [[], ['pkgs/app/src/cart.ts']]);
+});
+
+const MT1 = fileURLToPath(new URL('../../ci/checks/meta/mt1-tests-can-fail.mjs', import.meta.url));
+
+test('a commit that adds only a Swift test is named not judged and fails, on Vitest or not, in a package or not; the other-runner entry makes it a warning (#816)', (t) => {
+  for (const [file, pkg] of [['pkgs/app/FooTests.swift', {}], ['pkgs/app/FooTests.swift', { devDependencies: {} }], ['ios/AppTests/Foo.swift', {}]]) {
+    const p = project({ base: { 'pkgs/app/src/cart.ts': CART }, pkg });
+    t.after(() => p.remove());
+    const step = () => {
+      const r = spawnSync(process.execPath, [MT1, '--run'], { cwd: p.root, encoding: 'utf8', timeout: 120_000 });
+      return { status: r.status, out: r.stdout.replace(/\s+/g, ' ') };
+    };
+    p.commit({ [file]: 'import Testing\n@Test func a() { let x = 1; #expect(x == 1) }\n' });
+    const { record } = p.run();
+    assert.equal(record.stopped, null);
+    assert.deepEqual(record.notJudged.map((n) => [n.file, n.why]), [[file, 'other-runner']]);
+    const red = step();
+    assert.equal(red.status, 1, red.out);
+    assert.ok(red.out.includes(`Not judged: \`${file}\` — it is a Swift test`), red.out);
+    p.commit({ 'ci/exceptions.yaml': EXCEPTION('tests-can-fail#other-runner') });
+    const green = step();
+    assert.equal(green.status, 0, green.out);
+    assert.ok(green.out.includes(`Not judged: \`${file}\` — it is a Swift test`), green.out);
+  }
+});
+
+test('a Swift test takes its own excuse and its folder\'s keep-out before other-runner, and does not stop the test beside it being judged (#816)', (t) => {
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART } });
+  t.after(() => p.remove());
+  p.commit({
+    [FILE]: testFile(['a']),
+    'pkgs/app/ATests.swift': '\n', 'pkgs/app/BTests.swift': '\n', 'pkgs/app/UITests/C.swift': '\n',
+    'ci/exceptions.yaml': EXCEPTION('tests-can-fail#pkgs/app/BTests.swift'),
+    'ci/tests-can-fail.yaml': 'entries:\n  - package: app\n    keep-out: UITests\n    reason: run in Xcode\n',
+  });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record.stopped);
+  assert.deepEqual(Object.fromEntries(record.notJudged.map((n) => [n.file, n.why])), { 'pkgs/app/ATests.swift': 'other-runner', 'pkgs/app/BTests.swift': 'excused', 'pkgs/app/UITests/C.swift': 'kept-out' });
+  assert.deepEqual(record.tests.map((x) => [x.name, x.state]), [['a', 'judged']]);
+  assert.deepEqual(record.compared, []);
 });

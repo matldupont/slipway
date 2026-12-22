@@ -1,0 +1,9 @@
+@Test(.disabled("flaky")) func one() {}
+throw XCTSkip("not yet")
+try XCTSkipIf(isCI)
+try XCTSkipUnless(hasNetwork)
+@Test(.disabled("flaky, #12")) func two() {}
+throw XCTSkip("not yet") // #12
+try XCTSkipIf(isCI) // #12
+try XCTSkipUnless(hasNetwork) // #12
+@Test func three() { #expect(add(1, 2) == 3) }

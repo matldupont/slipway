@@ -1,0 +1,40 @@
+// scripts/sk1.test.mjs, part: Swift test files (#816) — which files are read, which lines are skips, and that `verify`
+// counts them.
+
+import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import test from 'node:test';
+import { isSwiftTest, markersIn, swiftMarkersIn } from '../../ci/checks/lib/skips.mjs';
+import { run, workspace } from './workspace.mjs';
+
+test('a Swift test file is known by its name or its folder, and never inside a folder of fetched packages (#816)', () => {
+  for (const path of ['FooTests.swift', 'ios/FooTest.swift', 'Tests/Helper.swift', 'ios/AppUITests/Login.swift', 'pkg/test/a.swift']) assert.ok(isSwiftTest(path), path);
+  for (const path of ['Foo.swift', 'Sources/Testing.swift', 'FooTests.m', 'Tests/data.json', 'ios/.build/checkouts/dep/Tests/DepTests.swift', 'ios/Pods/Dep/DepTests.swift', 'FooTests.swift/readme.md']) assert.ok(!isSwiftTest(path), path);
+});
+
+test("each of Swift's four skips is a marker, linked or not, and no other text is; a JavaScript test file is not read for them (#816)", () => {
+  for (const line of ['@Test(.disabled("x")) func a() {}', '@Test(.disabled(if: isCI)) func a() {}', 'throw XCTSkip("x")', 'try XCTSkipIf(isCI)', 'try XCTest.XCTSkipUnless(ok)']) {
+    assert.deepEqual(swiftMarkersIn(`\n${line}\n${line} // #7`), [{ line: 2, kind: 'skip', linked: false }, { line: 3, kind: 'skip', linked: true }], line);
+  }
+  for (const line of ['@Test func a() { #expect(x) }', 'let disabled = (1)', 'XCTSkipped()', 'myXCTSkip()', 'XCTAssertTrue(ok)']) assert.deepEqual(swiftMarkersIn(line), [], line);
+  assert.deepEqual(markersIn('button.disabled(true); XCTSkip("x")'), []);
+  const t0 = Date.now();
+  for (const line of ['.disabled'.repeat(200000), `.disabled${' '.repeat(2000000)}`, 'XCTSkip_'.repeat(200000)]) swiftMarkersIn(line);
+  assert.ok(Date.now() - t0 < 1000);
+});
+
+test('verify --plan exits 0 for a package whose only test file is Swift, and counts it; one with no test file still fails (#816)', () => {
+  const pkg = '{"name":"app","scripts":{"check":"x","test":"x"}}';
+  const plan = (files) => {
+    const root = workspace({ 'packages/app/package.json': pkg, ...files });
+    const r = run('ci/verify.mjs', root, '--plan');
+    rmSync(root, { recursive: true });
+    return r;
+  };
+  const swift = plan({ 'packages/app/FooTests.swift': 'throw XCTSkip("x")\n' });
+  assert.equal(swift.status, 0, swift.stdout);
+  assert.match(swift.stdout, /markers — app: 1 in 1 test files \(1 to fix\)/);
+  const none = plan({ 'packages/app/Foo.swift': 'let a = 1\n', 'packages/app/.build/checkouts/dep/Tests/DepTests.swift': 'throw XCTSkip("x")\n' });
+  assert.equal(none.status, 1, none.stdout);
+  assert.match(none.stdout, /a Swift one is named/);
+});

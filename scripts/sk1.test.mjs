@@ -6,29 +6,15 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { markersIn, summary } from '../ci/checks/lib/skips.mjs';
 import { flat } from './lib/report-form.mjs';
+import { run, sk1, workspace } from './sk1/workspace.mjs';
+import './sk1/swift.part.mjs';
 
-const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const run = (script, root, ...args) => spawnSync(process.execPath, [join(SRC, script), ...args, root], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1' } });
-const sk1 = (root) => run('ci/checks/meta/sk1-skipped-tests.mjs', root);
-
-function workspace(files) {
-  const root = mkdtempSync(join(tmpdir(), 'sk1-'));
-  const put = (path, text) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  };
-  put('package.json', '{"name":"root","private":true}');
-  put('pnpm-workspace.yaml', 'packages:\n  - "packages/*"\n');
-  for (const [path, text] of Object.entries(files)) put(path, text);
-  return root;
-}
 const app = (extra = {}) => ({ 'packages/app/package.json': '{"name":"app","scripts":{"test":"x"}}', ...extra });
 
 test('a repository with no packages is green, and says it read 0 test files in 0 packages', () => {

@@ -1,0 +1,16 @@
+{
+  "_note": "Lines of FooTests.swift.txt, placed at packages/app/Tests/AppTests/FooTests.swift (#816): lines 1-4 are Swift's four skips with no issue, each a finding; lines 5-8 are the same with #12 on the line and pass; line 9 is a plain test.",
+  "exit": 1,
+  "files": {
+    "packages/app/Tests/AppTests/FooTests.swift": "FooTests.swift.txt"
+  },
+  "findings": [
+    "packages/app/Tests/AppTests/FooTests.swift:1#skip/no-issue",
+    "packages/app/Tests/AppTests/FooTests.swift:2#skip/no-issue",
+    "packages/app/Tests/AppTests/FooTests.swift:3#skip/no-issue",
+    "packages/app/Tests/AppTests/FooTests.swift:4#skip/no-issue"
+  ],
+  "details": {
+    "packages/app/Tests/AppTests/FooTests.swift:1#skip/no-issue": "names no issue"
+  }
+}
