@@ -2049,13 +2049,20 @@ test('designation → Review says a named definition sets the tier and effort, a
 });
 
 // #819: a sync or a close tells the session which checks the project can go red on, so the first sync is not a surprise.
-test('/sync-slipway §5 names DC1 and the others pnpm meta names, and asks the owner about every open decision in one batch', () => {
+test('/sync-slipway §5 names DC1, runs each command of the meta script on its own, lists by check id, and asks the owner in one batch', () => {
   const md = read(skillPath('sync-slipway')).replace(/\s+/g, ' ');
-  assert.match(md, /D-064's decision checks \(`DC1`\) and the others `pnpm meta` names\..*?ask the owner about every open decision and every line only the owner fills in one batch/, 'the sync text does not name DC1 and the one batch');
+  const para = md.match(/A project already past a milestone event.*?with no check id\./)?.[0] ?? '';
+  assert.match(para, /D-064's decision checks \(`DC1`\) and the others `pnpm meta` names\./, 'the sync text does not name DC1');
+  assert.match(para, /so run each command in package\.json's `meta` script on its own \(`node ci\/checks\/meta\/dc1-decisions\.mjs \.` for `DC1`\)/, 'pnpm meta stops at its first red check: the session runs each command alone');
+  assert.match(para, /list each failure by check id and the decision or file it names in the pull request's `## Verification`/, 'the list names each failure and goes to the PR, never the owner');
+  assert.match(para, /ask the owner about every open decision and every line only the owner fills in one batch, in project terms, with no check id\.$/, 'the owner is asked once, in project terms');
 });
 
-test('/close-milestone §4 lists, before status: closed, each finding DC1 warns about that fails after the close', () => {
+test('/close-milestone §4 lists, before status: closed, each finding that will fail after the close', () => {
   const md = read(skillPath('close-milestone')).replace(/\s+/g, ' ');
-  assert.match(md, /Before `status: closed`, run `pnpm meta` and list each finding that only warns now.*?each decision `DC1` warns about.*?any other check whose rule names the close/, 'the close text does not name DC1 and the other checks');
-  assert.ok(md.indexOf('any other check whose rule names the close') < md.indexOf('1. Milestone frontmatter: `status: closed`'), 'the list comes before the status line');
+  const para = md.match(/Before `status: closed`, run .*?when its line is open\./)?.[0] ?? '';
+  assert.match(para, /run `node ci\/checks\/meta\/dc1-decisions\.mjs \.` \(`pnpm meta` stops at its first red check\) and read `pnpm status`/, 'the close text does not run DC1 on its own');
+  assert.match(para, /list each finding that will fail once this milestone is closed: each decision `DC1` warns about/, 'the close text does not list what will fail');
+  assert.match(para, /any other check whose rule names the close/, 'the close text names no other check');
+  assert.ok(md.indexOf(para) > -1 && md.indexOf(para) < md.indexOf('1. Milestone frontmatter: `status: closed`'), 'the list comes before the status line');
 });

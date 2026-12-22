@@ -107,7 +107,7 @@ A killed milestone skips this: its work stopped.
 
 ## 4. Update the record
 
-Before `status: closed`, run `pnpm meta` and list each finding that only warns now and will fail once this milestone is closed: each decision `DC1` warns about (a condition or `Amends:` line nothing can read), and any other check whose rule names the close. Fix each in this pull request, or ask the owner when its line is open.
+Before `status: closed`, run `node ci/checks/meta/dc1-decisions.mjs .` (`pnpm meta` stops at its first red check) and read `pnpm status`, and list each finding that will fail once this milestone is closed: each decision `DC1` warns about (a condition or `Amends:` line nothing can read), and any other check whose rule names the close. Fix each in this pull request, or ask the owner when its line is open.
 
 1. Milestone frontmatter: `status: closed` (or `killed`).
 2. Each feature doc the milestone shipped: `status: shipped`, and a fresh
