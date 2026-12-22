@@ -212,7 +212,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
   // has the owed-check line, and one over 50 sub-issues the unplannable line: neither gets a second.
   if (!openLeaf.size) {
     // Status never sees the close in another repository, so each such line stays and says how the milestone closes (#796).
-    const byHand = `Once every issue of ${id} is closed, run /close-milestone by hand.`;
+    const byHand = `Once every item of ${id} is done and ${id}'s gate is green, run /close-milestone by hand.`;
     away.forEach((k, at) => things.push(owe('item-held', { key: `item-held:away:${at}` }, `Check item ${k} of ${id}: its issue is in another repository, which status does not read. Close it there if it is still open. ${byHand}`)));
     const owing = data.items.some((x) => x.found && x.status === 'open' && owes.has(x.issue));
     // A closed item issue with a sub-issue in another repository holds the close row too, so it is listed with the open ones.
