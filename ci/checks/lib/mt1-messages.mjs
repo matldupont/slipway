@@ -31,9 +31,9 @@ const REASONS = {
   'every-change-dropped': (d) => [`every change this step made to ${d == null ? 'the code it imports' : file(d)} stopped the test file loading`, `Move what runs as the file loads into a function, ${EXCUSE}.`],
   'kept-out': (d) => [`it is kept out in \`ci/tests-can-fail.yaml\`: ${e(d)}`, 'Remove its `keep-out:` entry from `ci/tests-can-fail.yaml` once the file should be judged.'],
   // A Swift test (#816) has no package to move to Vitest: its way out is the dated entry.
-  'other-runner': (d, live, path) => (isSwiftTest(path) ? ['it is a Swift test, and this step judges only Vitest tests', live
-    ? 'Keep `tests-can-fail#other-runner` in `ci/exceptions.yaml` dated while the project has Swift tests.'
-    : 'Add an excuse for its runner, `tests-can-fail#other-runner`, to `ci/exceptions.yaml` with a date, since this step cannot run Swift tests.'] : [`its package ${codeSpan(e(d))} does not use Vitest`, live ? 'Remove it (`tests-can-fail#other-runner` in `ci/exceptions.yaml`) once the package moves to Vitest.' : 'Move the package to Vitest, or excuse its runner with `tests-can-fail#other-runner` in `ci/exceptions.yaml`.']),
+  'other-runner': (d, live, path) => (isSwiftTest(path) ? ['it has the name or folder of a Swift test, and this step judges only Vitest tests', live
+    ? 'Keep `tests-can-fail#other-runner` in `ci/exceptions.yaml` only while the project needs it: it excuses every test off Vitest, Swift or not.'
+    : 'Add `tests-can-fail#other-runner` to `ci/exceptions.yaml` with a date, once the owner agrees: it excuses every test off Vitest, Swift or not.'] : [`its package ${codeSpan(e(d))} does not use Vitest`, live ? 'Remove it (`tests-can-fail#other-runner` in `ci/exceptions.yaml`) once the package moves to Vitest.' : 'Move the package to Vitest, or excuse its runner with `tests-can-fail#other-runner` in `ci/exceptions.yaml`.']),
   'no-package': () => ['it is in no package of the workspace', 'Rename or move it into a package of the workspace, so a run finds it.'],
   skipped: (d) => [d ? e(d) : 'it is skipped', `Remove the skip, then ${AGAIN} so the test is judged.`],
   // §3.5, §3.8: the clean run skips it, and no skip on its own call or a describe around it says why.
@@ -140,7 +140,7 @@ export function nothingJudged(counted, total) {
 // AR-10: an entry that names no test file (`#mechanical`, `#other-runner`) gets its words too.
 export function excuseExpired(entry, problem) {
   const id = String(entry.id);
-  const what = id === 'tests-can-fail#mechanical' ? ' (the mechanical-change excuse)' : id === 'tests-can-fail#other-runner' ? ' (the excuse for a package off Vitest)' : '';
+  const what = id === 'tests-can-fail#mechanical' ? ' (the mechanical-change excuse)' : id === 'tests-can-fail#other-runner' ? ' (the excuse for tests off Vitest, Swift ones included)' : '';
   const when = problem === 'expired' ? `expired ${e(entry.expires)}` : problem === 'none' ? 'has no `expires:` date' : `has an \`expires:\` that is not a real day (${e(entry.expires)})`;
   return {
     where: e(`ci/exceptions.yaml:${id}#excuse-expired`),

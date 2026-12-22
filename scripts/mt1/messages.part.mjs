@@ -97,8 +97,9 @@ test('nothing-judged is one line of fixed length; each test it counts has its no
   // A Swift test is told about the entry, never to move to Vitest, with the entry live or not (#816).
   for (const registry of [[], [entry('tests-can-fail#other-runner')]]) {
     const [w] = judge(rec({ changedTestFiles: ['ios/FooTests.swift'], notJudged: [nj('other-runner', { file: 'ios/FooTests.swift', name: null })] }), { registry }).warnings;
-    assert.match(w.detail, /^Not judged: `ios\/FooTests\.swift` — it is a Swift test/);
+    assert.match(w.detail, /^Not judged: `ios\/FooTests\.swift` — it has the name or folder of a Swift test/);
     assert.match(w.fix, /`tests-can-fail#other-runner`/);
+    assert.match(w.fix, /every test off Vitest/);
     assert.doesNotMatch(w.fix, /[Mm]ove/);
   }
   // Beside a judged test it is only a warning.
@@ -110,7 +111,7 @@ test('excuse-expired has its words for an entry that names a test file and for o
   const v = judge(rec(), { registry: [entry('tests-can-fail#mechanical', '2026-01-01'), entry('tests-can-fail#other-runner', ''), entry(`tests-can-fail#${FILE}`, '2026-13-01')] });
   const [mechanical, other, file] = v.findings.map((f) => f.detail);
   assert.match(mechanical, /^`tests-can-fail#mechanical` in `ci\/exceptions\.yaml` \(the mechanical-change excuse\) expired 2026-01-01, so it excuses nothing\.$/);
-  assert.match(other, /\(the excuse for a package off Vitest\) has no `expires:` date/);
+  assert.match(other, /\(the excuse for tests off Vitest, Swift ones included\) has no `expires:` date/);
   assert.match(file, /^`tests-can-fail#pkgs\/app\/src\/cart\.test\.ts` in `ci\/exceptions\.yaml` has an `expires:` that is not a real day \(2026-13-01\)/);
   assert.equal(v.exit, 1);
 });

@@ -89,15 +89,13 @@ test('a commit that adds only a Swift test is named not judged and fails, on Vit
     const { record } = p.run();
     assert.equal(record.stopped, null);
     assert.deepEqual(record.notJudged.map((n) => [n.file, n.why]), [[file, 'other-runner']]);
-    // A Swift test is a test file, not a change that has the package's Vitest tests listed and compared (D-057).
-    assert.deepEqual(record.runs, []);
     const red = step();
     assert.equal(red.status, 1, red.out);
-    assert.ok(red.out.includes(`Not judged: \`${file}\` — it is a Swift test`), red.out);
+    assert.ok(red.out.includes(`Not judged: \`${file}\` — it has the name or folder of a Swift test`), red.out);
     p.commit({ 'ci/exceptions.yaml': EXCEPTION('tests-can-fail#other-runner') });
     const green = step();
     assert.equal(green.status, 0, green.out);
-    assert.ok(green.out.includes(`Not judged: \`${file}\` — it is a Swift test`), green.out);
+    assert.ok(green.out.includes(`Not judged: \`${file}\` — it has the name or folder of a Swift test`), green.out);
   }
 });
 
@@ -115,4 +113,22 @@ test('a Swift test takes its own excuse and its folder\'s keep-out before other-
   assert.deepEqual(Object.fromEntries(record.notJudged.map((n) => [n.file, n.why])), { 'pkgs/app/ATests.swift': 'other-runner', 'pkgs/app/BTests.swift': 'excused', 'pkgs/app/UITests/C.swift': 'kept-out' });
   assert.deepEqual(record.tests.map((x) => [x.name, x.state]), [['a', 'judged']]);
   assert.deepEqual(record.compared, []);
+});
+
+test('a Swift file under a test name still has its package\'s Vitest tests compared, added or deleted, as one may read it as data; a change of mode alone judges nothing (#816, D-057)', (t) => {
+  const data = 'pkgs/app/tests/cases.swift';
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, [FILE]: testFile(['a']), [data]: 'let a = 1\n', 'pkgs/app/BTests.swift': '\n' } });
+  t.after(() => p.remove());
+  p.commit({ 'pkgs/app/tests/more.swift': 'let b = 2\n' });
+  let { record } = p.run();
+  assert.deepEqual([record.runs.length, record.compared.length, record.notJudged.map((n) => n.why)], [1, 1, ['other-runner']], record.stopped);
+  p.git(['reset', '-q', '--hard', 'main']);
+  p.commit({ [data]: null });
+  ({ record } = p.run());
+  assert.deepEqual([record.runs.length, record.compared.length, record.notJudged], [1, 1, []], record.stopped);
+  p.git(['reset', '-q', '--hard', 'main']);
+  p.git(['update-index', '--chmod=+x', 'pkgs/app/BTests.swift']);
+  p.git(['commit', '-q', '-m', 'mode']);
+  ({ record } = p.run());
+  assert.deepEqual([record.changedTestFiles, record.notJudged], [['pkgs/app/BTests.swift'], []], record.stopped);
 });

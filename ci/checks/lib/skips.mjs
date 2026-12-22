@@ -32,7 +32,10 @@ const TEST_DIR = new Set(['test', 'tests', '__tests__', '__test__']);
 // any file name. Never one in a folder that holds packages the tools fetched, as node_modules does.
 const SWIFT_NAMED = /Tests?\.swift$/;
 const SWIFT_FETCHED = new Set(['.build', 'Carthage', 'DerivedData', 'Pods', 'SourcePackages']);
-/** Whether a path, from the repository's root, is a Swift test file. Read by SK1, `verify` and tests-can-fail. */
+/**
+ * Whether a path is a Swift test file. SK1 and `verify` give it from the package's folder, so a folder above the package
+ * makes nothing a test; tests-can-fail gives it from the repository's root, since a Swift test can be in no package.
+ */
 export function isSwiftTest(path) {
   const dirs = path.split('/');
   const name = dirs.pop();
@@ -106,7 +109,7 @@ const isDir = (path) => {
   }
 };
 
-function walk(root, dir, others, inTestDir, out, unread) {
+function walk(root, base, dir, others, inTestDir, out, unread) {
   const rel = (p) => relative(root, p).split(sep).join('/');
   let entries;
   try {
@@ -118,7 +121,7 @@ function walk(root, dir, others, inTestDir, out, unread) {
   for (const e of entries) {
     const path = join(dir, e.name);
     if (e.name === 'node_modules' || e.name === '.git') continue;
-    const testFile = (SOURCE.test(e.name) && (inTestDir || NAMED.test(e.name))) || isSwiftTest(rel(path));
+    const testFile = (SOURCE.test(e.name) && (inTestDir || NAMED.test(e.name))) || isSwiftTest(relative(base, path).split(sep).join('/'));
     if (e.isSymbolicLink()) {
       // Never followed (it can lead outside the package), but a runner may follow it: said, not skipped silently.
       if (testFile || isDir(path)) {
@@ -126,7 +129,7 @@ function walk(root, dir, others, inTestDir, out, unread) {
       }
     } else if (e.isDirectory()) {
       if (others.has(path)) continue;
-      walk(root, path, others, inTestDir || TEST_DIR.has(e.name), out, unread);
+      walk(root, base, path, others, inTestDir || TEST_DIR.has(e.name), out, unread);
     } else if (e.isFile() && testFile) {
       out.push(path);
     }
@@ -143,7 +146,7 @@ export function scanPackage(root, pkg, packages) {
   const others = new Set(packages.filter((p) => p.dir !== pkg.dir).map((p) => join(root, p.dir)));
   const found = [];
   const unread = [];
-  walk(root, dir, others, false, found, unread);
+  walk(root, dir, dir, others, false, found, unread);
   const markers = [];
   for (const path of found) {
     const rel = relative(root, path).split(sep).join('/');
@@ -152,7 +155,7 @@ export function scanPackage(root, pkg, packages) {
         unread.push({ path: rel, why: `is larger than ${MAX_BYTES / 1024 / 1024} MB`, fix: 'Split the file, so each part can be read' });
         continue;
       }
-      const read = isSwiftTest(rel) ? swiftMarkersIn : markersIn;
+      const read = rel.endsWith('.swift') ? swiftMarkersIn : markersIn;
       for (const m of read(readFileSync(path, 'utf8'))) markers.push({ file: rel, ...m });
     } catch (e) {
       unread.push({ path: rel, why: `cannot be read (${e.code ?? 'error'})`, fix: 'Make the file readable' });

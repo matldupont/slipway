@@ -20,8 +20,9 @@ export function looksLikeTest(path) {
 }
 // §3.5: a name a runner would pick up, so a file of it no call lists is a finding.
 export const isRunnableName = (path) => EXTENSIONS.some((e) => path.endsWith(`.test${e}`) || path.endsWith(`.spec${e}`));
-// D-057: a changed test file, judged whole; every other changed path is a change outside every test file.
-export const isTestFile = (path) => looksLikeTest(path) && (isRunnableName(path) || isSwiftTest(path));
+// D-057: a changed test file, judged whole; every other changed path is a change outside every test file. A Swift file
+// under a test name is one of those too (#816): a Vitest test may read it as data.
+export const isTestFile = (path) => looksLikeTest(path) && isRunnableName(path);
 
 const git = (root, args) => trustedGit(root, args);
 const tryGit = (root, args) => {

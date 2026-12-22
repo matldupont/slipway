@@ -71,7 +71,7 @@ export function byPackageOf({ changed, packages, config, excuse, live, record })
     const excused = kept ? null : excuse(file);
     if (kept) notJudged(file, 'kept-out', kept.reason);
     else if (excused) notJudged(file, 'excused', `${excused.reason} (until ${excused.expires})`);
-    else if (swift) notJudged(file, 'other-runner', pkg?.name ?? null);
+    else if (swift) { if (!entry.same) notJudged(file, 'other-runner', pkg?.name ?? null); }
     else if (pkg.vitest) byPackage.set(pkg, [...(byPackage.get(pkg) ?? []), entry]);
     else if (!/\.(?:test|spec)\.[^/]+$/.test(file)) record.notTests.push({ file });
     else if (!anyVitest && !live('tests-can-fail#other-runner')) return { byPackage, stop: file };
