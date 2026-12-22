@@ -833,6 +833,10 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
   and the pull request is not named (#827).
 - `/close-milestone` does not yet know the lines about another repository, and the `item-held` backstop reason is still
   0.11's (#827).
+- An item in another repository that owes a check gets both the owed-check line and the line that says to close it
+  (#827).
+- An item issue that owes a check does not have its sub-issue in another repository named until the check has passed
+  (#827).
 - The owed-check row passes over an item with no check line while an item issue with an owed check is open, so its
   last sentence, "Then run /close-milestone", can come while another item's issue is open or in another repository;
   a line in Needs attention names each such item (#787; AR-2 of the 0.9 review). An item marked with this repository's own
@@ -1219,3 +1223,5 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   once every issue is closed (AR-1); the Acceptance cases fit each other and the printed line (AR-4); `Verified against:`
   says the wording is new here (AR-5). The skill's knowledge of these lines (AR-2), the backstop's reason (AR-3) and which
   text wins when two fit (AR-6) are #827, recorded in Known limitations.
+- 2026-12-22 · REVIEWED · 0.15 (`docs/reviews/2026-12-22-parallel-plan-0.15.md`): no change to the Contract, Acceptance
+  or Verify. AR-1 and AR-3 are in Known limitations; they and the two Acceptance cases' missing conditions (AR-2) are #827.
