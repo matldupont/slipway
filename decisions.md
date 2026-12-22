@@ -1918,6 +1918,36 @@ that card: "Yes, approve (Orchestrator's pick)".
 
 - **It counts files, not runs.** A package with no test file in any of these languages still fails.
 
+## D-067 — A pull request can prove a Swift test by hand, with a record the owner accepts each time *(decided 2026-12-22)*
+
+Amends: F-13
+
+`pnpm tests-can-fail` runs Vitest tests only. A Swift test had one way past it: a dated `tests-can-fail#other-runner`
+entry, which excuses every test off Vitest and asks for no proof. A person who broke the code and saw the test fail had
+nowhere to say so (#817). The owner was asked two questions, on a card, on 2026-12-22: "May a pull request prove a Swift test
+by hand, with a record you accept each time?" and "May the mechanical-change entry excuse a pull request that only
+renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orchestrator's pick)" and
+"Yes (Orchestrator's pick)".
+
+- **The record is `ci/tests-by-hand.yaml`.** It sits under `ci/`, so the owner is asked before it changes. Outside `ci/`,
+  an agent could turn its own check green by writing text.
+- **An entry counts only in the pull request that adds it,** as the mechanical entry does, and carries the `date` the test
+  was seen to fail. An entry already on the base is ignored. So no Swift test passes by hand without a change to a file the
+  owner is asked about.
+- **It loosens the check, and only there.** A pull request whose only tests are Swift, with every test recorded, passes
+  where it failed. A record that leaves a test out fails, beside other judged tests too: that is the one new red. A file
+  with no record is as before.
+- **A test that does not run has no entry to write.** A commented-out test is deleted. A file with a disabled test takes the
+  dated entry for that file.
+- **An entry proves one test in one version of its file,** by the file's git blob id. An edit to the test file ends it.
+- **The step does not check that a record is true.** It prints what each entry says, and review judges it.
+- **Swift only.** The shape of an entry names no language, so another runner's tests can use it later.
+- **The dated entry stays,** for a project that would rather be asked once and give no proof.
+- **The mechanical entry covers Swift tests,** in the pull request that adds it and no other, as for Vitest tests. This
+  loosens too: such a pull request failed before.
+
+The design points under the two answers were settled by the orchestrator session, with the Second opinion's advice.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
