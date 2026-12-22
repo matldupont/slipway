@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import test from 'node:test';
 import { isSwiftTest, markersIn, swiftMarkersIn } from '../../ci/checks/lib/skips.mjs';
-import { run, workspace } from './workspace.mjs';
+import { run, sk1, workspace } from './workspace.mjs';
 
 test('a Swift test file is known by its name or its folder, and never inside a folder of fetched packages (#816)', () => {
   for (const path of ['FooTests.swift', 'ios/FooTest.swift', 'Tests/Helper.swift', 'ios/AppUITests/Login.swift', 'pkg/test/a.swift']) assert.ok(isSwiftTest(path), path);
@@ -45,4 +45,12 @@ test("a folder above the package makes none of its Swift files a test, as for Ja
   rmSync(root, { recursive: true });
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /markers — app: 0 test files/);
+});
+
+test("a package whose own folder is the tests folder has its Swift files read (#816)", () => {
+  const root = workspace({ 'packages/AppTests/package.json': '{"name":"app-tests","scripts":{"check":"x","test":"x"}}', 'packages/AppTests/Login.swift': '@Test(.disabled("x")) func a() {}\n' });
+  const r = sk1(root);
+  rmSync(root, { recursive: true });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /packages\/AppTests\/Login\.swift:1#skip\/no-issue/);
 });

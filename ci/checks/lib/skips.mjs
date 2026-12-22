@@ -19,7 +19,7 @@
 // `.disabled(` in a Swift test file is counted too, since the text alone does not tell it from a test's trait.
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
 // A test file is `*.test.*`, `*.spec.*`, `*-test.*`, `*_test.*`, `test-*.*`, `*.e2e-spec.*`, or a bare `test.*` or `spec.*`, in a JavaScript or
 // TypeScript extension (the names `node --test`, Vitest, Jest, Mocha and Playwright run by default), or any such
@@ -33,8 +33,8 @@ const TEST_DIR = new Set(['test', 'tests', '__tests__', '__test__']);
 const SWIFT_NAMED = /Tests?\.swift$/;
 const SWIFT_FETCHED = new Set(['.build', 'Carthage', 'DerivedData', 'Pods', 'SourcePackages']);
 /**
- * Whether a path is a Swift test file. SK1 and `verify` give it from the package's folder, so a folder above the package
- * makes nothing a test; tests-can-fail gives it from the repository's root, since a Swift test can be in no package.
+ * Whether a path is a Swift test file. SK1 and `verify` give it from the package's own folder, that folder's name included, so
+ * a folder above the package makes nothing a test; tests-can-fail gives it from the repository's root, since a Swift test can be in no package.
  */
 export function isSwiftTest(path) {
   const dirs = path.split('/');
@@ -146,7 +146,7 @@ export function scanPackage(root, pkg, packages) {
   const others = new Set(packages.filter((p) => p.dir !== pkg.dir).map((p) => join(root, p.dir)));
   const found = [];
   const unread = [];
-  walk(root, dir, dir, others, false, found, unread);
+  walk(root, dirname(dir), dir, others, false, found, unread);
   const markers = [];
   for (const path of found) {
     const rel = relative(root, path).split(sep).join('/');

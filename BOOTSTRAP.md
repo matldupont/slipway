@@ -155,7 +155,8 @@ into the pull request's `## Verification`.
 - **Another test runner.** A package that does not use Vitest has its changed tests named, not judged. When no
   package uses Vitest, the step stops; one dated entry `tests-can-fail#other-runner` in `ci/exceptions.yaml` turns
   that stop into a warning. A Swift test is always named, not judged: a pull request where no other test was judged
-  fails until that same entry is there. The entry excuses every test off Vitest, Swift or not.
+  fails until that same entry is there. The entry excuses every test off Vitest, Swift or not. To excuse less, use a
+  dated `tests-can-fail#<file>` entry, or a `keep-out:` for the folder.
 - **A mechanical change** is a rename or reformat across many test files that changes nothing they check. It takes
   one dated entry, `tests-can-fail#mechanical`, in `ci/exceptions.yaml`. The entry counts once: in the pull request
   that adds it, where none of that pull request's tests is judged. In every later pull request it excuses nothing,

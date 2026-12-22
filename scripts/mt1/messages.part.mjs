@@ -100,6 +100,7 @@ test('nothing-judged is one line of fixed length; each test it counts has its no
     assert.match(w.detail, /^Not judged: `ios\/FooTests\.swift` — it has the name or folder of a Swift test/);
     assert.match(w.fix, /`tests-can-fail#other-runner`/);
     assert.match(w.fix, /every test off Vitest/);
+    if (!registry.length) assert.match(w.fix, /once the owner agrees/);
     assert.doesNotMatch(w.fix, /[Mm]ove/);
   }
   // Beside a judged test it is only a warning.
