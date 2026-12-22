@@ -232,6 +232,8 @@ Never rename an ID the report did not list.
 
 ## 5 — Verify and open the PR
 
+A project already past a milestone event can go red in this pull request on checks the sync brings in: D-064's decision checks (`DC1`) and the others `pnpm meta` names. From its output, list each failure by check id and the decision or file it names. Fix what the session can, and ask the owner about every open decision and every line only the owner fills in one batch, on one question card.
+
 Run `pnpm verify` and `pnpm meta`. Both must be green; D1 must be green with no stale override. Commit the
 resolutions on the sync branch, then open one PR (`Lane: bounded`) whose body has:
 

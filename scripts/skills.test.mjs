@@ -2047,3 +2047,15 @@ test('designation → Review says a named definition sets the tier and effort, a
   const called = skill.match(/### Called by another skill.*?(?=### |## )/)?.[0] ?? '';
   assert.match(called, /returns `cannot start the named lenses`.*?That result means no review ran: the parent fails or blocks on it, never passes/, 'the called-by-another-skill mode says the stop is no review');
 });
+
+// #819: a sync or a close tells the session which checks the project can go red on, so the first sync is not a surprise.
+test('/sync-slipway §5 names DC1 and the others pnpm meta names, and asks the owner about every open decision in one batch', () => {
+  const md = read(skillPath('sync-slipway')).replace(/\s+/g, ' ');
+  assert.match(md, /D-064's decision checks \(`DC1`\) and the others `pnpm meta` names\..*?ask the owner about every open decision and every line only the owner fills in one batch/, 'the sync text does not name DC1 and the one batch');
+});
+
+test('/close-milestone §4 lists, before status: closed, each finding DC1 warns about that fails after the close', () => {
+  const md = read(skillPath('close-milestone')).replace(/\s+/g, ' ');
+  assert.match(md, /Before `status: closed`, run `pnpm meta` and list each finding that only warns now.*?each decision `DC1` warns about.*?any other check whose rule names the close/, 'the close text does not name DC1 and the other checks');
+  assert.ok(md.indexOf('any other check whose rule names the close') < md.indexOf('1. Milestone frontmatter: `status: closed`'), 'the list comes before the status line');
+});
