@@ -11,3 +11,4 @@ import './mt1/routes.part.mjs';
 import './mt1/relief.part.mjs';
 import './mt1/places.part.mjs';
 import './mt1/wiring.part.mjs';
+import './mt1/by-hand.part.mjs';

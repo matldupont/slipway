@@ -79,8 +79,10 @@ export function verdict(record, { registry = [], today, head = null }) {
   for (const n of record.neverRun) out.findings.push(m.neverRun(n, record.runs));
   for (const n of record.notJudged) {
     if (m.isLeftOut(n)) out.findings.push(m.leftOut(n));
+    else if (n.why === 'not-proven') out.findings.push(m.notProven(n));
     else out.warnings.push(m.notJudged(n, otherRunner));
   }
+  for (const u of record.handUnused) out.warnings.push(m.handUnused(u));
   for (const u of record.unreadable) {
     if (u.test === true) out.findings.push(m.unreadableTest(u));
     else out.warnings.push(m.unreadable(u));
@@ -88,11 +90,12 @@ export function verdict(record, { registry = [], today, head = null }) {
   if (record.seconds > record.budget) out.warnings.push(m.overBudget(record.seconds, record.budget));
 
   // §4: none of the new tests judged, and one of them not judged for a reason the owner did not give. A left-out test
-  // is its own finding above, so it is not counted twice.
-  const total = record.tests.length + record.notJudged.length;
+  // is its own finding above, so it is not counted twice, and so is one a record by hand leaves out. A test proven by
+  // hand is not judged here, so it passes no unjudged test beside it (#817).
+  const total = record.tests.length + record.notJudged.length + record.byHand.length;
   // `out-at-base` (#722): the call was out before this pull request and did not change, so it is no reason this one gave.
   const given = (n) => m.OWNER_GAVE.includes(n.why) || n.why === 'skipped' || n.why === 'out-at-base' || (n.why === 'other-runner' && otherRunner);
-  const notGiven = record.notJudged.filter((n) => !given(n) && !m.isLeftOut(n));
+  const notGiven = record.notJudged.filter((n) => !given(n) && !m.isLeftOut(n) && n.why !== 'not-proven');
   if (total > 0 && record.tests.length === 0 && notGiven.length) {
     const counted = {};
     for (const n of notGiven) counted[n.why] = (counted[n.why] ?? 0) + 1;
@@ -104,7 +107,7 @@ export function verdict(record, { registry = [], today, head = null }) {
   else {
     const passed = record.tests.filter((t) => t.state === 'judged' && t.failedOn).length;
     const rule = record.notJudged.filter((n) => m.RULE_CAUSED.includes(n.why) || (n.why === 'other-runner' && !otherRunner)).length;
-    out.summary = `${total} new tests: ${passed} passed, ${record.tests.length - passed} failed, ${record.notJudged.length} not judged.`;
+    out.summary = `${total} new tests: ${passed} passed, ${record.tests.length - passed} failed, ${m.handCount(record.byHand)}${record.notJudged.length} not judged.`;
     out.notes.push(`Not judged for a reason this step causes: ${share(rule, total)}. Not judged for any reason: ${share(record.notJudged.length, total)}.`);
   }
   out.notes.push(...m.countLines(record));

@@ -16,3 +16,5 @@ import './mutation/packages.part.mjs';
 import './mutation/limits.part.mjs';
 import './mutation/time-limit.part.mjs';
 import './mutation/processes.part.mjs';
+import './mutation/swift-names.part.mjs';
+import './mutation/by-hand.part.mjs';

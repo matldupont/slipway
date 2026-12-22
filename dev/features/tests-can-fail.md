@@ -5,7 +5,9 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.5 (2026-11-02)
+Version: 0.7 (2026-12-22)
+
+Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5 and §6: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
 Amends: D-057 changes §3.1, §3.2 and §3.5: every test in a changed test file is new (#684).
 
@@ -92,57 +94,61 @@ fixture form runs in the `meta` script on a green record, so W1 holds with no jo
 
 ## Fit
 
-Steps 1–3 are built (#630, #631, #632): a line marked Built says what the build uses; a Planned line is what a
-later step plans to reuse, checked against the tree.
+Steps 1–5 are built (#630, #631, #632, #633, #634). Each line says what the build uses.
 
 Reuses:
-- Planned: will report through `report()` in `ci/checks/lib/report.mjs`, with PC1's `expected.json` layout
+- Built (#633): the verdict reports through `report()` in `ci/checks/lib/report.mjs`, with PC1's `expected.json` layout
   (`ci/checks/meta/pc1-positive-control.mjs`) for the known-bad cases under `ci/fixtures/known-bad/mt1/`.
 - Built (#632): reads git through `trustedGit` in `ci/checks/lib/manifest.mjs`, and a workspace's packages
   through `discoverWorkspace()` in `ci/checks/lib/workspace.mjs`.
 - Built (#632): reads dated excuses with `expiryProblem()` in `ci/checks/lib/exceptions.mjs` and `readList()` in
   strict mode (`ci/checks/lib/yaml-list.mjs`), from `ci/exceptions.yaml` as the commit holds it, not
   `loadRegistry()`, which reads the file on disk; `ci/tests-can-fail.yaml` the same way.
-- Planned: will run its fixture form in the `meta` script on a green record, as `s1-status.mjs` runs on
-  `ci/fixtures/status`, so W1 finds it run with no job of its own.
-- Planned: will read a package's root scripts as W1 does (`ci/checks/meta/w1-declared-vs-invoked.mjs`).
+- Built (#817): reads `ci/tests-by-hand.yaml` with the same `readList()` in strict mode, judges its `date` with
+  `expiryProblem()`, and compares it with the merge base as §3.7 does for the mechanical entry.
+- Built (#633): the `meta` script runs the verdict on a green record, `ci/fixtures/mt1-green`, as `s1-status.mjs` runs
+  on `ci/fixtures/status`, so W1 finds it run with no job of its own.
+- Not reused: W1's reading of root scripts. The step reads a package's `test` script with its own reader
+  (`ci/checks/lib/runner-call.mjs`), as one plain call to Vitest.
 - Built (#630): the vendored parser is in `ci/checks/lib/vendor/`, recorded in its `README.md` table and held by a
   hash test, `scripts/mutants.test.mjs`, as `scripts/workflow-yaml.test.mjs` holds `js-yaml.mjs`.
 
 Numbers:
-- How many changes were made to the code a test's file imports, and whether the test failed on one, will be
+- How many changes were made to the code a test's file imports, and whether the test failed on one, are
   counted once, by the run (`ci/mutation.mjs`, §3), into its record; the verdict reads them and adds nothing.
-- The summary's counts (new tests, passed, failed, not judged, and the lines under it) will be calculated once,
+- The summary's counts (new tests, passed, failed, not judged, and the lines under it) are calculated once,
   by the verdict (`ci/checks/meta/mt1-tests-can-fail.mjs`, §4), from that record.
-- The time spent, against the budget and the limit, will be measured once, by the run, and written to the
+- The time spent, against the budget and the limit, is measured once, by the run, and written to the
   record as `seconds` beside `budget`; the verdict compares them.
 
 New: the run (`ci/mutation.mjs`), the change list (`ci/checks/lib/mutants.mjs` with its vendored parser), the
-reader of the runner's output (`ci/checks/lib/runner-output.mjs`) and the verdict MT1. Searched with
+reader of the runner's output (`ci/checks/lib/runner-output.mjs`), the verdict MT1, and for #817 the record of tests
+proven by hand (`ci/checks/lib/tests-by-hand.mjs`) and the reader of Swift test names (`ci/checks/lib/swift-tests.mjs`). Searched with
 `rg -i "mutation|mutant|stryker"` and for a reader of a test run or of a `test` script's words: under `ci/` and
 `scripts/`, nothing; the one code hit is step 0's probe, `dev/probes/tests-can-fail/measure.mjs` (#433), which
 builds changes and reads Vitest's output to measure, and is not shipped. So each is new.
 
 ## Contract
 
-Verified against: 66a455b 2026-11-02 — `ci/ratchet.mjs` (fails a number above its baseline; one named number
+Verified against: be84d0ea 2026-12-22 — `ci/ratchet.mjs` (fails a number above its baseline; one named number
 per baseline; `ci/baselines.json` holds `feature-fit` and `prose`, nothing per file), `ci/verify.mjs` and
 `ci/checks/lib/tasks.mjs` (verify runs `check`, `lint`, `test`, `build` in every package, prints a count of
 skipped-test markers, and runs nothing else), `.github/workflows/ci.yml` (`verify` runs `ci/before-verify.sh`
 after the install when the file exists), the `meta` script in `package.json` (it runs
 `node ci/checks/meta/s1-status.mjs ci/fixtures/status`, a check on a fixture of its own),
 `ci/checks/meta/` (PC1 runs each check as `node <check> <fixture folder>`, fails a case that passes, and lets a
-fixture set only `CHECK_TODAY`, `CHECK_NOW` and `SLIPWAY_TEMPLATE_FIXTURE`),
-`ci/checks/meta/w1-declared-vs-invoked.mjs` (two clauses: every gated script, a name matching `GATED` in
+fixture set only `CHECK_TODAY`, `CHECK_NOW`, `SLIPWAY_TEMPLATE_FIXTURE` and `CHECK_HEAD`),
+`ci/checks/meta/w1-declared-vs-invoked.mjs` (two clauses, and in slipway a third for `scripts/**/*.test.mjs`: every gated script, a name matching `GATED` in
 `ci/checks/lib/tasks.mjs`, `^(check|lint|test|build|typecheck)(:[\w:-]+)?$`, and every check under
 `ci/checks/meta/`, must be run by a workflow that runs on a pull request or a push; a root script such a
 workflow calls counts, followed up to 3 levels; a `node ci/checks/meta/<check>.mjs` line counts for that
 check; `check:prose` is run by `ci.yml` for the first clause), `ci/checks/lib/report.mjs` (exit 0, 1, 2;
 warnings never change the exit code; project text is escaped), `ci/checks/lib/manifest.mjs` (`trustedGit`),
-`ci/checks/lib/workspace.mjs` (`discoverWorkspace`), `ci/checks/lib/vendor/` (one parser, `js-yaml.mjs`, its
-licence and a README table; its hash is pinned by `scripts/workflow-yaml.test.mjs`), `ci/exceptions.yaml` and
+`ci/checks/lib/workspace.mjs` (`discoverWorkspace`), `ci/checks/lib/vendor/` (two parsers, `js-yaml.mjs` and
+`babel-parser.mjs`, their licences and a README; their hashes are pinned by `scripts/workflow-yaml.test.mjs` and
+`scripts/mutants.test.mjs`), `ci/exceptions.yaml` and
 `ci/checks/lib/exceptions.mjs` (dated entries by id; FO1 judges every entry whose id does not start
-`pnpm-lock.yaml#`), `ci/checks/lib/yaml-list.mjs` (`readList`: one list of flat mappings, the first key opens
+`pnpm-lock.yaml#`, `docs/milestones#` or `tests-can-fail#`), `ci/checks/lib/yaml-list.mjs` (`readList`: one list of flat mappings, the first key opens
 an item; strict mode throws on a key it was not given), `ci/checks/lib/gate-files.mjs` (the files the harness
 asks about), `dev/ownership.yaml` (`ci/before-verify.sh` and `ci/exceptions.yaml` are `seeded`), `docs/testing-strategy.md`
 and `process/cold-review.md` (the L-04 prose), `.claude/skills/bootstrap/SKILL.md` (the default app: Vite,
@@ -316,6 +322,35 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    `ci/exceptions.yaml` turns that exit into the same warning, by name, for a project on another runner: a
    dated exception its owner is asked about. A changed Swift test is `other-runner` in any package or none, and never
    that exit (#816).
+
+   **Proof by hand** (D-067, #817). `ci/tests-by-hand.yaml` records Swift tests a person broke by hand. It is read from
+   the commit, strictly, by the list reader `ci/exceptions.yaml` has. Each entry is one test, with six fields, each on
+   one line: `file`, `blob` (the git blob id of the test file the proof was made on), `test` (the function's name),
+   `date` (the day the test was seen to fail), `broke` (what was broken) and `output` (the line the test failed with). A
+   line the reader cannot read, a field missing or blank, or a `date` that is not a real day, is exit 2 naming the line.
+   The value has no escapes: a line holding both kinds of quote is written bare, or inside either kind, and is kept whole.
+   A `#` after a space ends a bare value, and a quote followed by a space and `#` ends a quoted one; what follows is not
+   read. The entry's shape names no language, so another runner's tests can
+   use it later.
+
+   **An entry counts only in the pull request that adds it**, compared with the merge base, as the mechanical entry does.
+   Whole entries are compared, and counted: two equal ones on the base and three at the head add one. An entry already on
+   the base is ignored, with no warning. So no test passes by hand without a change to a file the owner is asked about.
+
+   It is read for a changed Swift test file that is not kept out, excused or mechanical. When the pull request adds an
+   entry for the file at its present blob, each test the step finds in the file, old ones included (D-057), needs an entry of
+   its own. One with an entry goes in `byHand`; one without is `not-proven`. With no such entry, or in a file where the
+   step finds no test or cannot name one, the file is `other-runner` as before. Each entry the pull request adds that proves nothing goes in
+   `handUnused`, once per file and reason. A record for a test this step judges changes nothing: the test is judged.
+
+   `ci/checks/lib/swift-tests.mjs` names the tests: the function after each `@Test`, past its traits, strings and
+   comments, and each `func test…(`. The file is read as text with nothing stripped, so a commented-out test is asked
+   for too. An `@Test` with no function that can be named, or a `func test…` whose name is not plain letters, digits and
+   `_` before its `(`, makes the file unreadable to it.
+
+   A test that does not run cannot be seen to fail, so it has no entry to write. Delete a commented-out test. When a test
+   in the file is disabled, excuse the file by its dated `tests-can-fail#<test file>` entry (step 7), which excuses the
+   file's other tests too.
 4. **The copy.** The tree of `HEAD` is written out by git into `<tmp>/tests-can-fail-<random>/`
    (`git read-tree HEAD` into an index file of its own there, then `git checkout-index -a --prefix`), so
    nothing is registered in the project's `.git` and its index is not touched. Dependencies are installed
@@ -480,7 +515,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    judged**, `mechanical`, with the entry's reason and date, and steps 8 and 9 do not run. Step 5 has run,
    so each test is named as the runner lists it, and a `never-run` file or an `unreadable` test file is still a finding. In any other
    pull request the entry excuses nothing, and the verdict warns that it is spent (§5) until it is removed
-   or its date makes it `excuse-expired`.
+   or its date makes it `excuse-expired`. A changed Swift test file is `mechanical` too, named by its file, so the entry
+   excuses a pull request that changes only Swift tests (D-067, #817).
 8. **The baseline.** Each test file with new tests is run once in the copy, untouched. When a new test is
    red, the same test files are run once more, in the same order, still untouched (D-037, amended
    2026-11-02). Red both times is exit 2: "`{file}` › "{test}" is red in a clean copy of this commit, before
@@ -548,7 +584,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     (`{ file, untriedBody, untriedOther }`), `leftProcesses` (the count §1 found and stopped), `compared`
     (`{ file, package, why, newNames }`, each test file run on the base and the head for a change outside every test
     file, §3.5: `why` is `imports`, `package` or `unseen`, and `newNames` how many names grew; or one the change reaches
-    that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `signal` (null, or
+    that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `byHand` (`{ file, name, date, broke, output }`,
+    each test the record of §3.3 proves), `handUnused` (`{ file, why, detail }`, `why` one of `other-version`, `no-test`,
+    `unreadable`, `unreadable-func`, `no-such-test`, `not-needed`, `not-changed`), `signal` (null, or
     the signal that ended the run).
     It is complete on every exit path, the time limit and an exit 2 included.
 
@@ -578,18 +616,23 @@ is what `/work-ticket` runs.
 | a file in `neverRun` | **finding** `never-run` |
 | a test or test call the run is known to have left out for a reason the owner did not give (`narrowed`), or a test `flaky` in its baseline (§3.8) | **finding** `left-out`, whatever else was judged |
 | in a package that uses Vitest, a changed test file `spans()` cannot read, or a symlink or submodule with a test name or that a run lists | **finding** `unreadable` |
+| a test `not-proven` (§3.3) | **finding** `not-proven`, whatever else was judged, with an `other-runner` entry or not |
+| a test in `byHand` | passes, counted and named with what its entry says |
+| an entry in `handUnused` | warning, once per file and reason |
 | anything else in `notJudged` | warning, by name, with its reason |
 | at least one new test, none in `tests`, and one in `notJudged` for a reason the owner did not give | **finding** `nothing-judged` |
 
-A new test is one in `tests` or in `notJudged`. The reasons the owner gave never make `nothing-judged`:
+A new test is one in `tests`, in `notJudged` or in `byHand`. A test proven by hand is not in `tests`, so it does not make
+another file's unjudged tests a pass. The reasons the owner gave never make `nothing-judged`:
 `excused`, `kept-out`, `mechanical`, and `other-runner` while `tests-can-fail#other-runner` is unexpired in
 `ci/exceptions.yaml`, which the verdict reads as it does for `excuse-expired`. Neither does `skipped`, which
-is the test's own text. Neither does `out-at-base`: the call was out before this pull request and did not change (#722). A `left-out` finding is per test (the owner's answer, 2026-11-23, D-057). Every test in a
+is the test's own text. Neither does `out-at-base`: the call was out before this pull request and did not change (#722). Neither does
+`not-proven`, which is its own finding. A `left-out` finding is per test (the owner's answer, 2026-11-23, D-057). Every test in a
 changed file is judged, so old tests would otherwise hide a new test the run left out. What left a `narrowed` test
 out is not its own text (#652), and a test `flaky` in its baseline was not judged. Either fails the pull request by
 itself, whatever else was judged. The ways out are to make it run, keep it out in `ci/tests-can-fail.yaml`, or excuse
-its file with a date. Any other unjudged test beside a judged one stays a warning, and a pull request the step could
-judge nothing of is not a pass (D-037).
+its file with a date. Any other unjudged test beside a judged one stays a warning, and a pull request with new tests, none judged and
+none proven by hand, is not a pass (D-037) unless the owner gave the reason.
 
 Also a finding: an entry `tests-can-fail#…` in `ci/exceptions.yaml` that is expired or undated
 (`excuse-expired`). Warnings, which never change the exit code: each `unreadable` file a test imports; a changed test
@@ -599,7 +642,7 @@ line gives the counts: new tests, passed, failed, not judged. Then two shares, a
 it is zero (D-037, amended 2026-11-02): the share of new tests not judged for a reason the rule causes
 (`no-subject`, `support-only`, `could-not-be-parsed`, `other-language`, `no-change-to-make`,
 `every-change-dropped`, and `other-runner` with no unexpired entry), and the share not judged for any reason. The reasons the owner
-gave, `skipped`, `out-at-base`, and the `left-out` reasons `narrowed` and `flaky` count in the second only. After them comes one line for each of these that is not
+gave, `skipped`, `out-at-base`, `not-proven`, and the `left-out` reasons `narrowed` and `flaky` count in the second only. After them comes one line for each of these that is not
 zero, in the words of §3: test files stopped at a cap, each with the changes not tried; test files removed or
 renamed away; changed files that are not tests; test files changed only in whitespace with a test judged;
 test support files left out.
@@ -686,7 +729,15 @@ The fix is printed on its own `Fix:` line.
   line {n}, nor in the call with its text on the base branch, at line {m}", whose fix is `` Make it run, keep it out in `ci/tests-can-fail.yaml`, or
   remove it, then run `pnpm tests-can-fail`. `` (#722); "excused until
   {date}: {reason}". Each has its fix, as a finding has, so a not-judged line names what to do too; the
-  `other-runner` one names `tests-can-fail#other-runner`.
+  `other-runner` one names `tests-can-fail#other-runner`, and for a Swift test `ci/tests-by-hand.yaml` too.
+- `not-proven`: `` `{file}` › "{test}" has no proof by hand in `ci/tests-by-hand.yaml`, which has a record for that
+  file. `` Fix: `` Run it against broken code and add its entry to `ci/tests-by-hand.yaml`, delete it if commented out, or, if
+  disabled, excuse the file in `ci/exceptions.yaml`. ``
+- proven by hand (count lines): `` {n} tests proven by hand, on the word of `ci/tests-by-hand.yaml`; this step ran none
+  of them. ``, then for each `` Proven by hand on {date}: `{file}` › "{test}" — broke: {broke}; failed with: {output} ``, each value
+  cut to a fixed length. The summary gains "{n} proven by hand" when there is one.
+- an entry the pull request adds that proves nothing (a warning): `` The proof by hand for `{file}` `` and why, as `UNUSED` in
+  `ci/checks/lib/mt1-messages.mjs` words it. For another version of the file, the fix gives the blob id to write.
 - another commit: `` This record is for commit {a}, not the one being checked ({b}). Run
   `pnpm tests-can-fail` again. ``
 - processes left: `` {n} processes this check started were still running and were stopped. Run
@@ -704,8 +755,9 @@ Nothing new is installed. A project may hold `ci/tests-can-fail.yaml` (§3.3), i
 none, and `dev/ownership.yaml` gives the path the class `ci/before-verify.sh` has. It says how a package's
 tests are run when its `test` script cannot be read, and which test files are kept out. It may also set the
 run's time limit (`time-limit-seconds`, a whole number from 60 to 7200, at most one entry). It carries no dates.
-`ci/exceptions.yaml` is the one place a test is excused, with a date. Both are under `ci/`, so the
-harness asks before an agent edits either and a pull request that changes one says so under
+`ci/exceptions.yaml` is the one place a test is excused, with a date. A project with Swift tests may hold
+`ci/tests-by-hand.yaml` (§3.3), which slipway does not ship either, in the same class. All three are under `ci/`, so the
+harness asks before an agent edits one and a pull request that changes one says so under
 `## Gate changes`. Taking a test out of the judged set is then a change the owner sees.
 
 ### 7. The budget (D-037)
@@ -766,9 +818,10 @@ person and no new channel. Slipway takes on a second third-party file to keep cu
 The step runs a pull request's own tests and source on the machine building it, as `pnpm verify` already
 does there, from a copy outside the project. Beyond the baseline it promises one thing: **a pull request
 cannot make the step pass by changing a file the owner is not shown. A test it does not judge is named, with
-the reason, in every run; naming is all it promises for those, but for two cases: a test the run is known to have
-left out for a reason the owner did not give fails the pull request by itself, and a pull request with new tests
-and none judged fails (§4).**
+the reason, in every run; naming is all it promises for those, but for three cases: a test the run is known to have
+left out for a reason the owner did not give fails the pull request by itself; so does a Swift test that a record of
+its file leaves out (§3.3); and a pull request with new tests, none judged and none proven by hand, fails unless the
+owner gave the reason, or each test left is skipped by its own text or was already out at the base (§4).**
 
 What carries the result is the session that ran it: `/work-ticket` copies it into `## Verification`, as it
 does `Quality gate`'s, and no workflow runs it again. The step defends the run, not the report of it: a
@@ -784,6 +837,9 @@ this step (Known limitations).
 - A pull request can excuse its own new tests by adding `tests-can-fail#mechanical` (§3.7), the owner's pick.
   What holds it: `ci/exceptions.yaml` asks the owner before it changes, the pull request lists it under
   `## Gate changes`, and the run names and counts every test it let through.
+- A pull request can pass a Swift test on its own word by adding a record to `ci/tests-by-hand.yaml` (§3.3), the
+  owner's pick. What holds it: `ci/tests-by-hand.yaml` asks the owner before it changes, the pull request lists it under
+  `## Gate changes`, and the run names and counts every test proven by hand.
 - The step runs no shell: the runner is started with an argument list, a `test` script and a `run:` entry
   are read word by word against a fixed set of characters and two forms, and paths come from git and are
   kept inside the repository.
@@ -799,7 +855,7 @@ The trigger that brings the stricter rule back is in Known limitations.
 Not defended: a pull request whose tests, while they run, attack the run's own process (stop it, change a
 file in the copy, write into its memory, start a process outside its group), which holds for anything
 `pnpm verify` runs too; the owner's own machine (decision-defaults §3); a test written to pass this step and
-nothing else; and a result copied into a pull request by hand.
+nothing else; a record of proof by hand whose output is made up, which the step cannot tell and review judges; and a result copied into a pull request by hand.
 
 ## Known limitations
 
@@ -893,11 +949,24 @@ nothing else; and a result copied into a pull request by hand.
   request deletes: a deleted test is no finding here, with relief or without it.
 - **A test that reads a file from disk, rather than importing it, is not seen to use that file.** A change to that
   file can leave the test file uncompared (the owner's call, 2026-12-01, counted in #658).
+- **Only a Swift test can be proven by hand** (D-067). A JavaScript test on another runner stays as it was: the step
+  reads no names from its calls.
+- **A proof by hand follows the test file, not the code.** An edit to the test file ends it; an edit to the code under
+  test does not. The owner is asked each time a proof is added (§3.3).
+- **A Swift test the step does not find is one nobody is asked about.** It does not see a test a macro writes, one a
+  class inherits, one an XCTest suite builds as it runs, or one with a comment between `func` and its name. A test helper
+  whose name starts with `test` is asked for as a test, and a generic one (`func testAll<T>(`) makes the file unreadable:
+  rename it. So does `func test` in a comment with no `(` after the name. A test whose `@Test` holds a closure or a
+  multi-line string with the word func may be asked for under that function's name.
+- **A helper file under a Swift test folder has no test to prove.** Changed with no other test judged, it fails the pull
+  request until `ci/exceptions.yaml` excuses it by name with a date.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
   good the tests are.
 - **The time is the building machine's.** §7's figures were measured on one laptop with the probe, which
   reads source with the TypeScript compiler API, not the vendored parser: a slower machine, or the parser's
   different count of changes, moves the seconds. The stop at 10 minutes leaves room for both.
+- **When the base's `ci/tests-by-hand.yaml` cannot be read, no entry counts,** and no warning says why (#826). Mend the
+  record alone first, then add proofs in the next pull request.
 - **A SIGKILL to the step can leave processes running.** It cannot be caught: the copy's folder and the
   processes started in it are left until the next run removes the folder, and its processes are stopped by
   hand, by the folder's name. A process outside the step's groups is stopped, and the run is exit 2, when its
@@ -908,7 +977,7 @@ nothing else; and a result copied into a pull request by hand.
   run is exit 2; if not, it stays running, and on a fixed port the next run's script fails. `BOOTSTRAP.md`
   says how a project stops it, and the step's messages name it as a possible cause (build steps 3 and 5).
 - **A stacked pull request is diffed from the default branch.** The parent's tests are judged again in the
-  child, and a `tests-can-fail#mechanical` line the parent adds counts in the child. Taking the pull
+  child, and a `tests-can-fail#mechanical` line or an entry of `ci/tests-by-hand.yaml` (§3.3) the parent adds counts in the child. Taking the pull
   request's base branch from `/work-ticket` would be a Contract change (AR-9 of the 0.4 review, arguing with
   this session's reading).
 - **Whether a flaky test fails the pull request is chance.** One seen to flake fails it: in the baseline as
@@ -1098,6 +1167,28 @@ Given ci/fixtures/known-bad/mt1/nothing-judged: a record with three new tests, n
 When  PC1 runs MT1 on it
 Then  it exits 1 with exactly nothing-judged, and the detail holds the count of tests, the count of reasons and "not a pass", the fix holds "ci/exceptions.yaml", and each of the three tests has its not-judged warning with its next action
 And   scripts/mt1.test.mjs holds what must not report it: the same record with one more test, judged with failedOn set, exits 0; a record whose new tests are all excused, kept-out, skipped or mechanical exits 0 with each named; one whose new tests are all other-runner exits 0 beside an unexpired tests-can-fail#other-runner entry and 1 without it
+```
+
+```
+Given a commit that adds only FooTests.swift, and a ci/tests-by-hand.yaml with an entry for each of its tests
+When  pnpm tests-can-fail runs
+Then  it exits 0, the summary counts the tests proven by hand, and each is named with what its entry says
+And   with one test's entry removed it exits 1 and names that test, also beside a judged Vitest test and an unexpired tests-can-fail#other-runner entry
+And   an entry for a Vitest test excuses nothing and that test is judged; an entry the pull request adds for another blob of the file, or for a file it does not change, excuses nothing and is named once
+And   an entry already on the base excuses nothing and is not named: a proven test taken out in one pull request and put back in a later one, or a file put back at an earlier proven version, needs a new entry
+And   a file with no test found, or an @Test with no function to name, stays not judged whatever the record says
+```
+
+```
+Given ci/fixtures/known-bad/mt1/by-hand-partial, by-hand-partial-alone and by-hand-unused
+When  PC1 runs MT1 on each
+Then  the first two exit 1 with exactly not-proven, naming the test left out, the second with no test judged; the third exits 1 with nothing-judged and one warning for each record that proves nothing
+```
+
+```
+Given a pull request that changes only Swift tests and adds an unexpired tests-can-fail#mechanical entry
+When  pnpm tests-can-fail runs
+Then  it exits 0, names each file mechanical, and does not say the entry is spent; the next pull request that changes a Swift test exits 1 and says it is
 ```
 
 ```
@@ -1456,3 +1547,6 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-12-01 · MODIFIED · #722, the review of #726: relief needs the base's file to have exactly one call with the call's text, and none from a base report that places a test in no call the step reads; a renamed file's stop names its path on the head in the excuse. Known limitations name a call moved, reformatted or with a twin. Version stays 0.5.
 - 2026-12-02 · MODIFIED · #722, the second review of #726, on the owner's choice: relief finds the call on the base by its place, through a diff that counts whitespace, not by its text. Each of its lines must map to the base unchanged, to exactly one base call with its text, and no two held calls may map to one. Known limitations say a moved call, or one with any change on its lines, loses relief. The out-at-base line names the call's base line. Version stays 0.5.
 - 2026-12-02 · MODIFIED · #722, the third review of #726, on the owner's yes: relief finds the call on the base by its text again, not by its place, and the diff of places is gone. With whitespace taken out, the call's text must name exactly one call of the head's file and one of the base's, and that base call must have the same text byte for byte, no skip and no test placed. The `never` claims of the earlier entries are replaced by that rule. Known limitations say a text two calls share loses relief. The out-at-base line names the base call with its text. Version stays 0.5.
+- 2026-12-22 · MODIFIED · Version 0.5 → 0.7 (D-041), 0.6 being the draft its review read (`docs/reviews/2026-12-22-tests-can-fail-0.6.md`). #817 builds D-067: §3.3 reads `ci/tests-by-hand.yaml`, a record of Swift tests proven by hand, and §3.7's mechanical entry excuses a Swift-only change and is not called spent there. §3.10, §4, §5, §6, the Threat model, Known limitations, Fit and Acceptance follow. 0.7 answers that review: an entry counts only in the pull request that adds it and carries a `date`, the Threat model counts three cases, §4 places `not-proven`, and §3.3 names the way out for a test that does not run. The move also covers #816's lines in §3.2 and §3.3 on Swift test files, which landed with no move.
+- 2026-12-22 · MODIFIED · The answers to the review of 0.6 (`docs/reviews/2026-12-22-tests-can-fail-0.6.md`), all on #817. AR-1: 2 security findings, both fixed in the code. AR-2: the Threat model counts three cases, and §4's last clause says "none judged and none proven by hand". AR-3: §4 says `not-proven` never makes `nothing-judged` and counts in the second share only, and `by-hand-partial-alone` pins it. AR-4: §3.3 and the `not-proven` fix name the ways out, to delete a commented-out test, and to excuse the file with a date when a test in it is disabled; naming a disabled test `skipped` stays the owner's to ask for. AR-5: §3.3 says where a `#` ends a value and that an entry on the base is ignored, D-067 has its `Amends:` line, Fit names both new files, and `Verified against:` was read again on `main`.
+- 2026-12-22 · MODIFIED · The answers to the review of 0.7 (`docs/reviews/2026-12-22-tests-can-fail-0.7.md`), on #817. AR-1: the Threat model's third case names the test skipped by its own text and the one already out at the base; the same clause in §4 waits for the next Contract change (#826). AR-2: 1 security finding, fixed in the code, with a line in Known limitations. AR-3: Fit says steps 1–5 are built. Contract, Acceptance and Verify are untouched, so the version stays 0.7.

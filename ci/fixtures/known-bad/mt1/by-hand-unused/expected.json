@@ -1,0 +1,22 @@
+{
+ "_note": "Records of proof by hand that prove nothing (#817): one for another version of the file, one for a file with no test found, and one for a file holding an @Test the step cannot name. Each file stays not judged, and a test proven by hand beside them does not make that a pass.",
+ "env": {
+  "CHECK_TODAY": "2026-11-04",
+  "CHECK_HEAD": "1111111111111111111111111111111111111111"
+ },
+ "exit": 1,
+ "findings": [
+  "nothing-judged"
+ ],
+ "warnings": [
+  "ios/AppTests/OldTests.swift#not-judged/other-runner",
+  "ios/AppTests/Helper.swift#not-judged/other-runner",
+  "ios/AppTests/MacroTests.swift#not-judged/other-runner",
+  "ci/tests-by-hand.yaml:ios/AppTests/OldTests.swift#other-version",
+  "ci/tests-by-hand.yaml:ios/AppTests/Helper.swift#no-test",
+  "ci/tests-by-hand.yaml:ios/AppTests/MacroTests.swift#unreadable"
+ ],
+ "details": {
+  "nothing-judged": "None of the 4 new or edited tests was judged, so this is not a pass, for 1 reason: each test's not-judged warning says why and what to do."
+ }
+}

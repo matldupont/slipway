@@ -293,9 +293,15 @@ commit, so uncommitted work is not judged. No CI job runs it: this is the one pl
   request that adds or changes no test copies the one line `No tests were added or changed.`, and nothing else.
 - **What it does not cover.** Each new or changed test it did not judge is still reverted by hand (L-04,
   `/work-ticket` Phase 4, step 3). That is a test it names not judged, and one added or changed after its run. It is also
-  one under a name it does not read as a test: it reads `*.test.*`, `*.spec.*` and files under `__tests__/`. And it is every new
-  or changed test in the diff that the step does not name as judged, whatever count it prints. Find them in the diff,
+  one under a name it does not read as a test: it reads `*.test.*`, `*.spec.*` and files under `__tests__/`. It also reads
+  `.swift` files named `*Test.swift` or `*Tests.swift`, or under a folder named `test`, `tests`, `__tests__` or
+  `__test__`, or one whose name ends in `Tests`. And it is every new or changed test in the diff that the step does not name as judged, whatever count it prints. Find them in the diff,
   never from the step's count. A file it reports judging, or a pass count, names no test. Where `Tests can fail` is none, it is every new or changed test.
+- **Swift tests proven by hand.** Once each new or changed Swift test has been broken by hand and seen red, its record goes
+  in `ci/tests-by-hand.yaml` (`BOOTSTRAP.md` → Tests can fail). Finish the test files first, since an edit to one ends its
+  proof. An entry counts only in the pull request that adds it. Write all of the pull request's entries in one edit, and
+  remove older ones in the same edit, so the owner is asked once. Never write an entry for a test that was not seen to fail. The file is listed under `## Gate changes`, and
+  the lines the step prints for tests proven by hand go into `## Verification`.
 
 ## Deferred check
 

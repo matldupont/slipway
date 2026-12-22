@@ -66,7 +66,7 @@ export function changedFiles(root, base, head) {
   const paths = [];
   const deleted = [];
   let removed = 0;
-  const entry = (file, from, added, identical) => ({ file, from, added, identical, same: identical && from === file });
+  const entry = (file, from, added, identical, blob) => ({ file, from, added, identical, same: identical && from === file, blob });
   for (let i = 0; i < words.length - 1; ) {
     const [modeBefore, modeAfter, before, after, status] = words[i++].split(' ');
     // A mode's first two digits are its type: 10 a file, 12 a link, 16 a submodule. Its last digits are only permissions.
@@ -75,7 +75,7 @@ export function changedFiles(root, base, head) {
       const from = words[i++];
       const to = words[i++];
       paths.push(to);
-      if (looksLikeTest(to)) tests.push(entry(to, from, false, identical));
+      if (looksLikeTest(to)) tests.push(entry(to, from, false, identical, after));
       else if (looksLikeTest(from) && status.startsWith('R')) removed += 1;
       // A rename takes the file away from its old path, as a deletion does (D-057).
       if (status.startsWith('R') && !isTestFile(from)) deleted.push(from);
@@ -88,7 +88,7 @@ export function changedFiles(root, base, head) {
         continue;
       }
       paths.push(path);
-      if (looksLikeTest(path)) tests.push(entry(path, path, status === 'A', identical));
+      if (looksLikeTest(path)) tests.push(entry(path, path, status === 'A', identical, after));
     }
   }
   return { tests, paths, removed, deleted };

@@ -1992,6 +1992,9 @@ test('BOOTSTRAP.md §4 tells a project the step, names its open limitation as a 
   for (const must of ['Only in `/work-ticket`', 'No CI job runs it', '`ci/exceptions.yaml`', '`ci/tests-can-fail.yaml`', '`tests-can-fail#other-runner`', '`tests-can-fail#mechanical`', 'The entry counts once', 'stops at 10', '`ci/before-verify.sh`', 'is yours to stop', 'stop it by that record', 'leaves it as it found it'])
     assert.ok(flat.includes(must), `BOOTSTRAP.md §4 must say ${must}`);
   assert.ok(flat.includes('A test\'s position can be misread, so a weak new test can pass (#658, decided in #657).'), 'the open limitation is named as a class, with its issue');
+  // #817: a project learns the record's fields, and that one edit holds a pull request's records.
+  for (const must of ['`ci/tests-by-hand.yaml`', '`git hash-object <file>`', 'broke:', 'output:']) assert.ok(flat.includes(must), `BOOTSTRAP.md §4 must say ${must}`);
+  assert.match(tcfSection(), /Write all of the pull request's entries in one edit/, 'intake asks the owner once');
   for (const line of boot.split('\n').filter((l) => /\b(pkill|rm -rf)\b/.test(l)))
     assert.ok(line.includes('"<that folder>"'), `the clean-up names the one folder, never the prefix: ${line.trim()}`);
   assert.ok(flat.includes('Never use the bare `tests-can-fail-` prefix'), 'the clean-up warns off the bare prefix');
@@ -2010,6 +2013,7 @@ test('intake → Tests can fail: the hand check covers every test the step did n
   assert.ok(s, 'intake has no "What it does not cover"');
   assert.match(s, /one added or changed after its run/, 'a test changed after its run counts too');
   assert.match(s, /`\*\.test\.\*`, `\*\.spec\.\*` and files under `__tests__\/`/, 'intake names the test names the step reads');
+  assert.match(s, /`\.swift` files named `\*Test\.swift` or `\*Tests\.swift`/, 'and the Swift ones (#817)');
   assert.match(s, HAND_ALL, 'every new or changed test the step does not name as judged');
   assert.match(s, HAND_DIFF, 'found in the diff, never from the count');
 });
