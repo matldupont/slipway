@@ -5,7 +5,7 @@ status: draft
 
 # F-17 — Parallel plan: `pnpm status` names the work that can start now, who does it, and what waits on you
 
-Version: 0.13 (2026-12-21)
+Version: 0.14 (2026-12-22)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -101,6 +101,8 @@ work-order reads the issues of milestone items and which pull request names each
 readiness, checks or changed files, nor a branch.
 
 ## Contract
+
+Verified against: be84d0ea 2026-12-22 — 0.14's code claims, read in `ci/checks/lib/github-lines.mjs`.
 
 Verified against: e69ca8ef 2026-12-21 — 0.13's code claims, read in `ci/status.mjs`, `ci/checks/lib/owed.mjs`,
 `decision-lines.mjs`, `open-decisions.mjs` and `register.mjs`, and the checks K1, MS1, R1 and DC1. The checks 0.13 adds are
@@ -384,7 +386,7 @@ the place of `nothing`.
 
 **Which row, on an active milestone:** online, a ready leaf that can be offered; else shaping the first unstarted item; else the owed checks; else, online, closing an item issue, close the milestone, Clear, Finish, Wait, in that order; else GitHub not read.
 
-**What holds the close row, in words** (#787). Online, with no leaf open, each live item that keeps the milestone from closing gets one `item-held` line in Needs attention, whatever row Next is, so the list is whole when another row leads. An item whose issue is in another repository: `Check item {k} of {id}: its issue is in another repository, which status does not read. Close it there, then run /close-milestone.` An item issue, open or closed, with a sub-issue in another repository: `Check #{n} (item {k} of {id}): it has a sub-issue in another repository, which status does not read. Close that one, then close #{n}.` (a closed one ends `Close that one.`) An item issue an open pull request of yours names: `Finish #{p}, which names #{n} (item {k} of {id}). Then close #{n}, or file what is left on it as a sub-issue.`, naming up to three. Any other open item issue, the one the Close row names included: `Close #{n} (item {k} of {id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed`, with `; do it once the owed checks have run` when one is owed. An item issue with more than 50 sub-issues keeps its `unplannable` line, which says it blocks nothing status tracks, and one that owes a check keeps the owed-check line: neither gets a second. The lines hold numbers and fixed words only (§7).
+**What holds the close row, in words** (#787). Online, with no leaf open, each live item that keeps the milestone from closing gets one `item-held` line in Needs attention, whatever row Next is, so the list is whole when another row leads. An item whose issue is in another repository: `Check item {k} of {id}: its issue is in another repository, which status does not read. Close it there if it is still open. Once every issue of {id} is closed, run /close-milestone by hand.` An item issue, open or closed, with a sub-issue in another repository: `Check #{n} (item {k} of {id}): it has a sub-issue in another repository, which status does not read. Close that one if it is still open, then close #{n}. Once every issue of {id} is closed, run /close-milestone by hand.` (a closed one reads `Close that one if it is still open. Once every issue of {id} is closed, run /close-milestone by hand.`) Status never sees a close in another repository, so these lines stay after it, and all of them say how the milestone closes in the same words (#796). An item issue an open pull request of yours names: `Finish #{p}, which names #{n} (item {k} of {id}). Then close #{n}, or file what is left on it as a sub-issue.`, naming up to three. Any other open item issue, the one the Close row names included: `Close #{n} (item {k} of {id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed`, with `; do it once the owed checks have run` when one is owed. An item issue with more than 50 sub-issues keeps its `unplannable` line, which says it blocks nothing status tracks, and one that owes a check keeps the owed-check line: neither gets a second. The lines hold numbers and fixed words only (§7).
 
 **Only the owner's open pull requests are named** (the owner, 2026-12-14). The Finish row lists the open leaves those pull requests name, then the pull requests that name no open leaf. A claim holds its leaf (§5) and is never named.
 
@@ -675,7 +677,7 @@ beside ready leaves is the first pick.
 - an owed row waits on its item issue's open `Blocked by` number, and on an unknown issue when GitHub was not read
   (#706);
 - the Next rows (#541): with no ready leaf to offer, a claim alone gives the Wait row, your open pull request gives the
-  Finish row naming only your work, and no ready issue gives the Clear row whatever else is open; and, with no leaf open, the Close row (an item issue open with no check left, the first that qualifies), the owed-check row beside an `item-held` line for the other open item issue, the item the Close row names also having its line, an unstarted item leading Next with the lines still printed, an item issue over 50 sub-issues getting no second line, and the Clear row with an `item-held` line for an item in another repository, a sub-issue in another repository (open or closed), and an item issue an open pull request of yours names (#787);
+  Finish row naming only your work, and no ready issue gives the Clear row whatever else is open; and, with no leaf open, the Close row (an item issue open with no check left, the first that qualifies), the owed-check row beside an `item-held` line for the other open item issue, the item the Close row names also having its line, an unstarted item leading Next with the lines still printed, an item issue over 50 sub-issues getting no second line, and the Clear row with an `item-held` line for an item in another repository, a sub-issue in another repository (open or closed), and an item issue an open pull request of yours names (#787); the lines for an item and a sub-issue in another repository saying `/close-milestone` in one wording (#796);
 - a review owed again leads Needs attention, above In parallel (#671; `scripts/r1.test.mjs`, the `feature-review-owed`
   status case);
 - claims: a local branch `feat/i15-x` with a `claim #15` commit and a remote `i15-y` each claim #15; a local `i15-` branch with none claims nothing; `i150-z` and `xi15-` do not; a branch
@@ -983,6 +985,22 @@ Given no open leaf and one of these: a live item in another repository, an item 
 When  status runs online
 Then  Needs attention has an `item-held` line naming that item (or the pull request), and it is never offered In parallel
 
+Given two item issues open with no open leaf, and the Close row naming the first
+When  status runs online
+Then  Needs attention has an `item-held` line for each, the one the Close row names included
+
+Given the same two item issues and an unstarted item
+When  status runs online
+Then  Next starts the unstarted item, and both `item-held` lines are still printed
+
+Given no open leaf and an open item issue with more than 50 sub-issues
+When  status runs online
+Then  it has its `unplannable` line and no `item-held` line
+
+Given a live item in another repository, and an item issue, open or closed, with a sub-issue in another repository
+When  status runs online
+Then  each of their `item-held` lines ends "Once every issue of M2 is closed, run /close-milestone by hand."
+
 Given --refresh, S1, --hook under CI=1 and --hook with CHECK_TODAY set, and a recording gh stub on the PATH
 Then  the stub records no call
 
@@ -1186,3 +1204,6 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   written from D-065's day on is still read (AR-2); a severity nothing can read counts as severe (AR-3); Acceptance, §9's test and §2 agree (AR-4, AR-5); a missing Resolves by column no longer turns the
   existential check off (AR-6); and AR-7 to AR-12's wording. Code review of the build: an earlier review's finding clears only with a tracker in its
   own row, and the PRD's approval and an item GitHub does not hold are the owner's no (D-065).
+- 2026-12-22 · MODIFIED · 0.14 (#796): each `item-held` line about another repository says to close it there if it is
+  still open, and to run `/close-milestone` by hand once every issue of the milestone is closed (§4, §9). Acceptance
+  lists three cases #787's tests pin, and the one wording.
