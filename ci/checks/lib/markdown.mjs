@@ -36,12 +36,15 @@ export const replaceComments = (md, by, { unclosed = false } = {}) => {
 // A comment's line breaks, and nothing else of it: the lines around it keep their numbers.
 export const commentLines = (c) => c.replace(/[^\n]/g, '');
 
+// An inline code span on one line. An escaped backtick is not code.
+export const CODE_SPAN = /(?<!\\)`[^`\n]*`/g;
+
 // A document as the placeholder rules read it (K1 on FRAME.md, F1 on an approved PRD): comments blanked so line
 // numbers hold, and a code span holding a [NEEDS CLARIFICATION] or [PARKED] marker dropped, since a marker whole
-// inside inline code is the template explaining the syntax, not a question. An escaped backtick is not code. Every
+// inside inline code is the template explaining the syntax, not a question. Every
 // span is matched, so the gap between two spans is never read as one.
 export const placeholderText = (md) =>
-  replaceComments(md, commentLines).replace(/(?<!\\)`[^`\n]*`/g, (span) => (/\[(?:NEEDS CLARIFICATION|PARKED)[^\]]*\]/.test(span) ? '' : span));
+  replaceComments(md, commentLines).replace(CODE_SPAN, (span) => (/\[(?:NEEDS CLARIFICATION|PARKED)[^\]]*\]/.test(span) ? '' : span));
 
 // The 1-based numbers of the lines of placeholderText(md) that still hold a placeholder (hasPlaceholder).
 export const placeholderLines = (text) => text.split(/\r?\n/).flatMap((l, i) => (hasPlaceholder(l) ? [i + 1] : []));

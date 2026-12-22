@@ -98,8 +98,9 @@ test('docFiles: every docs/**/*.md but TEMPLATE.md, through no link, regular fil
   }
 });
 
-test('K1 says a linked FRAME.md\'s parked questions were not read, never passes them in silence (#612)', async () => {
-  const { mkdtempSync, cpSync, renameSync, symlinkSync, rmSync } = await import('node:fs');
+// K1 on the past-skeleton frame with its parked lines swapped for `added`, FRAME.md reached through a link.
+const linkedFrame = async (added) => {
+  const { mkdtempSync, cpSync, renameSync, symlinkSync, readFileSync, writeFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const { spawnSync } = await import('node:child_process');
@@ -108,9 +109,43 @@ test('K1 says a linked FRAME.md\'s parked questions were not read, never passes 
     cpSync('ci/fixtures/known-bad/k1/past-skeleton', join(dir, 'p'), { recursive: true });
     const frame = join(dir, 'p', 'docs', 'product', 'FRAME.md');
     renameSync(frame, join(dir, 'FRAME.md'));
+    const kept = readFileSync(join(dir, 'FRAME.md'), 'utf8').split('\n').filter((l) => !l.includes('[PARKED:'));
+    writeFileSync(join(dir, 'FRAME.md'), `${kept.join('\n')}\n${added}\n`);
     symlinkSync(join(dir, 'FRAME.md'), frame);
+    return spawnSync(process.execPath, ['ci/checks/meta/k1-frame.mjs', join(dir, 'p')], { encoding: 'utf8' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('K1 says a linked FRAME.md\'s parked questions were not read, and reads none of them (#612)', async () => {
+  const r = await linkedFrame('[PARKED: which cities first?]');
+  assert.match(r.stdout, /FRAME\.md#parked\/unread/);
+  assert.match(r.stdout, /not a regular file at that exact name, or is reached through a link/);
+  // Read through the link, the marker above would be reported as incomplete.
+  assert.doesNotMatch(r.stdout, /#parked\/(incomplete|deadline|unclosed)/);
+  assert.equal(r.status, 1);
+});
+
+test('K1 reports no parked/unread for a linked FRAME.md with no parked marker', async () => {
+  const r = await linkedFrame('No questions.');
+  assert.match(r.stdout, /\(K1\)/);
+  assert.doesNotMatch(r.stdout, /parked\/unread/);
+});
+
+test('K1 still fails an opener alone in inline code, and does not call it a question (#794)', async () => {
+  const { mkdtempSync, cpSync, appendFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'k1-code-'));
+  try {
+    cpSync('ci/fixtures/known-bad/k1/past-skeleton', join(dir, 'p'), { recursive: true });
+    appendFileSync(join(dir, 'p', 'docs', 'PRD.md'), '\nA question opens with `[PARKED:`.\n\n[PARKED: which `map`?\n');
     const r = spawnSync(process.execPath, ['ci/checks/meta/k1-frame.mjs', join(dir, 'p')], { encoding: 'utf8' });
-    assert.match(r.stdout, /FRAME\.md#parked\/unread/);
+    assert.match(r.stdout, /inline code on docs\/PRD\.md:\d+ holds \[PARKED: with no closing \]/);
+    assert.match(r.stdout, /a parked question opens on docs\/PRD\.md:\d+ and has no closing/);
+    assert.equal(r.stdout.match(/#parked\/unclosed/g).length, 2);
     assert.equal(r.status, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });

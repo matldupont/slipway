@@ -12,3 +12,7 @@ A part that only starts with the letters "by" is no deadline:
 
 Before any milestone closes, a by part that names no milestone still fails:
 [PARKED: do walkers want badges? · assume: no · if wrong: churn · #14 · by: M3]
+
+A bare by part names no milestone either, and a part that only starts with "bypass" is no deadline:
+[PARKED: do walkers want stickers? · assume: no · if wrong: churn · #14 · by]
+[PARKED: do walkers want maps? · assume: no · if wrong: churn · #14 · bypass: none]

@@ -11,14 +11,11 @@
 //                          is wrong, or where it is tracked (#12, owner/repo#12, OD-3, D-7). Read in every docs/**/*.md
 //                          but TEMPLATE.md, the files status lists parked questions from (lib/doc-files.mjs, #612)
 //   parked/deadline        a parked question has two `by` parts, or a `by` part that names no milestone
-//
-// Once any milestone is closed, every parked question names the milestone it must be answered by (#612):
-//   parked/deadline        it has no `by M<n>` part, or its part names a closed or killed milestone, or one no file in
-//                          docs/milestones has. Closing a milestone a question names fails here until the question is
-//                          answered, or the owner names a later milestone for it (/close-milestone §2).
-//   parked/unread          FRAME.md holds a parked marker and is reached through a link, which status does not read.
+//   parked/unread          FRAME.md holds a parked marker and is not a regular file at that exact name, or is
+//                          reached through a link, so status does not read it.
 //   parked/unclosed        a line opens a parked marker and does not close it: status reads a question on one line
-//                          only, so a wrapped marker would be read by neither.
+//                          only, so a wrapped marker would be read by neither. An opener alone in
+//                          inline code fails too, and its message says how to write it as prose.
 //   risk/header            the Risks table has no readable column for ID, Category, Threshold or Result:
 //                          a renamed header whose template position another column holds, or whose
 //                          position an added column has shifted. Reported before any milestone, since
@@ -32,6 +29,11 @@
 //                          reasons: table stakes, creator is the user, domain expertise (D-019)
 //   risk/no-refutation     a value risk is settled by experience, but no `Wrong if:` line in its
 //                          evidence says what would prove it wrong
+//
+// Once any milestone is closed, every parked question names the milestone it must be answered by (#612):
+//   parked/deadline        it has no `by M<n>` part, or its part names a closed or killed milestone, or one no file in
+//                          docs/milestones has. Closing a milestone a question names fails here until the question is
+//                          answered, or the owner names a later milestone for it (/close-milestone §2).
 //
 // Once any milestone is active or closed, the frame must be finished:
 //   status/draft           a milestone is underway but FRAME.md is still `status: draft`
@@ -99,7 +101,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { frontmatter, isUnreadable } from '../lib/frontmatter.mjs';
-import { placeholderLines, placeholderText, plain, section } from '../lib/markdown.mjs';
+import { CODE_SPAN, placeholderLines, placeholderText, plain, section } from '../lib/markdown.mjs';
 import { readDecisions, testStart } from '../lib/decisions.mjs';
 import { existentialRisks } from '../lib/first-bet.mjs';
 import { compareMilestones, MILESTONE_ID, milestoneId, readMilestones, TESTS_MAX, testsLine } from '../lib/milestones.mjs';
@@ -154,7 +156,7 @@ const BY = new RegExp(`^by\\s+(${MILESTONE_ID})$`, 'i');
 // to be unread, never passed in silence.
 const docs = readDocs(root);
 if (!docs.some((d) => d.path === rel) && /\[PARKED:/.test(text)) {
-  add('FRAME.md#parked/unread', `${rel} is reached through a link, so its parked questions were not read, and pnpm status does not list them: make it a regular file`);
+  add('FRAME.md#parked/unread', `${rel} is not a regular file at that exact name, or is reached through a link, so its parked questions were not read, and pnpm status does not list them: make it a regular file at that exact name`);
 }
 for (const { path: relFile, lines } of docs) {
   // One line at a time, as status reads them: a marker left open on one line never takes in the next one.
@@ -187,9 +189,14 @@ for (const { path: relFile, lines } of docs) {
                 : null;
     if (why) add(`${at}#parked/deadline`, `parked question ${shown} ${why}`);
   }
-  // A marker opened and not closed on its line: read by nothing, so never a silent pass.
-  for (const [i, line] of lines.entries()) if (line.replace(/\[PARKED:[^\]]*\]/g, '').includes('[PARKED:')) {
-    add(`${relFile}:${i + 1}#parked/unclosed`, `a parked question opens on ${relFile}:${i + 1} and has no closing ] on that line: keep it on one line, as pnpm status reads it, so its parts are checked`);
+  // A marker opened and not closed on its line: read by nothing, so never a silent pass. An opener that sits only in
+  // inline code still fails, and is told as the prose it most likely is.
+  const opens = (s) => s.replace(/\[PARKED:[^\]]*\]/g, '').includes('[PARKED:');
+  for (const [i, line] of lines.entries()) if (opens(line)) {
+    const at = `${relFile}:${i + 1}`;
+    add(`${at}#parked/unclosed`, opens(line.replace(CODE_SPAN, ''))
+      ? `a parked question opens on ${at} and has no closing ] on that line: keep it on one line, as pnpm status reads it, so its parts are checked`
+      : `inline code on ${at} holds [PARKED: with no closing ]: if it explains the syntax, put the whole marker, closing ] included, inside the inline code`);
   }
 }
 
