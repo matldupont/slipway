@@ -89,6 +89,8 @@ test('a commit that adds only a Swift test is named not judged and fails, on Vit
     const { record } = p.run();
     assert.equal(record.stopped, null);
     assert.deepEqual(record.notJudged.map((n) => [n.file, n.why]), [[file, 'other-runner']]);
+    // A Swift test is a test file, not a change that has the package's Vitest tests listed and compared (D-057).
+    assert.deepEqual(record.runs, []);
     const red = step();
     assert.equal(red.status, 1, red.out);
     assert.ok(red.out.includes(`Not judged: \`${file}\` — it is a Swift test`), red.out);
