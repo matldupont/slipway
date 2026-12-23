@@ -1,0 +1,15 @@
+{
+ "_note": "A record of proof by hand that leaves out one test of its file (#817): a finding naming it, beside a Vitest test judged and a test the record proves.",
+ "env": {
+  "CHECK_TODAY": "2026-11-04",
+  "CHECK_HEAD": "1111111111111111111111111111111111111111"
+ },
+ "exit": 1,
+ "findings": [
+  "ios/AppTests/CartTests.swift#not-proven/emptiesTheCart"
+ ],
+ "warnings": [],
+ "details": {
+  "ios/AppTests/CartTests.swift#not-proven/emptiesTheCart": "`ios/AppTests/CartTests.swift` › \"emptiesTheCart\" has no proof by hand in `ci/tests-by-hand.yaml`, which has a record for that file."
+ }
+}

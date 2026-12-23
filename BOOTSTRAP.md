@@ -134,8 +134,9 @@ into the pull request's `## Verification`.
   the command; `none` turns it off.
 - **What it touches.** Nothing in the project. It judges the last commit, in a copy under the system's temporary
   directory, so commit before it runs. It reads JavaScript and TypeScript tests run by Vitest 4 or 5.
-- **Two files take a test out.** Both are yours, and both sit under `ci/`. The harness asks before an agent edits
-  either, and a pull request that changes one says so under `## Gate changes`.
+- **Two files take a test out.** A third, `ci/tests-by-hand.yaml`, proves a Swift test by hand (below). All three
+  are yours, and all sit under `ci/`. The harness asks before an agent edits any of them, and a pull request that
+  changes one says so under `## Gate changes`.
   - `ci/exceptions.yaml` excuses a test file with a dated entry, id `tests-can-fail#<test file>`. Use it for a test
     that checks something other than what code does: one that reads source text, or a list of migrations.
   - `ci/tests-can-fail.yaml` says how a package's tests run when its `test` script is more than a plain call to
@@ -154,9 +155,35 @@ into the pull request's `## Verification`.
   ```
 - **Another test runner.** A package that does not use Vitest has its changed tests named, not judged. When no
   package uses Vitest, the step stops; one dated entry `tests-can-fail#other-runner` in `ci/exceptions.yaml` turns
-  that stop into a warning. A Swift test is always named, not judged: a pull request where no other test was judged
-  fails until that same entry is there. The entry excuses every test off Vitest, Swift or not. To excuse less, use a
-  dated `tests-can-fail#<file>` entry, or a `keep-out:` for the folder.
+  that stop into a warning. A Swift test is never run by the step: a pull request where no other test was judged
+  fails until its Swift tests are proven by hand, or that same entry is there. The entry excuses every test off Vitest, Swift or not. To excuse less, use a
+  dated `tests-can-fail#<file>` entry or, for a folder inside a package, a `keep-out:`.
+- **A Swift test proven by hand.** Break the code the test checks, see it fail, and undo the break. Then record it in
+  `ci/tests-by-hand.yaml`, one entry per test:
+
+  ```yaml
+  entries:
+    - file: ios/AppTests/CartTests.swift
+      blob: 3f2a9c0d1e4b5a69788796a5b4c3d2e1f0a9b8c7
+      test: totalsTheCart
+      date: 2026-12-22
+      broke: Cart.total returned 0
+      output: 'Expectation failed: (total → 0) == 6'
+  ```
+
+  - `blob` is what `git hash-object <file>` prints for the finished test file. Any later edit to that file ends the proof.
+  - `test` is the function's name, with no brackets. Every test in a changed file needs its own entry, old ones too.
+  - `date` is the day you saw the test fail.
+  - `output` is the one line the test failed with. A line with both kinds of quote can be written with no quotes around it.
+    Leave out a `#` that follows a space, or the rest of the line is not read.
+  - A record that leaves out a test of its file fails the pull request, and the step names the test.
+  - So does a record for a file the step cannot read, or finds no test in. The step says what to change.
+  - The step cannot check that a record is true. It prints each one, for you and the reviewer to judge.
+  - An entry counts only in the pull request that adds it. Remove older ones when you next edit the file.
+  - A test that does not run cannot be proven. Delete a test in a block comment; the step does not ask for one
+    commented out with `//` at the start of its line, unless that line holds `*/` or a backslash. For a file with a disabled test, use a dated
+    `tests-can-fail#<file>` entry in `ci/exceptions.yaml`, which excuses the file's other tests too.
+  - A changed helper file in a test folder has no test to prove. Excuse it by name in `ci/exceptions.yaml`, with a date.
 - **A mechanical change** is a rename or reformat across many test files that changes nothing they check. It takes
   one dated entry, `tests-can-fail#mechanical`, in `ci/exceptions.yaml`. The entry counts once: in the pull request
   that adds it, where none of that pull request's tests is judged. In every later pull request it excuses nothing,

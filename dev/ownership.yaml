@@ -91,6 +91,9 @@ paths:
   # §6). Slipway ships none, so it is the project's file as ci/before-verify.sh is
   - glob: ci/tests-can-fail.yaml
     class: seeded
+  # the project's record of tests proven by hand, which tests-can-fail reads (F-13 §3.3, #817). Slipway ships none
+  - glob: ci/tests-by-hand.yaml
+    class: seeded
   # the project's counts that may only go down. Slipway's own copy is its own live count and never travels:
   # new-project writes the project's file, and sync records the Fit count in it once (F-12, feature-fit.md §3) and
   # the prose count once (F-16 §10, #549)

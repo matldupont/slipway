@@ -1918,6 +1918,43 @@ that card: "Yes, approve (Orchestrator's pick)".
 
 - **It counts files, not runs.** A package with no test file in any of these languages still fails.
 
+## D-067 — A pull request can prove a Swift test by hand, with a record the owner accepts each time *(decided 2026-12-22)*
+
+Amends: F-13
+
+`pnpm tests-can-fail` runs Vitest tests only. A pull request whose only tests are Swift passed it only by an excuse: a dated entry for its
+file or for every test off Vitest, or a `keep-out:` for its folder. Beside a judged test, a Swift test passed with a
+warning. None of these asks for proof. A person who broke the code and saw the test fail had
+nowhere to say so (#817). The owner was asked two questions, on a card, on 2026-12-22: "May a pull request prove a Swift test
+by hand, with a record you accept each time?" and "May the mechanical-change entry excuse a pull request that only
+renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orchestrator's pick)" and
+"Yes (Orchestrator's pick)".
+
+- **The record is `ci/tests-by-hand.yaml`.** It sits under `ci/`, so the owner is asked before it changes. Outside `ci/`,
+  an agent could turn its own check green by writing text.
+- **An entry counts only in the pull request that adds it,** as the mechanical entry does, and carries the `date` the test
+  was seen to fail. An entry already on the base is ignored. So no Swift test passes by hand without a change to a file the
+  owner is asked about.
+- **It loosens the check, and only there.** A pull request whose only tests are Swift, with every test recorded, passes
+  where it failed. A file with no record is as before.
+- **Two things about a record are a new red,** beside other judged tests too. One is a record that leaves out a test the
+  step finds. The other is a record for a file the step cannot read, or finds no test in. The owner chose the second on
+  2026-12-22: "Yes, fail both". It replaces the warning they had accepted earlier that day. Any other entry that proves
+  nothing is a warning.
+- **A test that does not run has no entry to write.** One commented out with `//` at the start of its line is not asked
+  for, unless the line holds `*/` or a backslash. One in a block comment is deleted. A file with a disabled test takes the
+  dated entry for that file.
+- **An entry proves one test in one version of its file,** by the file's git blob id. An edit to the test file ends it.
+- **The step does not check that a record is true.** It prints what each entry says, and review judges it.
+- **The step reads only the Swift forms its spec lists.** A test in any other form makes the file unreadable, so an
+  unusual spelling the step finds fails instead of passing.
+- **Swift only.** The shape of an entry names no language, so another runner's tests can use it later.
+- **The dated entry stays,** for a project that would rather be asked once and give no proof.
+- **The mechanical entry covers Swift tests,** in the pull request that adds it and no other, as for Vitest tests. This
+  loosens too: such a pull request failed before.
+
+The design points under the two answers were settled by the orchestrator session, with the Second opinion's advice.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,

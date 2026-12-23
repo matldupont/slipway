@@ -1,0 +1,55 @@
+{
+ "byHand": [
+  {
+   "file": "ios/AppTests/ProvenTests.swift",
+   "name": "adds",
+   "date": "2026-11-03",
+   "broke": "add returned 0",
+   "output": "0 is not 3"
+  }
+ ],
+ "handUnused": [
+  {
+   "file": "ios/AppTests/OldTests.swift",
+   "why": "other-version",
+   "detail": "3333333333333333333333333333333333333333"
+  }
+ ],
+ "compared": [],
+ "head": "1111111111111111111111111111111111111111",
+ "base": "2222222222222222222222222222222222222222",
+ "seconds": 40,
+ "budget": 120,
+ "limit": 600,
+ "outOfTime": false,
+ "stopped": null,
+ "signal": null,
+ "uncommitted": 0,
+ "changedTestFiles": [
+  "ios/AppTests/OldTests.swift",
+  "ios/AppTests/ProvenTests.swift"
+ ],
+ "runs": [],
+ "order": [],
+ "tests": [],
+ "neverRun": [],
+ "notJudged": [
+  {
+   "file": "ios/AppTests/OldTests.swift",
+   "name": null,
+   "why": "other-runner",
+   "detail": null
+  }
+ ],
+ "unreadable": [],
+ "support": [],
+ "noChange": [],
+ "notTests": [],
+ "whitespaceOnly": [],
+ "removedTestFiles": 0,
+ "mechanical": false,
+ "mechanicalSpent": false,
+ "excuseProblems": [],
+ "capped": [],
+ "leftProcesses": 0
+}

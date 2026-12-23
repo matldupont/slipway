@@ -11,6 +11,11 @@ import { isSwiftTest } from './skips.mjs';
 export const e = (v) => escapeControl(String(v ?? ''));
 export const file = (f) => codeSpan(e(f));
 export const named = (f, name) => (name == null ? file(f) : `${file(f)} › "${e(name)}"`);
+// One value of the record at most `max` characters long, escaped after the cut.
+const short = (v, max = 200) => {
+  const all = [...String(v ?? '')];
+  return e(all.length > max ? `${all.slice(0, max - 1).join('')}…` : all.join(''));
+};
 const EXCUSE = 'or excuse the file in `ci/exceptions.yaml` with a date';
 const AGAIN = 'run `pnpm tests-can-fail`';
 
@@ -33,7 +38,7 @@ const REASONS = {
   // A Swift test (#816) has no package to move to Vitest: its way out is the dated entry.
   'other-runner': (d, live, path) => (isSwiftTest(path) ? ['it has the name or folder of a Swift test, and this step judges only Vitest tests', live
     ? 'Keep `tests-can-fail#other-runner` in `ci/exceptions.yaml` only while the project needs it: it excuses every test off Vitest, Swift or not.'
-    : 'Add `tests-can-fail#other-runner` to `ci/exceptions.yaml` with a date, once the owner agrees: it excuses every test off Vitest, Swift or not.'] : [`its package ${codeSpan(e(d))} does not use Vitest`, live ? 'Remove it (`tests-can-fail#other-runner` in `ci/exceptions.yaml`) once the package moves to Vitest.' : 'Move the package to Vitest, or excuse its runner with `tests-can-fail#other-runner` in `ci/exceptions.yaml`.']),
+    : 'Add a proof by hand of each test to `ci/tests-by-hand.yaml`, or, once the owner agrees, `tests-can-fail#other-runner`, which excuses every test off Vitest.'] : [`its package ${codeSpan(e(d))} does not use Vitest`, live ? 'Remove it (`tests-can-fail#other-runner` in `ci/exceptions.yaml`) once the package moves to Vitest.' : 'Move the package to Vitest, or excuse its runner with `tests-can-fail#other-runner` in `ci/exceptions.yaml`.']),
   'no-package': () => ['it is in no package of the workspace', 'Rename or move it into a package of the workspace, so a run finds it.'],
   skipped: (d) => [d ? e(d) : 'it is skipped', `Remove the skip, then ${AGAIN} so the test is judged.`],
   // §3.5, §3.8: the clean run skips it, and no skip on its own call or a describe around it says why.
@@ -74,6 +79,50 @@ export const leftOut = (n) => ({
     ? 'Keep it passing every time, set `keep-out:` in `ci/tests-can-fail.yaml`, or add a dated excuse to `ci/exceptions.yaml`.'
     : 'Set the env value it needs, remove the filter, `.only` or hook skipping it, keep out in `ci/tests-can-fail.yaml`, or add a dated excuse to `ci/exceptions.yaml`.',
 });
+
+// #817: a record of proof by hand for this version of a file leaves out one of its tests. An unexpired
+// `other-runner` entry does not hide it: that entry covers a file with no record.
+export const notProven = (n) => ({
+  where: e(`${n.file}#not-proven/${n.name}`),
+  detail: `${named(n.file, n.name)} has no proof by hand in \`ci/tests-by-hand.yaml\`, which has a record for that file.`,
+  fix: 'Record its proof in `ci/tests-by-hand.yaml`, rename it if a helper, delete it if a comment, or, if disabled, excuse its file in `ci/exceptions.yaml`.',
+});
+// #817: a record for a file the step cannot read, or finds no test in. The advice follows the reader's `kind`
+// (swift-tests.mjs); §5 says which rule gives which.
+export const UNREADABLE_FIX = {
+  character: 'Remove that character from the file',
+  comment: 'Move the comment or web address away from `Test`, `objc` or `func`',
+  attribute: 'Write `@Test`, `@Testing.Test` or `@objc` with nothing between its parts',
+  between: 'Move the part it cannot read to a constant outside the `@Test`, take a mention of `@Test` out',
+  function: 'Name a test in letters, digits and `_`, start no helper with `test`, reword a comment',
+  objc: "Write `@objc` with no brackets, and start a test's own name with `test`",
+};
+export const RECORD_WHY = ['not-proven', 'record-unreadable', 'record-no-test'];
+export function recordFails(n) {
+  if (n.why === 'not-proven') return notProven(n);
+  const where = e(`${n.file}#${n.why}`);
+  const has = `${file(n.file)} has a record in \`ci/tests-by-hand.yaml\`, and this step`;
+  if (n.why === 'record-no-test') return { where, detail: `${has} finds no test in the file.`, fix: 'Remove its entries, and excuse the file in `ci/exceptions.yaml` with a date if it holds no test.' };
+  // Counted after the escape: with the longest line and reason, the sentence is 160 characters and the path.
+  const said = e(`line ${n.detail?.line}, ${n.detail?.reason}`);
+  return { where, detail: `${has} cannot read the file: ${said.length > 79 ? `${said.slice(0, 78)}…` : said}.`, fix: `${UNREADABLE_FIX[n.detail?.kind] ?? 'Write it in the plain form'}, ${EXCUSE}.` };
+}
+// #817: an entry this pull request adds that proved nothing, once per file and reason.
+const UNUSED = {
+  'other-version': (d) => (d === null ? ['also has entries for another version of the file, which prove nothing', 'Remove the entries whose `blob:` is not the present one.'] : ['is for another version of the file', `Run each test against broken code again, then write its entries with \`blob: ${e(d)}\`.`]),
+  'no-such-test': (d) => [`names a test the file does not hold, or holds once: "${short(d, 40)}"`, 'Remove the entry, or write the name as its `func` has it, with no brackets.'],
+  'not-needed': (d) => (d === 'not-swift' ? ['proves nothing: only a Swift test can be proven by hand, and this path is not one', 'Remove its entries. A Swift test file is named `*Tests.swift` or `*Test.swift`, or is under a folder such as `Tests`.'] : ['is not needed: the file is excused or kept out', 'Remove its entries.']),
+  'not-changed': () => ['is not needed: this pull request does not change the text of a file at that path', 'Remove its entries, or correct `file:`.'],
+};
+// The summary's share of tests proven by hand, said only when there is one.
+export const handCount = (list) => (list.length ? `${list.length} proven by hand, ` : '');
+export function handUnused(u) {
+  const where = e(`ci/tests-by-hand.yaml:${u.file}#${u.why}`);
+  // The base's copy is a link, or holds a fault, so which entries this pull request adds is not known.
+  if (u.why === 'base-unreadable') return { where: 'ci/tests-by-hand.yaml#base-unreadable', detail: "No entry in `ci/tests-by-hand.yaml` counts here, since the default branch's copy cannot be read.", fix: 'Fix that copy in a pull request of its own, with no new proof in it, if it is not fixed yet, then merge the default branch into this one.' };
+  const [what, fix] = (UNUSED[u.why] ?? (() => ['proves nothing', 'Remove its entries.']))(u.detail);
+  return { where, detail: `The proof by hand for ${file(u.file)} ${what}.`, fix };
+}
 
 const at = (t, id) => e(`${t.file}:${t.line}#${id}`);
 const subjects = (t) => (t.subjects?.length ? t.subjects.map(file).join(', ') : 'none named');
@@ -195,6 +244,9 @@ export function countLines(r) {
   const names = (list) => list.map((x) => file(x.file)).join(', ');
   const lines = [];
   for (const c of r.capped) lines.push(`${file(c.file)} stopped at the cap of 30 changes: ${e(c.untriedBody)} body changes and ${e(c.untriedOther)} others were not tried, so it is not fully checked.`);
+  // #817: this step ran none of them, so each says what its record says, for a person to judge.
+  if (r.byHand.length) lines.push(`${r.byHand.length} ${r.byHand.length === 1 ? 'test' : 'tests'} proven by hand, on the word of \`ci/tests-by-hand.yaml\`; this step ran none of them.`);
+  for (const h of r.byHand) lines.push(`Proven by hand on ${short(h.date, 20)}: ${named(h.file, h.name)} — broke: ${short(h.broke)}; failed with: ${short(h.output)}`);
   // D-057 (#685): the test files run on the base and the head for a change outside every test file.
   const ran = r.compared.filter((c) => c.newNames !== null);
   const out = r.compared.filter((c) => c.newNames === null);

@@ -56,9 +56,9 @@ export const keptOut = (config, pkg, file) => config.keepOut.find((k) => k.packa
 
 /**
  * §3.3, §3.7: which changed test files can be judged at all, by package; the rest go in the record. `stop` names a test
- * file, never a Swift one (#816), when no package uses Vitest and no `tests-can-fail#other-runner` entry says so.
+ * file, never a Swift one (#816; `byHand` sorts those, #817), when no package uses Vitest and no `tests-can-fail#other-runner` entry says so.
  */
-export function byPackageOf({ changed, packages, config, excuse, live, record }) {
+export function byPackageOf({ changed, packages, config, excuse, live, record, byHand }) {
   const anyVitest = packages.some((p) => p.vitest);
   const byPackage = new Map();
   const notJudged = (file, why, detail = null) => record.notJudged.push({ file, name: null, why, detail });
@@ -71,7 +71,7 @@ export function byPackageOf({ changed, packages, config, excuse, live, record })
     const excused = kept ? null : excuse(file);
     if (kept) notJudged(file, 'kept-out', kept.reason);
     else if (excused) notJudged(file, 'excused', `${excused.reason} (until ${excused.expires})`);
-    else if (swift) { if (!entry.same) notJudged(file, 'other-runner', pkg?.name ?? null); }
+    else if (swift) byHand(entry, pkg);
     else if (pkg.vitest) byPackage.set(pkg, [...(byPackage.get(pkg) ?? []), entry]);
     else if (!/\.(?:test|spec)\.[^/]+$/.test(file)) record.notTests.push({ file });
     else if (!anyVitest && !live('tests-can-fail#other-runner')) return { byPackage, stop: file };

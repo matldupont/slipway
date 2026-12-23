@@ -1,0 +1,71 @@
+{
+ "byHand": [
+  {
+   "file": "ios/AppTests/CartTests.swift",
+   "name": "totalsTheCart",
+   "date": "2026-11-03",
+   "broke": "Cart.total returned 0",
+   "output": "Expectation failed: (total → 0) == 6"
+  }
+ ],
+ "handUnused": [],
+ "compared": [],
+ "head": "1111111111111111111111111111111111111111",
+ "base": "2222222222222222222222222222222222222222",
+ "seconds": 40,
+ "budget": 120,
+ "limit": 600,
+ "outOfTime": false,
+ "stopped": null,
+ "signal": null,
+ "uncommitted": 0,
+ "changedTestFiles": [
+  "ios/AppTests/CartTests.swift",
+  "pkgs/app/src/cart.test.ts"
+ ],
+ "runs": [],
+ "order": [],
+ "tests": [
+  {
+   "package": "app",
+   "file": "pkgs/app/src/cart.test.ts",
+   "name": "adds",
+   "line": 3,
+   "subjects": [
+    "pkgs/app/src/cart.ts"
+   ],
+   "tried": 1,
+   "failedOn": {
+    "file": "pkgs/app/src/cart.ts",
+    "line": 2,
+    "kind": "body",
+    "by": "assertion"
+   },
+   "crashes": 0,
+   "lastCrash": null,
+   "unreadFailures": 0,
+   "lastUnread": null,
+   "state": "judged"
+  }
+ ],
+ "neverRun": [],
+ "notJudged": [
+  {
+   "file": "ios/AppTests/CartTests.swift",
+   "name": "emptiesTheCart",
+   "why": "not-proven",
+   "detail": null
+  }
+ ],
+ "unreadable": [],
+ "support": [],
+ "noChange": [],
+ "notTests": [],
+ "whitespaceOnly": [],
+ "removedTestFiles": 0,
+ "mechanical": false,
+ "mechanicalSpent": false,
+ "excuseProblems": [],
+ "capped": [],
+ "leftProcesses": 0
+}

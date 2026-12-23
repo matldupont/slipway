@@ -1,0 +1,40 @@
+{
+ "byHand": [],
+ "handUnused": [],
+ "compared": [],
+ "head": "1111111111111111111111111111111111111111",
+ "base": "2222222222222222222222222222222222222222",
+ "seconds": 40,
+ "budget": 120,
+ "limit": 600,
+ "outOfTime": false,
+ "stopped": null,
+ "signal": null,
+ "uncommitted": 0,
+ "changedTestFiles": [
+  "ios/AppTests/CartTests.swift"
+ ],
+ "runs": [],
+ "order": [],
+ "tests": [],
+ "neverRun": [],
+ "notJudged": [
+  {
+   "file": "ios/AppTests/CartTests.swift",
+   "name": null,
+   "why": "record-no-test",
+   "detail": null
+  }
+ ],
+ "unreadable": [],
+ "support": [],
+ "noChange": [],
+ "notTests": [],
+ "whitespaceOnly": [],
+ "removedTestFiles": 0,
+ "mechanical": false,
+ "mechanicalSpent": false,
+ "excuseProblems": [],
+ "capped": [],
+ "leftProcesses": 0
+}

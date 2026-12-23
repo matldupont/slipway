@@ -1,0 +1,15 @@
+{
+ "_note": "A record of proof by hand for a file the step finds no test in (#817): one finding that names the file, with no test judged, and not nothing-judged beside it.",
+ "env": {
+  "CHECK_TODAY": "2026-11-04",
+  "CHECK_HEAD": "1111111111111111111111111111111111111111"
+ },
+ "exit": 1,
+ "findings": [
+  "ios/AppTests/CartTests.swift#record-no-test"
+ ],
+ "warnings": [],
+ "details": {
+  "ios/AppTests/CartTests.swift#record-no-test": "`ios/AppTests/CartTests.swift` has a record in `ci/tests-by-hand.yaml`, and this step finds no test in the file."
+ }
+}

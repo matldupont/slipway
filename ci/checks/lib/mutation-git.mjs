@@ -58,7 +58,8 @@ export const mergeBase = (root, a, b) => git(root, ['merge-base', a, b]).trim();
  * deletes or renames away that is not a test file (isTestFile). Blob ids decide what changed
  * (D-057): `identical` is a file of the same type (a file, a link) whose content is the base's, and `same` is one of
  * those at the same path, a change of mode alone, so it judges nothing. An identical rename or copy is judged. A `same`
- * file stays listed, so one no run picks up is still never-run.
+ * file stays listed, so one no run picks up is still never-run. `plain` is a regular file, by its mode: two paths can
+ * decode to one text, so a path does not tell.
  */
 export function changedFiles(root, base, head) {
   const words = git(root, ['diff', '--raw', '-z', '-M', '--no-abbrev', '--no-ext-diff', base, head]).split('\0');
@@ -66,16 +67,17 @@ export function changedFiles(root, base, head) {
   const paths = [];
   const deleted = [];
   let removed = 0;
-  const entry = (file, from, added, identical) => ({ file, from, added, identical, same: identical && from === file });
+  const entry = (file, from, added, identical, blob, plain) => ({ file, from, added, identical, same: identical && from === file, blob, plain });
   for (let i = 0; i < words.length - 1; ) {
     const [modeBefore, modeAfter, before, after, status] = words[i++].split(' ');
     // A mode's first two digits are its type: 10 a file, 12 a link, 16 a submodule. Its last digits are only permissions.
     const identical = before === after && modeBefore.slice(1, 3) === modeAfter.slice(0, 2);
+    const plain = modeAfter.startsWith('10');
     if (status.startsWith('R') || status.startsWith('C')) {
       const from = words[i++];
       const to = words[i++];
       paths.push(to);
-      if (looksLikeTest(to)) tests.push(entry(to, from, false, identical));
+      if (looksLikeTest(to)) tests.push(entry(to, from, false, identical, after, plain));
       else if (looksLikeTest(from) && status.startsWith('R')) removed += 1;
       // A rename takes the file away from its old path, as a deletion does (D-057).
       if (status.startsWith('R') && !isTestFile(from)) deleted.push(from);
@@ -88,7 +90,7 @@ export function changedFiles(root, base, head) {
         continue;
       }
       paths.push(path);
-      if (looksLikeTest(path)) tests.push(entry(path, path, status === 'A', identical));
+      if (looksLikeTest(path)) tests.push(entry(path, path, status === 'A', identical, after, plain));
     }
   }
   return { tests, paths, removed, deleted };
@@ -124,9 +126,18 @@ export function trackedFiles(root, head) {
   return files;
 }
 
+// What a commit holds at one path: null for nothing, `file` for a regular file, `other` for a link, a folder or a submodule.
+export function kindAt(root, rev, path) {
+  const entry = git(root, ['ls-tree', '-z', rev, '--', path]);
+  return entry ? (/^100(?:644|755) blob /.test(entry) ? 'file' : 'other') : null;
+}
+
 export const showFile = (root, rev, path) => tryGit(root, ['show', `${rev}:${path}`]);
 // A tracked file's text exactly as committed, so a line number read from it is the file's own.
 export const showBlob = (root, rev, path) => git(root, ['show', `${rev}:${path}`]);
+
+// A file's text by its blob id, so the text read is the one the id names.
+export const blobText = (root, id) => git(root, ['cat-file', 'blob', id]);
 
 // How many tracked files hold a change not committed: the step judges the last commit, and says what it leaves out.
 export const uncommitted = (root) => git(root, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no']).split('\0').filter((e) => /^[ MADRCTU?!]{2} /.test(e)).length;

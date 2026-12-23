@@ -22,6 +22,7 @@ import { changedFiles, changedLines, defaultBranch, isRunnableName, isTestFile, 
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
 import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
+import { handProofs } from './checks/lib/tests-by-hand.mjs';
 import { readTestsCanFail, readTimeLimit, runnerCall, unreadableScript } from './checks/lib/runner-call.mjs';
 import { isRecordedMajor } from './checks/lib/runner-output.mjs';
 import { readList } from './checks/lib/yaml-list.mjs';
@@ -38,7 +39,7 @@ export const emptyRecord = (limit) => ({
   head: null, base: null, seconds: 0, budget: BUDGET_SECONDS, limit, outOfTime: false, stopped: null, signal: null,
   uncommitted: 0, changedTestFiles: [], runs: [], order: [], tests: [], neverRun: [], notJudged: [], unreadable: [],
   support: [], noChange: [], notTests: [], whitespaceOnly: [], removedTestFiles: 0, mechanical: false, mechanicalSpent: false,
-  excuseProblems: [], capped: [], leftProcesses: 0, compared: [],
+  excuseProblems: [], capped: [], leftProcesses: 0, compared: [], byHand: [], handUnused: [],
 });
 
 // §1: each run first removes the tests-can-fail-* folders of the temporary directory more than a day old.
@@ -156,6 +157,9 @@ async function body(root, record, ctx) {
   const live = (id) => registry.find((e) => e.id === id && !expiryProblem(e.expires, day));
   const mechanical = live('tests-can-fail#mechanical');
   if (mechanical && before.some((e) => e.id === 'tests-can-fail#mechanical')) record.mechanicalSpent = true;
+  const excused = record.mechanical = Boolean(mechanical && !record.mechanicalSpent); // also with no test on Vitest (#817)
+  const mechanicalWhy = excused ? `${mechanical.reason} (until ${mechanical.expires})` : null;
+  const byHand = handProofs({ top, record, mechanicalWhy });
   const excuse = (file) => {
     const entry = registry.find((e) => e.id === `tests-can-fail#${file}`);
     if (!entry) return null;
@@ -179,8 +183,9 @@ async function body(root, record, ctx) {
   }
 
   // §3.3, §3.7: which changed test files can be judged at all.
-  const { byPackage, stop } = byPackageOf({ changed, packages, config, excuse, live, record });
+  const { byPackage, stop } = byPackageOf({ changed, packages, config, excuse, live, record, byHand: byHand.test });
   if (stop) throw new Stop(`\`${esc(stop)}\` was added or changed, and no package here uses Vitest, the only test runner this step can judge.`);
+  byHand.rest(changed);
   // D-057 (#685): the packages a change outside every test file reaches have their calls listed too.
   const outside = outsideOf(paths, deleted, packages);
   const listing = new Set([...byPackage.keys(), ...reachedPackages({ copy: ctx.copy, tracked, packages, outside })]);
@@ -208,8 +213,6 @@ async function body(root, record, ctx) {
   }
 
   // §3.5: the listing of each call, and which tests are new.
-  const excused = Boolean(mechanical && !record.mechanicalSpent);
-  const mechanicalWhy = excused ? `${mechanical.reason} (until ${mechanical.expires})` : null;
   const units = [];
   const held = [];
   const listedBy = new Map();
@@ -276,7 +279,6 @@ async function body(root, record, ctx) {
   const set = compareSet({ copy: ctx.copy, tracked, packages, outside, listed: listedBy, changedTests: new Set(changed.filter((c) => !c.same).map((c) => c.file)), skip });
   units.push(...await compareRuns({ ctx, record, top, set, held, excused, mechanicalWhy }));
   if (excused) {
-    record.mechanical = true;
     for (const unit of units) for (const g of unit.groups) record.notJudged.push({ file: unit.file, name: g.name, why: 'mechanical', detail: mechanicalWhy });
     return;
   }

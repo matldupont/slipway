@@ -132,3 +132,14 @@ test('a Swift file under a test name still has its package\'s Vitest tests compa
   ({ record } = p.run());
   assert.deepEqual([record.changedTestFiles, record.notJudged], [['pkgs/app/BTests.swift'], []], record.stopped);
 });
+
+test('the mechanical entry is not called spent in the pull request that adds it when only a Swift test changed, and is in the next one (#817)', (t) => {
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART }, pkg: { devDependencies: {} } });
+  t.after(() => p.remove());
+  const out = () => spawnSync(process.execPath, [MT1, '--run'], { cwd: p.root, encoding: 'utf8', timeout: 120_000 }).stdout.replace(/\s+/g, ' ');
+  p.commit({ 'pkgs/app/FooTests.swift': '@Test func a() {}\n', 'ci/exceptions.yaml': EXCEPTION('tests-can-fail#mechanical') });
+  assert.ok(!out().includes('counted only in the pull request that added it'), out());
+  p.git(['branch', '-f', 'main', 'work']);
+  p.commit({ 'pkgs/app/FooTests.swift': '@Test func b() {}\n' });
+  assert.ok(out().includes('counted only in the pull request that added it'), out());
+});
