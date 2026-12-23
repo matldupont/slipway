@@ -1941,7 +1941,7 @@ renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orche
   2026-12-22: "Yes, fail both". It replaces the warning they had accepted earlier that day. Any other entry that proves
   nothing is a warning.
 - **A test that does not run has no entry to write.** One commented out with `//` at the start of its line is not asked
-  for. One in a block comment is deleted. A file with a disabled test takes the
+  for, unless the line holds `*/` or a backslash. One in a block comment is deleted. A file with a disabled test takes the
   dated entry for that file.
 - **An entry proves one test in one version of its file,** by the file's git blob id. An edit to the test file ends it.
 - **The step does not check that a record is true.** It prints what each entry says, and review judges it.
