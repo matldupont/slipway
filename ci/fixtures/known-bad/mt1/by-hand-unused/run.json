@@ -13,16 +13,6 @@
    "file": "ios/AppTests/OldTests.swift",
    "why": "other-version",
    "detail": "3333333333333333333333333333333333333333"
-  },
-  {
-   "file": "ios/AppTests/Helper.swift",
-   "why": "no-test",
-   "detail": null
-  },
-  {
-   "file": "ios/AppTests/MacroTests.swift",
-   "why": "unreadable",
-   "detail": "the @Test at line 3 has no function this step can name"
   }
  ],
  "compared": [],
@@ -37,8 +27,6 @@
  "uncommitted": 0,
  "changedTestFiles": [
   "ios/AppTests/OldTests.swift",
-  "ios/AppTests/Helper.swift",
-  "ios/AppTests/MacroTests.swift",
   "ios/AppTests/ProvenTests.swift"
  ],
  "runs": [],
@@ -48,18 +36,6 @@
  "notJudged": [
   {
    "file": "ios/AppTests/OldTests.swift",
-   "name": null,
-   "why": "other-runner",
-   "detail": null
-  },
-  {
-   "file": "ios/AppTests/Helper.swift",
-   "name": null,
-   "why": "other-runner",
-   "detail": null
-  },
-  {
-   "file": "ios/AppTests/MacroTests.swift",
    "name": null,
    "why": "other-runner",
    "detail": null

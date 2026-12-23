@@ -1922,8 +1922,9 @@ that card: "Yes, approve (Orchestrator's pick)".
 
 Amends: F-13
 
-`pnpm tests-can-fail` runs Vitest tests only. A pull request whose only tests are Swift got past it only by an excuse: a dated entry for its
-file or for every test off Vitest, or a `keep-out:` for its folder. None asks for proof. A person who broke the code and saw the test fail had
+`pnpm tests-can-fail` runs Vitest tests only. A pull request whose only tests are Swift passed it only by an excuse: a dated entry for its
+file or for every test off Vitest, or a `keep-out:` for its folder. Beside a judged test, a Swift test passed with a
+warning. None of these asks for proof. A person who broke the code and saw the test fail had
 nowhere to say so (#817). The owner was asked two questions, on a card, on 2026-12-22: "May a pull request prove a Swift test
 by hand, with a record you accept each time?" and "May the mechanical-change entry excuse a pull request that only
 renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orchestrator's pick)" and

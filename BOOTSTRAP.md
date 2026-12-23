@@ -177,9 +177,11 @@ into the pull request's `## Verification`.
   - `output` is the one line the test failed with. A line with both kinds of quote can be written with no quotes around it.
     Leave out a `#` that follows a space, or the rest of the line is not read.
   - A record that leaves out a test of its file fails the pull request, and the step names the test.
+  - So does a record for a file the step cannot read, or finds no test in. The step says what to change.
   - The step cannot check that a record is true. It prints each one, for you and the reviewer to judge.
   - An entry counts only in the pull request that adds it. Remove older ones when you next edit the file.
-  - A test that does not run cannot be proven. Delete a commented-out test. For a file with a disabled test, use a dated
+  - A test that does not run cannot be proven. Delete a test in a block comment; the step does not ask for one
+    commented out with `//` at the start of its line, unless that line holds `*/` or a backslash. For a file with a disabled test, use a dated
     `tests-can-fail#<file>` entry in `ci/exceptions.yaml`, which excuses the file's other tests too.
   - A changed helper file in a test folder has no test to prove. Excuse it by name in `ci/exceptions.yaml`, with a date.
 - **A mechanical change** is a rename or reformat across many test files that changes nothing they check. It takes

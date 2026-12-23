@@ -297,11 +297,11 @@ commit, so uncommitted work is not judged. No CI job runs it: this is the one pl
   `.swift` files named `*Test.swift` or `*Tests.swift`, or under a folder named `test`, `tests`, `__tests__` or
   `__test__`, or one whose name ends in `Tests`. And it is every new or changed test in the diff that the step does not name as judged, whatever count it prints. Find them in the diff,
   never from the step's count. A file it reports judging, or a pass count, names no test. Where `Tests can fail` is none, it is every new or changed test.
-- **Swift tests proven by hand.** Once every test in each changed Swift test file, old ones included, has been broken by
-  hand and seen red, its record goes in `ci/tests-by-hand.yaml` (`BOOTSTRAP.md` → Tests can fail). Finish the test files first, since an edit to one ends its
+- **Swift tests proven by hand.** For every test in each changed Swift test file, old ones included, break the code
+  it checks by hand, see the test fail, and put the code back. Then write its record in `ci/tests-by-hand.yaml` (`BOOTSTRAP.md` → Tests can fail). Finish the test files first, since an edit to one ends its
   proof. An entry counts only in the pull request that adds it. Write all of the pull request's entries in one edit, and
   remove older ones in the same edit, so the owner is asked once. Never write an entry for a test that was not seen to fail. The file is listed under `## Gate changes`, and
-  the lines the step prints for tests proven by hand go into `## Verification`.
+  the lines the step prints for tests proven by hand go into `## Verification`, in a code block.
 
 ## Deferred check
 

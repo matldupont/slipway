@@ -79,7 +79,7 @@ export function verdict(record, { registry = [], today, head = null }) {
   for (const n of record.neverRun) out.findings.push(m.neverRun(n, record.runs));
   for (const n of record.notJudged) {
     if (m.isLeftOut(n)) out.findings.push(m.leftOut(n));
-    else if (n.why === 'not-proven') out.findings.push(m.notProven(n));
+    else if (m.RECORD_WHY.includes(n.why)) out.findings.push(m.recordFails(n));
     else out.warnings.push(m.notJudged(n, otherRunner));
   }
   for (const u of record.handUnused) out.warnings.push(m.handUnused(u));
@@ -90,12 +90,12 @@ export function verdict(record, { registry = [], today, head = null }) {
   if (record.seconds > record.budget) out.warnings.push(m.overBudget(record.seconds, record.budget));
 
   // §4: none of the new tests judged, and one of them not judged for a reason the owner did not give. A left-out test
-  // is its own finding above, so it is not counted twice, and so is one a record by hand leaves out. A test proven by
+  // is its own finding above, so it is not counted twice, and so is each thing a record by hand fails for. A test proven by
   // hand is not judged here, so it passes no unjudged test beside it (#817).
   const total = record.tests.length + record.notJudged.length + record.byHand.length;
   // `out-at-base` (#722): the call was out before this pull request and did not change, so it is no reason this one gave.
   const given = (n) => m.OWNER_GAVE.includes(n.why) || n.why === 'skipped' || n.why === 'out-at-base' || (n.why === 'other-runner' && otherRunner);
-  const notGiven = record.notJudged.filter((n) => !given(n) && !m.isLeftOut(n) && n.why !== 'not-proven');
+  const notGiven = record.notJudged.filter((n) => !given(n) && !m.isLeftOut(n) && !m.RECORD_WHY.includes(n.why));
   if (total > 0 && record.tests.length === 0 && notGiven.length) {
     const counted = {};
     for (const n of notGiven) counted[n.why] = (counted[n.why] ?? 0) + 1;

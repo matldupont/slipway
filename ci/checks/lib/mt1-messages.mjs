@@ -85,14 +85,31 @@ export const leftOut = (n) => ({
 export const notProven = (n) => ({
   where: e(`${n.file}#not-proven/${n.name}`),
   detail: `${named(n.file, n.name)} has no proof by hand in \`ci/tests-by-hand.yaml\`, which has a record for that file.`,
-  fix: 'Run it against broken code and add its entry to `ci/tests-by-hand.yaml`, delete it if commented out, or, if disabled, excuse the file in `ci/exceptions.yaml`.',
+  fix: 'Record its proof in `ci/tests-by-hand.yaml`, rename it if a helper, delete it if a comment, or, if disabled, excuse its file in `ci/exceptions.yaml`.',
 });
+// #817: a record for a file the step cannot read, or finds no test in. The advice follows the reader's `kind`
+// (swift-tests.mjs); §5 says which rule gives which.
+export const UNREADABLE_FIX = {
+  character: 'Remove that character from the file',
+  comment: 'Move the comment or web address away from `Test`, `objc` or `func`',
+  attribute: 'Write `@Test`, `@Testing.Test` or `@objc` with nothing between its parts',
+  between: 'Move the part it cannot read to a constant outside the `@Test`, take a mention of `@Test` out',
+  function: 'Name a test in letters, digits and `_`, start no helper with `test`, reword a comment',
+  objc: "Write `@objc` with no brackets, and start a test's own name with `test`",
+};
+export const RECORD_WHY = ['not-proven', 'record-unreadable', 'record-no-test'];
+export function recordFails(n) {
+  if (n.why === 'not-proven') return notProven(n);
+  const where = e(`${n.file}#${n.why}`);
+  const has = `${file(n.file)} has a record in \`ci/tests-by-hand.yaml\`, and this step`;
+  if (n.why === 'record-no-test') return { where, detail: `${has} finds no test in the file.`, fix: 'Remove its entries, and excuse the file in `ci/exceptions.yaml` with a date if it holds no test.' };
+  // Counted after the escape: with the longest line and reason, the sentence is 160 characters and the path.
+  const said = e(`line ${n.detail?.line}, ${n.detail?.reason}`);
+  return { where, detail: `${has} cannot read the file: ${said.length > 79 ? `${said.slice(0, 78)}…` : said}.`, fix: `${UNREADABLE_FIX[n.detail?.kind] ?? 'Write it in the plain form'}, ${EXCUSE}.` };
+}
 // #817: an entry this pull request adds that proved nothing, once per file and reason.
 const UNUSED = {
-  'other-version': (d) => (d === null ? ['also has entries for another version of the file, which prove nothing', 'Remove the entries whose `blob:` is not the present one. The others count.'] : ['is for another version of the file', `Run each test against broken code again, then write its entries with \`blob: ${e(d)}\`.`]),
-  'no-test': () => ['proves nothing, since this step finds no test in the file', 'Remove its entries, and excuse the file in `ci/exceptions.yaml` with a date if it holds no test.'],
-  unreadable: (d) => [`proves nothing, since ${e(d)}`, 'Write a plain `@Test`, then only plain strings and no `/` up to its `func`; take it out of comments; or excuse the file in `ci/exceptions.yaml` with a date.'],
-  'unreadable-func': (d) => [`proves nothing, since ${e(d)}`, 'Write its name in letters, digits and `_`, rename a helper so it does not start with `test`, or excuse the file in `ci/exceptions.yaml` with a date.'],
+  'other-version': (d) => (d === null ? ['also has entries for another version of the file, which prove nothing', 'Remove the entries whose `blob:` is not the present one.'] : ['is for another version of the file', `Run each test against broken code again, then write its entries with \`blob: ${e(d)}\`.`]),
   'no-such-test': (d) => [`names a test the file does not hold, or holds once: "${short(d, 40)}"`, 'Remove the entry, or write the name as its `func` has it, with no brackets.'],
   'not-needed': (d) => (d === 'not-swift' ? ['proves nothing: only a Swift test can be proven by hand, and this path is not one', 'Remove its entries. A Swift test file is named `*Tests.swift` or `*Test.swift`, or is under a folder such as `Tests`.'] : ['is not needed: the file is excused or kept out', 'Remove its entries.']),
   'not-changed': () => ['is not needed: this pull request does not change the text of a file at that path', 'Remove its entries, or correct `file:`.'],
@@ -100,8 +117,11 @@ const UNUSED = {
 // The summary's share of tests proven by hand, said only when there is one.
 export const handCount = (list) => (list.length ? `${list.length} proven by hand, ` : '');
 export function handUnused(u) {
+  const where = e(`ci/tests-by-hand.yaml:${u.file}#${u.why}`);
+  // The base's copy is a link, or holds a fault, so which entries this pull request adds is not known.
+  if (u.why === 'base-unreadable') return { where: 'ci/tests-by-hand.yaml#base-unreadable', detail: "No entry in `ci/tests-by-hand.yaml` counts here, since the default branch's copy cannot be read.", fix: 'Fix that copy in a pull request of its own, with no new proof in it, if it is not fixed yet, then merge the default branch into this one.' };
   const [what, fix] = (UNUSED[u.why] ?? (() => ['proves nothing', 'Remove its entries.']))(u.detail);
-  return { where: e(`ci/tests-by-hand.yaml:${u.file}#${u.why}`), detail: `The proof by hand for ${file(u.file)} ${what}.`, fix };
+  return { where, detail: `The proof by hand for ${file(u.file)} ${what}.`, fix };
 }
 
 const at = (t, id) => e(`${t.file}:${t.line}#${id}`);

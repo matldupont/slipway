@@ -1,0 +1,15 @@
+{
+ "_note": "A record of proof by hand for a file the step cannot read (#817): one finding that names the file, with no test judged, and not nothing-judged beside it.",
+ "env": {
+  "CHECK_TODAY": "2026-11-04",
+  "CHECK_HEAD": "1111111111111111111111111111111111111111"
+ },
+ "exit": 1,
+ "findings": [
+  "ios/AppTests/CartTests.swift#record-unreadable"
+ ],
+ "warnings": [],
+ "details": {
+  "ios/AppTests/CartTests.swift#record-unreadable": "`ios/AppTests/CartTests.swift` has a record in `ci/tests-by-hand.yaml`, and this step cannot read the file: line 3, an `@objc` has a name in brackets."
+ }
+}

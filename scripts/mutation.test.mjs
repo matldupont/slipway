@@ -18,3 +18,4 @@ import './mutation/time-limit.part.mjs';
 import './mutation/processes.part.mjs';
 import './mutation/swift-names.part.mjs';
 import './mutation/by-hand.part.mjs';
+import './mutation/by-hand-base.part.mjs';

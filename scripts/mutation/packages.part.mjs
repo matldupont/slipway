@@ -143,22 +143,3 @@ test('the mechanical entry is not called spent in the pull request that adds it 
   p.commit({ 'pkgs/app/FooTests.swift': '@Test func b() {}\n' });
   assert.ok(out().includes('counted only in the pull request that added it'), out());
 });
-
-test('a Swift file the step cannot read counts as having no record, whatever its record leaves out: a warning beside a judged test or an other-runner entry, and a failure alone (#817)', (t) => {
-  const SWIFT = 'ios/AppTests/FooTests.swift';
-  const p = project({ base: { 'pkgs/app/src/cart.ts': CART }, config: { tests: { v: { failsWhen: [{ file: 'pkgs/app/src/cart.ts', line: 2, has: 'a + b' }] } } } });
-  t.after(() => p.remove());
-  const step = () => spawnSync(process.execPath, [MT1, '--run'], { cwd: p.root, encoding: 'utf8', timeout: 120_000 });
-  p.commit({ [SWIFT]: '@Test(#"a name"#) func real() {}\n@Test func b() {}\n' });
-  const blob = p.git(['hash-object', SWIFT]).trim();
-  const record = { 'ci/tests-by-hand.yaml': `entries:\n  - file: ${SWIFT}\n    blob: ${blob}\n    test: real\n    date: 2026-12-22\n    broke: x returned 0\n    output: failed\n` };
-  p.commit(record);
-  assert.equal(step().status, 1, 'alone');
-  p.commit({ 'ci/exceptions.yaml': EXCEPTION('tests-can-fail#other-runner') });
-  const excused = step();
-  assert.deepEqual([excused.status, excused.stdout.includes(SWIFT)], [0, true], 'with the entry');
-  p.commit({ 'ci/exceptions.yaml': null, 'pkgs/app/src/cart.test.ts': testFile(['v']) });
-  const beside = step();
-  assert.deepEqual([beside.status, beside.stdout.includes(SWIFT)], [0, true], 'beside a judged test');
-  assert.match(beside.stdout, /proves nothing, since the @Test at line 1/);
-});

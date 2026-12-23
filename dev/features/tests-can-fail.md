@@ -379,7 +379,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    each step back, the comment case below is asked first.
    - It is `@`: the word is an attribute.
    - It is a `.` or the second `:` of `::`, before `Test`: the step goes back in the same way over that mark, the name
-     before it, and any more of them. When they start at an `@`, the word is an attribute.
+     before it, and any more of them. When they start at an `@`, the word is an attribute. A name here is a run of any
+     characters but spaces, tabs, line ends and ASCII punctuation, or any text on one line between two backticks.
    - It is the end of `*/`, or a line that holds `//` was entered from the line after it: a comment may stand between the
      parts, so the file is unreadable.
    - It is anything else: the word is no attribute.
@@ -409,7 +410,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      not show.
 
    A function that two `@Test`s name is one test. A digit at the start of a name is any Unicode N. The line a reason gives
-   is the one the reader stopped at.
+   is the one the reader stopped at; the reason also names the line of an `@Test` that meets another.
 
    A test that does not run cannot be seen to fail, so it has no entry to write. Delete a test in a block comment. When a test
    in the file is disabled, excuse the file by its dated `tests-can-fail#<test file>` entry (step 7), which excuses the
@@ -800,8 +801,8 @@ The fix is printed on its own `Fix:` line.
   {date}: {reason}". Each has its fix, as a finding has, so a not-judged line names what to do too; the
   `other-runner` one names `tests-can-fail#other-runner`, and for a Swift test `ci/tests-by-hand.yaml` too.
 - `not-proven`: `` `{file}` › "{test}" has no proof by hand in `ci/tests-by-hand.yaml`, which has a record for that
-  file. `` Fix: `` Prove it, add its entry to `ci/tests-by-hand.yaml`, rename it if a helper, delete it if a comment,
-  or, if disabled, excuse its file in `ci/exceptions.yaml`. ``
+  file. `` Fix: `` Record its proof in `ci/tests-by-hand.yaml`, rename it if a helper, delete it if a comment, or, if
+  disabled, excuse its file in `ci/exceptions.yaml`. ``
 - `record-unreadable`: `` `{file}` has a record in `ci/tests-by-hand.yaml`, and this step cannot read the file: line {n},
   {reason}. `` The path is not counted in the 160 characters, and the line and reason are at most 79, counted after the
   escape. The fix follows `kind`. Each starts as the table says and ends `` or excuse the file in `ci/exceptions.yaml`
@@ -809,12 +810,12 @@ The fix is printed on its own `Fix:` line.
 
   | the rule of §3.3 | `kind` | the fix starts |
   |---|---|---|
-  | the file: a character it may not hold | `character` | `` Take that character out of the file, `` |
+  | the file: a character it may not hold | `character` | `` Remove that character from the file, `` |
   | a search that meets a comment: the comment case of the attribute's, the function's, and the one after `@objc` | `comment` | `` Move the comment or web address away from `Test`, `objc` or `func`, `` |
   | an attribute that a search finds and that is not written as listed | `attribute` | `` Write `@Test`, `@Testing.Test` or `@objc` with nothing between its parts, `` |
   | from the attribute to its function, and the function: something not listed, an open bracket, a `.`, another `@Test`, or no function | `between` | `` Move the part it cannot read to a constant outside the `@Test`, take a mention of `@Test` out, `` |
   | its name, and an XCTest method | `function` | `` Name a test in letters, digits and `_`, start no helper with `test`, reword a comment, `` |
-  | `@objc` followed by a `(` | `objc` | `` Take the brackets off `@objc`, and start a test's own name with `test`, `` |
+  | `@objc` followed by a `(` | `objc` | `` Write `@objc` with no brackets, and start a test's own name with `test`, `` |
 
 - a record that is not a plain file at the head (exit 2): `` `ci/tests-by-hand.yaml` is not a plain file in this commit, so
   no proof can be read. Save it as a regular file and commit it. ``
@@ -825,8 +826,8 @@ The fix is printed on its own `Fix:` line.
   cut to a fixed length. The summary gains "{n} proven by hand" when there is one.
 - an entry the pull request adds that proves nothing (a warning): `` The proof by hand for `{file}` `` and why, as `UNUSED` in
   `ci/checks/lib/mt1-messages.mjs` words it. For another version of the file, the fix gives the blob id to write. When the base's record cannot be read:
-  `` No entry in `ci/tests-by-hand.yaml` counts here, since the default branch's copy cannot be read. `` Fix: `` Merge the
-  mended file in a pull request of its own, if the default branch lacks it, then merge the default branch into this one. ``
+  `` No entry in `ci/tests-by-hand.yaml` counts here, since the default branch's copy cannot be read. `` Fix: `` Fix that
+  copy in a pull request of its own, with no new proof in it, if it is not fixed yet, then merge the default branch into this one. ``
 - another commit: `` This record is for commit {a}, not the one being checked ({b}). Run
   `pnpm tests-can-fail` again. ``
 - processes left: `` {n} processes this check started were still running and were stopped. Run
@@ -1051,18 +1052,23 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **A proof by hand follows the test file, not the code.** An edit to the test file ends it; an edit to the code under
   test does not. The owner is asked each time a proof is added (§3.3).
 - **A Swift test the file's own text does not show is one nobody is asked about:** one a macro writes, one a class
-  inherits, one a suite builds as it runs, one whose Objective-C name another file gives. The step reads text and is no Swift compiler.
+  inherits, one a suite builds as it runs, one whose Objective-C name another file gives. The step reads text and is no Swift compiler. No
+  fixture holds one that a macro writes, a suite builds or another file names.
 - **The Swift forms of §3.3 were checked on Swift 6.4.4.** Nothing warns when a newer Swift adds a way to write a test.
 - **1 finding of #817's reviews is open** and counted in #837. It breaks no guarantee.
+- **A file with two faults names the first,** and a rare spelling can get advice that does not fit it: a comment between a
+  test's name and its `(`, or a tab after `func`, is told to name the test plainly. Write one space there, and no comment.
 - **Some ordinary Swift is unreadable to the step** (§3.3), and fails a pull request that records a proof for its file.
   - Between an `@Test` and its function: a closure, a key path, a division, an `#if`, a raw or multi-line string, and a
     string with `\(…)` in it. Move it to a constant outside the `@Test`, or excuse the file with a date.
+  - In the same place: a macro such as `#require(…)`, a name in backticks, a regex, and a comment inside a comment.
   - A test's name with a combining mark or an emoji in it, and a generic helper whose name starts with `test`.
+  - A comment or a tab between `func` and a test's name, and a comment between the name and its `(`.
   - `@objc` with a name in brackets, on anything, or with a comment straight after it.
 - **A mention can be read as a test:** the word `@Test`, or `func` before a word that starts with `test`, in a block
   comment, a string, a raw name, a comment after code, or a `//` line that holds `*/` or a backslash. It asks for the
-  function that follows, or makes the file unreadable. The word `Test` just after a comment does the second. Take the word
-  out. A helper whose name starts with `test` is asked for too: rename it.
+  function that follows, or makes the file unreadable. Take the word out. The word `Test` after a comment, with only
+  spaces, a `.` or a name between, does the second: move the comment. A helper whose name starts with `test` is asked for too: rename it.
 - **A helper file under a Swift test folder has no test to prove.** Changed with no other test judged, it fails the pull
   request until `ci/exceptions.yaml` excuses it by name with a date.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
@@ -1706,3 +1712,6 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   brackets is unreadable, and the search asks for a comment first. AR-2: §5 has one table from rule to kind to fix. AR-3: a
   function two `@Test`s name is one test. AR-5, AR-6 and AR-7: the words of §4, §5, §8 and Acceptance. AR-1 and AR-4: Known
   limitations.
+- 2026-12-23 · MODIFIED · the build's corrections, on #817, with the review of 0.10
+  (`docs/reviews/2026-12-23-tests-can-fail-0.10.md`). AR-1: §3.3 says what a name before a mark is. AR-3: four fixes of §5
+  start with a verb the message test holds, with the same facts. AR-2, AR-4 and AR-5: Known limitations. Version stays 0.10.

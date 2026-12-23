@@ -159,7 +159,7 @@ async function body(root, record, ctx) {
   if (mechanical && before.some((e) => e.id === 'tests-can-fail#mechanical')) record.mechanicalSpent = true;
   const excused = record.mechanical = Boolean(mechanical && !record.mechanicalSpent); // also with no test on Vitest (#817)
   const mechanicalWhy = excused ? `${mechanical.reason} (until ${mechanical.expires})` : null;
-  const byHand = handProofs({ top, record, tracked, mechanicalWhy });
+  const byHand = handProofs({ top, record, mechanicalWhy });
   const excuse = (file) => {
     const entry = registry.find((e) => e.id === `tests-can-fail#${file}`);
     if (!entry) return null;
