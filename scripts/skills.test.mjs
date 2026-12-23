@@ -623,7 +623,7 @@ test('/pr-review starts each lens by named agent, so its tier and effort are the
   assert.equal(designation.match(/goes below neither/g)?.length, 1, 'designation states the floor once');
   const prompts = flat(read(`.claude/skills/${REVIEW}/references/subagent-prompts.md`));
   const three = flat(section(read(skillPath(REVIEW)), 'Step 3: Dispatch parallel review subagents', 2) ?? '');
-  assert.match(three, /\*\*Tier and effort\.\*\* Each lens is started by name \(`subagent_type`, on Claude Code the Task tool\) from `\.claude\/agents\/`, whose definition states model and effort: a lens started with no definition runs on `CLAUDE_CODE_SUBAGENT_MODEL` when it is set, not on the session's model/);
+  assert.match(three, /\*\*Tier and effort\.\*\* Each lens is started by name \(`subagent_type`, on Claude Code the `Agent` tool\) from `\.claude\/agents\/`, whose definition states model and effort: a lens started with no definition runs on `CLAUDE_CODE_SUBAGENT_MODEL` when it is set, not on the session's model/);
   assert.match(three, /`cold-reviewer-strongest` \(strongest · `xhigh`\), and its Security\+observability lens `security-reviewer-strongest`/);
   assert.match(three, /never from the PR's own words/);
   assert.match(three, /Pass no `model` or `effort` on the call/);
@@ -636,7 +636,7 @@ test('/pr-review starts each lens by named agent, so its tier and effort are the
   assert.match(prompts, /### Correctness Agent: `cold-reviewer`/);
   assert.match(prompts, /### Testing \+ a11y Agent: `cold-reviewer`/);
   assert.match(prompts, /### Security \+ observability Agent: `security-reviewer`/);
-  assert.match(read(`.claude/skills/${REVIEW}/references/host-portability.md`), /Claude Code: `Task` with `subagent_type` set to the lens's named agent/);
+  assert.match(read(`.claude/skills/${REVIEW}/references/host-portability.md`), /Claude Code: `Agent` with `subagent_type` set to the lens's named agent/);
 });
 
 // #314 (D-031): cold-review.md → How and → When to stop point at /work-ticket → Rounds 2 and 3, step 4 for what
@@ -2044,6 +2044,8 @@ test('designation → Review says a named definition sets the tier and effort, a
   const own = skill.match(/\*\*The runner starts the lenses\.\*\* .*?\(`process\/decision-defaults\.md` §4\)\./)?.[0] ?? '';
   assert.match(own, /returns `cannot start the named lenses` as its whole result/, 'the own-PR runner returns the stop');
   assert.match(own, /A review by the runner alone, on its own model, in the lenses' place, is never the fallback/, 'the runner is never the fallback');
+  assert.match(own, /with the subagent tool \(`Agent`; older Claude Code versions call it `Task`\)/, 'the runner starts the lenses with Agent, or Task on older versions (#830)');
+  assert.match(own, /A subagent with neither name in its tools cannot start the lenses/, 'a runner with neither name stops (#830)');
   const called = skill.match(/### Called by another skill.*?(?=### |## )/)?.[0] ?? '';
   assert.match(called, /returns `cannot start the named lenses`.*?That result means no review ran: the parent fails or blocks on it, never passes/, 'the called-by-another-skill mode says the stop is no review');
 });

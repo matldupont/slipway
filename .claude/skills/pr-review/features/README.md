@@ -264,7 +264,7 @@ there validates the shape.
     "passed": false,
     "blockers": [
       {
-        "check": "mergeable",   // mergeable | checks | draft | description | unresolved_threads
+        "check": "mergeable",   // mergeable | checks | draft | description | unresolved_threads | head_moved
         "severity": "HIGH",
         "detail": "..."
       }
