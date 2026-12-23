@@ -724,7 +724,7 @@ test('an item whose issue is in another repository is named in Needs attention o
   assert.match(r.next, /^Clear what holds M2's open issues\./);
   const held = heldLines(r);
   assert.equal(held.length, 1, r.stdout);
-  assert.match(held[0], /Check item 4 of M2: its issue is in another repository, which status does not read\. Close it there, then run \/close-milestone\. .*It blocks the active milestone closing/);
+  assert.match(held[0], /Check item 4 of M2: its issue is in another repository, which status does not read\. Close it there if it is still open\. Once every item of M2 is done and M2's gate is green, run \/close-milestone by hand\. .*It blocks the active milestone closing/);
   // Moved on, it is another milestone's and holds nothing.
   assert.deepEqual(heldLines(run(closed(openItem()), { dir: root({ contents: [...CONTENTS, `${away()} · moved to M3#1`] }) })), []);
   // With a leaf still open, the other repository is not what holds the milestone yet.
@@ -744,7 +744,24 @@ test('a sub-issue in another repository names the item that has it (#787)', () =
   w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 15 ? { ...s, repo: 'other/repo' } : s));
   const held = heldLines(run(w));
   assert.equal(held.length, 1);
-  assert.match(held[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository, which status does not read\. Close that one, then close #11\./);
+  assert.match(held[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository, which status does not read\. Close that one if it is still open, then close #11\. Once every item of M2 is done and M2's gate is green, run \/close-milestone by hand\./);
+});
+
+test('the lines for an item and a sub-issue in another repository use one wording about /close-milestone (#796)', () => {
+  const w = openItem();
+  w.issues[1].subIssues = w.issues[1].subIssues.map((s) => (s.number === 15 ? { ...s, repo: 'other/repo' } : s));
+  const held = heldLines(run(w, { dir: root({ contents: [...CONTENTS, away()] }) }));
+  assert.equal(held.length, 2);
+  const said = held.map((l) => l.match(/[^.]*run \/close-milestone[^.]*\./)?.[0]);
+  assert.deepEqual(said, Array(2).fill(" Once every item of M2 is done and M2's gate is green, run /close-milestone by hand."));
+});
+
+test('beside an unstarted item, a held line in another repository waits on every item and the gate (#796)', () => {
+  const r = run(closed(openItem()), { dir: root({ contents: [...CONTENTS, away(), '5. New slice (F-04)'] }) });
+  assert.match(r.next, /^Start item 5 of M2/);
+  const held = heldLines(r);
+  assert.equal(held.length, 1, r.stdout);
+  assert.match(held[0], /Once every item of M2 is done and M2's gate is green, run \/close-milestone by hand\./);
 });
 
 test('an owed check on one open item issue is named beside a line for the other items that hold the close (#787)', () => {
@@ -786,7 +803,7 @@ test('a closed item issue with a sub-issue in another repository is named too, a
   const r = run(w);
   assert.match(r.next, /^Clear what holds M2's open issues\./);
   assert.equal(heldLines(r).length, 1, r.stdout);
-  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository[^\n]*Close that one\.(?! Then)/);
+  assert.match(heldLines(r)[0], /Check #11 \(item 2 of M2\): it has a sub-issue in another repository[^\n]*Close that one if it is still open\. Once every item of M2 is done and M2's gate is green, run \/close-milestone by hand\./);
   // Held lines have unknown files, so they stand in Needs attention and never beside the main step.
   assert.equal(beside(r).includes('Check #11'), false, r.stdout);
   assert.ok(r.lines.indexOf('## Needs attention') < r.lines.findIndex((l) => l.includes('Check #11')));

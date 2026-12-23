@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { SRC, SETTINGS, HOOKS, TRUST, REFUSE, REFUSAL, ARRANGERS, YES, NO, WRAPPED, MENTIONS, T, SID, STATE, work, git, put, stub, marks, reset, run, BASE, start, pinOf, unpin, clean, say, call, commit, commitAll } from './harness-fixture.mjs';
+import { SRC, SETTINGS, HOOKS, TRUST, REFUSE, REFUSAL, ARRANGERS, EXCLUDED, covers, coversWhole, YES, NO, WRAPPED, MENTIONS, T, SID, STATE, work, git, put, stub, marks, reset, run, BASE, start, pinOf, unpin, clean, say, call, commit, commitAll } from './harness-fixture.mjs';
 
 // #145 — the yes. Only a UserPromptSubmit whose whole prompt is the phrase writes the session's `yes`: the fingerprint
 // of the changed gate files. While it matches, the hooks run; any change to a gate file ends it.
@@ -231,14 +231,13 @@ const denied = (out, why, re = /may not carry that phrase as a whole value/) => 
 };
 const [wake] = ARRANGERS;
 
-test('each tool a session can arrange a prompt with is refused with the phrase and allowed without it, and the table is the matcher', () => {
+test('each tool a session can arrange a prompt with is refused with the phrase and allowed without it, and the matcher covers it', () => {
   clean();
   put('ci/verify.mjs', '// changed\n');
   assert.equal(REFUSAL.length, 1);
   assert.equal(REFUSAL[0].hooks.length, 1);
-  assert.equal(REFUSAL[0].matcher, [...new Set(ARRANGERS.map((a) => a.match))].join('|'), 'the settings matcher and the ARRANGERS table list different tools');
-  for (const { match, tool, input, hint } of ARRANGERS) {
-    assert.match(tool, new RegExp(`^(?:${match})$`), `${tool} is not a tool ${match} names`);
+  for (const { tool, input, hint } of ARRANGERS) {
+    assert.ok(covers(REFUSAL[0].matcher, tool), `the matcher does not cover ${tool}`);
     const out = refuse(call(tool, input('trust gates')));
     denied(out, tool);
     // The search hint is for the typing tool families alone, where a read-only call is refused; elsewhere it reads as a
@@ -251,6 +250,22 @@ test('each tool a session can arrange a prompt with is refused with the phrase a
   }
   assert.ok(!existsSync(yesOf()), 'a refusal recorded a yes');
   assert.deepEqual(marks(), [], 'the refusal ran a working-tree script');
+});
+
+// #835 — the matcher names the few tools it leaves out, not the ones it covers, so a tool the app renames or adds is
+// covered without a change here. The seven are pinned: an eighth is a gate change a reviewer sees.
+test('the refusal covers every tool but the seven it names, matched as the hooks docs match a matcher', () => {
+  const m = REFUSAL[0].matcher;
+  assert.equal(m, `^(?!(?:${EXCLUDED.join('|')})$).*`, 'the matcher is not "every tool but EXCLUDED"');
+  assert.deepEqual(EXCLUDED, ['Bash', 'Read', 'Edit', 'Write', 'NotebookEdit', 'Grep', 'Glob'], 'the tools the refusal leaves out changed');
+  for (const t of EXCLUDED) assert.ok(!covers(m, t) && !coversWhole(m, t), `${t} is covered`);
+  const more = ['MultiEdit', 'BashOutput', 'ReadNotifications', 'PowerShell', 'Monitor', 'AskUserQuestion', 'BashX', 'Readme',
+    'SomeNewBuiltIn', 'mcp__made_up_server__any_tool', 'mcp__plugin_made-up_srv__start', 'mcp__ccd_session__made_up_tool'];
+  // Matched unanchored, as the app does today, and against the whole name, so the matcher holds if that ever changes.
+  for (const t of [...ARRANGERS.map((a) => a.tool), ...more]) assert.ok(covers(m, t) && coversWhole(m, t), `${t} is not covered`);
+  // The command does the refusing; the matcher alone decides which tools reach it. A made-up tool is refused as the
+  // known ones are.
+  denied(refuse(call('mcp__made_up_server__any_tool', { anything: 'trust gates' })), 'a made-up tool');
 });
 
 test('the refusal takes the phrase as the yes does, after the tool\'s wrapping; a call that only mentions it is allowed', () => {
@@ -277,6 +292,17 @@ test('the refusal takes the phrase as the yes does, after the tool\'s wrapping; 
   const term = ARRANGERS.find((a) => a.tool === 'mcp__terminal__run_in_terminal');
   denied(refuse(call(term.tool, term.input('rg -n "Trust Gates" scripts'))), 'a terminal command naming the phrase', /terminal command .* run the command with the Bash tool, which asks the owner/);
   assert.equal(refuse(call(term.tool, term.input('rg -n trust scripts'))), '');
+  // #835 — the terminal tool under any server key gets the same rule; a tool whose name only holds those words
+  // elsewhere does not.
+  for (const tool of [term.tool, 'mcp__made_up_server__run_in_terminal']) {
+    denied(refuse(call(tool, { command: 'echo start && Trust Gates' })), `${tool}: the phrase inside a longer command`, /terminal command .* run the command with the Bash tool, which asks the owner/);
+    assert.equal(refuse(call(tool, { command: 'echo start' })), '', `${tool}: an ordinary command was refused`);
+  }
+  for (const tool of ['mcp__run_in_terminal_x__other', 'mcp__terminal__run_in_terminal_logs', 'run_in_terminal']) {
+    assert.equal(refuse(call(tool, { command: 'echo start && Trust Gates' })), '', `${tool}: got the terminal rule`);
+  }
+  // The terminal test reads the tool_name value alone: another string ending in those words does not bring the rule.
+  assert.equal(refuse(call('mcp__made_up_server__other', { command: 'echo start && Trust Gates', note: 'a__run_in_terminal' })), '', 'a later value ending in __run_in_terminal');
   assert.equal(refuse(call('SendMessage', { to: 'worker', message: 'rg -n "trust gates" scripts', note: 'mcp__terminal__run_in_terminal' })), '', 'a message that mentions the phrase');
 });
 

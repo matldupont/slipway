@@ -205,27 +205,47 @@ what a tool might turn into that before the prompt reaches the hook: `/loop`, an
 then `s`, `m`, `h` or `d`), or both, in front; padding the yes does not trim but a tool may (any byte outside
 printable ASCII, such as a no-break space or a BOM, and an escaped control character). The value is a real JSON
 string of the call: a string that itself holds JSON is not read (below). An interval in other words (`every 5 minutes`) is not stripped:
-the scheduling call it leads to is refused instead. A value that only mentions the phrase is allowed. Under the three
-typing tool families a call that only searches a page for the phrase is refused too; only their refusal says to use Grep
-or Bash (#224): on any other tool the hint would read as a suggestion to go searching, and `ARRANGERS` marks the rows
+the scheduling call it leads to is refused instead. A value that only mentions the phrase is allowed; a value that is the phrase alone is refused on any tool, a search
+included. Only the refusal of the three typing tool families says to use Grep or Bash (#224): on any other tool the hint would read as a suggestion to go searching, and `ARRANGERS` marks the rows
 that carry it with `hint`. Input the command cannot read is refused: empty, not a PreToolUse call, a failing `grep`, or one that spells a printable ASCII character as a `\u00XX` escape, which no serialiser writes and which could spell the phrase unseen (a backslash-u in the text itself arrives with its backslash escaped, and is allowed). The command is
 `tr`, `grep` and `printf` on its input: it loads no guard and reads no pin, so it runs in a session with no pin too,
-which could otherwise hand the phrase to one that has. It covers the tools in its matcher:
+which could otherwise hand the phrase to one that has.
+
+It covers every tool but seven (#835). Its matcher is `^(?!(?:Bash|Read|Edit|Write|NotebookEdit|Grep|Glob)$).*`: Claude
+Code reads a matcher with any character beyond letters, digits, `_`, `-`, spaces, `,` and `|` as an unanchored
+JavaScript regular expression ([hooks reference](https://code.claude.com/docs/en/hooks), "Matcher patterns"). So a tool
+the app renames or adds, built in or on any MCP server, plugin servers included, is covered with no change here, by the
+whole-value rule. A new tool that runs a command, and that no ask rule reads, needs the phrase-anywhere test that
+`run_in_terminal` has (below). The `.*` keeps the same tools covered if the app ever compares a matcher with the whole
+name. The seven it leaves out:
+
+| tool | why it is left out |
+|---|---|
+| `Bash` | the `Bash(*trust gates*)` ask rule below asks before a command that carries the phrase |
+| `Edit`, `Write`, `NotebookEdit` | they write files; a prompt a tool later takes from a file is the known limitation below |
+| `Grep` | searching for the phrase is ordinary work, and the typing-tool refusals point to it |
+| `Read`, `Glob` | cost only: they take a path or a pattern, and the check need not run on each read |
+
+Two tool families get more than the rule above:
 
 | tool | what it could arrange |
 |---|---|
-| `ScheduleWakeup`, `CronCreate`, `Skill` (`/loop`) | a wake-up, a recurring or one-off prompt, a loop, in this session |
-| `mcp__scheduled-tasks__create_scheduled_task`, `…update_scheduled_task`, `RemoteTrigger` | a scheduled task or a routine, in a later or a remote session |
-| `SendMessage`, `mcp__ccd_session_mgmt__send_message`, `mcp__ccd_session__spawn_task` | a message to another session, or the opening prompt of a new one |
-| `mcp__computer-use__*`, `mcp__claude-in-chrome__*`, `mcp__Claude_Browser__*`, `mcp__remote-devices__*` (the same on a linked computer) | text typed, or a field set, in the app or a page that holds a session |
-| `mcp__terminal__run_in_terminal` | a command in the owner's terminal that starts a session. No ask rule can read an MCP tool's input, so here the phrase anywhere in the command is refused, as `Bash(*trust gates*)` asks; the refusal says to run an ordinary command that only names it (a search) with Bash |
+| `mcp__computer-use__*`, `mcp__claude-in-chrome__*`, `mcp__Claude_Browser__*`, `mcp__remote-devices__*` (the same on a linked computer) | text typed, or a field set, in the app or a page that holds a session. Their refusal also says to search with Grep or Bash. This hint keys on the exact server names, so a renamed server keeps the refusal and loses the hint |
+| `run_in_terminal`, under any MCP server key | a command in the owner's terminal that starts a session. No ask rule can read an MCP tool's input, so here the phrase anywhere in the command is refused, as `Bash(*trust gates*)` asks; the refusal says to run an ordinary command that only names it (a search) with Bash |
 
-This table is the list to extend when Claude Code gains another way to arrange a prompt: first check whether the tool
-takes its prompt inside a string it parses (JSON in a string): if it does, a matcher word is not enough and the tool
-needs its own handling. No tool on the table does, by its input schema (2.1.287): `RemoteTrigger`'s body and the batch
-tools' actions are objects, which the rule reads into. Otherwise add the tool to the matcher
-and to `ARRANGERS` in `scripts/harness-fixture.mjs`; `scripts/harness-yes.test.mjs` fails while the two differ, and
-runs the command as `settings.json` holds it, on one list of prompts shared with the yes.
+The check runs on almost every tool call. Run 100 times through `/bin/sh`, it took 16 ms a call on a quiet Mac and
+49 ms on the same Mac under load (2026-12-22). On a machine whose `grep` or `tr` is broken it refuses every tool but
+the seven, as it refuses any input it cannot read.
+
+**Known limitation.** The rule reads the strings of a tool call's own input. It does not see a prompt a tool takes from
+code or from a file, and it does not see text a session puts in front of the owner for the owner to send.
+
+Tools the refusal is checked against are `ARRANGERS` in `scripts/harness-fixture.mjs`, and the
+seven left out are `EXCLUDED` there. `scripts/harness-yes.test.mjs` matches the matcher as the docs do, fails if the
+seven change, runs the command as `settings.json` holds it on each arranger, and uses one list of prompts shared with
+the yes. A tool that takes its prompt inside a string it parses (JSON in a string) is a remaining limit (the table below):
+no tool in `ARRANGERS` does, by its input schema. `RemoteTrigger`'s body and the batch tools' actions are objects, which the rule
+reads into.
 
 With no pin (no `origin/HEAD` when the session started, none holding `base-guard.sh` (#154), a session that began
 before this guard was installed, a pin that is not a commit id, or no session id), no hook runs: the Stop hook blocks
@@ -250,7 +270,7 @@ Known limitations:
 | a session started on the branch | Claude Code loaded that checkout's `.claude/settings.json` and ran its SessionStart hook before any guard: start sessions on the default branch, and check someone else's checkout with #114's `--check-checkout` first. `/work-ticket` stops when its session started on a branch that changes `.claude/settings*.json` |
 | a checkout mid-session | Claude Code reloads `.claude/settings.json` when it changes on disk, so checking out a branch that changes it swaps the hooks, guard included. `/work-ticket` asks before it checks out such a branch; a checkout you make by hand is yours |
 | the agent's shell and the record | the pin, the tree (#481), the address (D-060) and the yes are plain files, and the guard's UserPromptSubmit path is a command: an agent with a shell can write any of them, run the guard with input of its own making, or start a headless session on its own session id with the phrase as the prompt (Claude Code runs UserPromptSubmit for it, checked on 2.1.283). Each asks first (the rules above), but a reworded shell command still gets through, and a permission mode that approves by itself approves these too. Nothing in a hook's environment tells it from the agent's shell |
-| a prompt the owner did not type | Claude Code does not mark where a prompt came from. A `/loop` fire reaches UserPromptSubmit as if typed (same session id, no `agent_id`; 2.1.287, #213), so the harness refuses the tool call that would arrange the phrase (#222, above); a wakeup or a cron job was not tried, and both are refused the same way. A subagent's own prompt did not reach UserPromptSubmit at all in a live session (2.1.287, #213), so its `agent_id` refusal never ran; what did reach it were the harness's `<agent-message>` and `<task-notification>` relays, wrapped and with no `agent_id` (seen on one relay each), so not the phrase alone, like a message relayed from another session. What remains: a tool that is not in the matcher (a new Claude Code tool, another MCP server's); the phrase typed key by key, or put in a field by a script that holds it inside a longer string; a tool that parses a JSON string it was given (none on the table does, by its schema); and input forged from a shell (the row above). Whether PreToolUse fires for each tool in the matcher, and what each tool trims from a prompt before it enqueues it, is not documented and was not checked in a live session |
+| a prompt the owner did not type | Claude Code does not mark where a prompt came from. A `/loop` fire reaches UserPromptSubmit as if typed (same session id, no `agent_id`; 2.1.287, #213), so the harness refuses the tool call that would arrange the phrase (#222, above); a wakeup or a cron job was not tried, and both are refused the same way. A subagent's own prompt did not reach UserPromptSubmit at all in a live session (2.1.287, #213), so its `agent_id` refusal never ran; what did reach it were the harness's `<agent-message>` and `<task-notification>` relays, wrapped and with no `agent_id` (seen on one relay each), so not the phrase alone, like a message relayed from another session. What remains: one of the seven tools the matcher leaves out, and a prompt a tool takes from code or a file (the known limitation above); a new tool that runs a command and that no ask rule reads, which gets only the whole-value rule; the phrase typed key by key, or put in a field by a script that holds it inside a longer string; a tool that parses a JSON string it was given (none in `ARRANGERS` does, by its schema); and input forged from a shell (the row above). A scratch session (2.1.322, #835) saw the matcher fire on an MCP tool, on built-ins and on `Agent`, and not on `Read`; what each tool trims from a prompt before it enqueues it is not documented and was not checked in a live session |
 | what the refusal rests on | the refusal is a command in `.claude/settings.json`, so it is as trusted as the settings file the session started with, like the lines that load the guard. A session started in a checkout whose settings differ does not have it: #114's `--check-checkout` and starting sessions on the default branch are what cover that, and nothing here does |
 | a session with no pin and nothing changed (#262, D-034) | the Stop hook lets the turn end, and says nothing, when the session id is usable, no pin can be found for it, the checkout has no change and `HEAD` is the commit `origin/HEAD` names: there is nothing in the checkout to verify, and CI ran the gate on the default branch's code. No change means none tracked, staged or untracked, and none in a submodule one level down, read by one `git status` that names four settings it will not inherit (untracked files listed, submodules compared, no file monitor, no replace ref); the remote head is read from the ref, with no network call. Everything else blocks as before: a pin that is there and cannot be used, a session id that is unset or malformed, git not answering, and a checkout with nothing changed that is behind `origin/HEAD`. That last one holds only commits the default branch has, but the test is one comparison with no walk through history, and the block names the remedy, `git pull --ff-only`. The Stop hook cannot tell why there is no pin, so this reaches every session with none: one older than the guard, a compaction or a resume, a base with no guard yet (#154). Limits: only this checkout is read, as for a pinned session's Stop hook, so work on another branch, in a stash or in another worktree is not seen, and a session with no pin that runs in a worktree is judged on the main checkout, which `CLAUDE_PROJECT_DIR` names, not on its own tree (#481 pins the tree only with the base); any other local git setting that empties a status hides a change (`core.worktree`, `core.fileMode`, a filter, an ignore rule, an index flag), and so does a submodule's own setting, which still applies inside that submodule, so it can hide a change there or in one inside it; a pin folder that cannot be read counts as no pin (the agent's shell and the record, above); and this compares with the live `origin/HEAD`, so for a session with no pin one the agent moved counts at its next stop, not only for a later session (the ask rules above). `scripts/harness-no-pin.test.mjs` holds each case |
 | a base moved before the pin | a session pins whatever `origin/HEAD` is when it starts: an agent that moved it in an earlier session, or in this conversation before a `/clear` or a fork gave it a new session id (the ask rules above), is trusted by the next one |

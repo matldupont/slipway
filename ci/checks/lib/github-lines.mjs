@@ -211,7 +211,9 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
   // item the Close row names has its line too, so the list is whole when another row leads. An item issue with a check owed
   // has the owed-check line, and one over 50 sub-issues the unplannable line: neither gets a second.
   if (!openLeaf.size) {
-    away.forEach((k, at) => things.push(owe('item-held', { key: `item-held:away:${at}` }, `Check item ${k} of ${id}: its issue is in another repository, which status does not read. Close it there, then run /close-milestone.`)));
+    // Status never sees the close in another repository, so each such line stays and says how the milestone closes (#796).
+    const byHand = `Once every item of ${id} is done and ${id}'s gate is green, run /close-milestone by hand.`;
+    away.forEach((k, at) => things.push(owe('item-held', { key: `item-held:away:${at}` }, `Check item ${k} of ${id}: its issue is in another repository, which status does not read. Close it there if it is still open. ${byHand}`)));
     const owing = data.items.some((x) => x.found && x.status === 'open' && owes.has(x.issue));
     // A closed item issue with a sub-issue in another repository holds the close row too, so it is listed with the open ones.
     for (const i of data.items.filter((x) => x.found && (x.status === 'open' || x.elsewhere))) {
@@ -219,7 +221,7 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
       const k = itemOf.get(i.issue) ?? 'number unreadable';
       const by = data.prs.filter((p) => p.names.includes(i.issue)).map((p) => p.n);
       const text = i.elsewhere
-        ? `Check #${i.issue} (item ${k} of ${id}): it has a sub-issue in another repository, which status does not read. Close that one${i.status === 'open' ? `, then close #${i.issue}` : ''}.`
+        ? `Check #${i.issue} (item ${k} of ${id}): it has a sub-issue in another repository, which status does not read. Close that one if it is still open${i.status === 'open' ? `, then close #${i.issue}` : ''}. ${byHand}`
         : by.length
           ? `Finish ${numberList(by)}, which ${by.length === 1 ? 'names' : 'name'} #${i.issue} (item ${k} of ${id}). Then close #${i.issue}, or file what is left on it as a sub-issue.`
           : `Close #${i.issue} (item ${k} of ${id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed${owing ? '; do it once the owed checks have run' : ''}.`;
