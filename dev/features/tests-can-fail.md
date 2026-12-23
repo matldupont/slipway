@@ -376,7 +376,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
 
    *The search for an attribute.* It looks at each whole word `Test` and each whole word `objc`. From the word it goes
    back over every character that is not a name character or punctuation, and over backticks, to the first other one. At
-   each step back, the third case below is asked first.
+   each step back, the comment case below is asked first.
    - It is `@`: the word is an attribute.
    - It is a `.` or the second `:` of `::`, before `Test`: the step goes back in the same way over that mark, the name
      before it, and any more of them. When they start at an `@`, the word is an attribute.
@@ -810,7 +810,7 @@ The fix is printed on its own `Fix:` line.
   | the rule of §3.3 | `kind` | the fix starts |
   |---|---|---|
   | the file: a character it may not hold | `character` | `` Take that character out of the file, `` |
-  | a search that meets a comment: the third case of the attribute's, the function's, and the one after `@objc` | `comment` | `` Move the comment or web address away from `Test`, `objc` or `func`, `` |
+  | a search that meets a comment: the comment case of the attribute's, the function's, and the one after `@objc` | `comment` | `` Move the comment or web address away from `Test`, `objc` or `func`, `` |
   | an attribute that a search finds and that is not written as listed | `attribute` | `` Write `@Test`, `@Testing.Test` or `@objc` with nothing between its parts, `` |
   | from the attribute to its function, and the function: something not listed, an open bracket, a `.`, another `@Test`, or no function | `between` | `` Move the part it cannot read to a constant outside the `@Test`, take a mention of `@Test` out, `` |
   | its name, and an XCTest method | `function` | `` Name a test in letters, digits and `_`, start no helper with `test`, reword a comment, `` |
