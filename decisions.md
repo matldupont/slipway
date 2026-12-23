@@ -1940,10 +1940,13 @@ renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orche
   step finds. The other is a record for a file the step cannot read, or finds no test in. The owner chose the second on
   2026-12-22: "Yes, fail both". It replaces the warning they had accepted earlier that day. Any other entry that proves
   nothing is a warning.
-- **A test that does not run has no entry to write.** A commented-out test is deleted. A file with a disabled test takes the
+- **A test that does not run has no entry to write.** One commented out with `//` at the start of its line is not asked
+  for. One in a block comment is deleted. A file with a disabled test takes the
   dated entry for that file.
 - **An entry proves one test in one version of its file,** by the file's git blob id. An edit to the test file ends it.
 - **The step does not check that a record is true.** It prints what each entry says, and review judges it.
+- **The step reads only the Swift forms its spec lists.** A test in any other form makes the file unreadable, so an
+  unusual spelling the step finds fails instead of passing.
 - **Swift only.** The shape of an entry names no language, so another runner's tests can use it later.
 - **The dated entry stays,** for a project that would rather be asked once and give no proof.
 - **The mechanical entry covers Swift tests,** in the pull request that adds it and no other, as for Vitest tests. This

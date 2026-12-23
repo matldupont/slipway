@@ -5,9 +5,9 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.8 (2026-12-23)
+Version: 0.9 (2026-12-23)
 
-Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5 and §6: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
+Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5, §6 and §8: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
 Amends: D-057 changes §3.1, §3.2 and §3.5: every test in a changed test file is new (#684).
 
@@ -328,6 +328,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    one line: `file`, `blob` (the git blob id of the test file the proof was made on), `test` (the function's name),
    `date` (the day the test was seen to fail), `broke` (what was broken) and `output` (the line the test failed with). A
    line the reader cannot read, a field missing or blank, or a `date` that is not a real day, is exit 2 naming the line.
+   A `test:` is blank only when nothing is written, so a function named `null` has an entry. Any other field is blank too
+   when it holds no letter or digit, or only the word `null`. A record that is not a plain file at the head (a link, a
+   folder, a submodule) is exit 2 as well.
    The value has no escapes: a line holding both kinds of quote is written bare, or inside either kind, and is kept whole.
    A `#` after a space ends a bare value, and a quote followed by a space and `#` ends a quoted one; what follows is not
    read. The entry's shape names no language, so another runner's tests can
@@ -336,9 +339,10 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    **An entry counts only in the pull request that adds it**, compared with the merge base, as the mechanical entry does.
    Whole entries are compared, and counted: two equal ones on the base and three at the head add one. An entry already on
    the base is ignored, with no warning. So no test passes by hand without a change to a file the owner is asked about.
-   When the base's record is a link, or holds a line the reader cannot read, which entries are new is not known. Then no
-   entry counts in that pull request, and one `base-unreadable` warning says so when the head's record holds an entry. A
-   record that is a plain file on the base and that git cannot show is exit 2.
+   Which entries are new is not known when the base's record is not a plain file, or when any of the three faults above
+   is in it. Then no entry counts in that pull request, so each Swift file is `other-runner` as with no record. One
+   `base-unreadable` warning says so when the head's record holds an entry, and none is given when it holds none. A record
+   that is a plain file on the base and that git cannot show is exit 2.
 
    It is read for a changed Swift test file that is not kept out, excused or mechanical. A file has a record when the
    pull request adds an entry for it at its present blob. With no record, the file is `other-runner` as before. With one:
@@ -353,34 +357,57 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    request adds that proves nothing goes in `handUnused`, a warning, once per file and reason. A record for a test this
    step judges changes nothing: the test is judged.
 
-   **What the step reads in a Swift file.** `ci/checks/lib/swift-tests.mjs` names the tests, and reads only the forms
-   listed here. It looks for a test in every spelling it knows of, and any it finds that is not a listed form makes the
-   whole file unreadable. The file is read as text with nothing stripped, so a commented-out test is asked for too, and
-   one not in a listed form makes the file unreadable.
+   **What the step reads in a Swift file.** `ci/checks/lib/swift-tests.mjs` names the tests. It searches for every place a
+   test could start, and reads only the forms listed below. A place it finds that is not a listed form makes the whole
+   file unreadable, so a spelling nobody listed fails instead of going unseen.
 
-   - **An attribute** is `@Test`, `@Testing.Test` or `@Testing::Test`, with nothing between its parts. Any other attribute
-     whose last name is `Test` is unreadable: another module's, or one with a space, a line break, a backtick or a comment
-     in it.
-   - **From the attribute to its function** there may be only these: spaces, tabs and line breaks; letters, digits and
-     `_`; `@ ( ) [ ] < > , : . = ! ? & | + - * % ^ ~ $`; strings; comments. Anything else is unreadable, such as a
-     backtick, `#`, `{`, a backslash or a `/` that starts no comment.
-   - **A string** there opens and closes with one `"` on one line. A backslash in it is followed by `"`, `\`, `'`, `0`, `n`,
-     `r` or `t`. A comment there is `//` to the end of its line, or `/*` to the next `*/` with no other `/*` in it, one that
-     shares a character with that `*/` included.
-   - **The function** is the first word `func` after the attribute that is outside strings and comments. It is unreadable
-     when a bracket is still open there, when a `.` comes just before it, or when another `@Test` comes first.
-   - **Its name** follows `func` after spaces or line breaks only. It is letters, digits and `_`, not starting with a digit,
-     or any text on one line between two backticks. A `(` or `<` follows, after spaces or line breaks only. An entry's
-     `test:` is the name without the backticks.
-   - **An XCTest method** is a `func` no `@Test` names: `func`, spaces or line breaks, a name starting with `test`, then
-     `(`, with spaces or line breaks before it or none. The name is letters, digits and `_`. Such a `func` in any other
-     spelling is unreadable: a backtick, a comment between the parts, a generic one. So is a `func` with a comment straight after it, whatever its name.
-   - **An `@objc(…)` attribute** is unreadable when the name in it starts with `test`, and when it holds anything but
-     letters, digits, `_`, `:` and spaces. XCTest runs a method by that name, which the function's own name need not show.
-   - **A control character** anywhere in the file is unreadable, other than a tab, a line feed, and a carriage return just
-     before a line feed. "Spaces" above are the plain space only. A byte order mark is read past at the start of the file.
+   *Words used here.* A *name character* is a letter or digit of any language (Unicode L and N) or `_`. A *whole word* has
+   no name character on either side. A line ends at a line feed only, and a carriage return just before it belongs to the
+   line's end. A *space* is the plain space only. *Punctuation* is any ASCII character that is not a name character, a
+   space or a control character.
 
-   A test that does not run cannot be seen to fail, so it has no entry to write. Delete a commented-out test. When a test
+   *The file.* It is unreadable when it holds a control character (Unicode Cc) other than a tab, a line feed or a carriage
+   return just before one, or when it holds U+2028 or U+2029. A byte order mark at its start is read past.
+
+   *Lines that are only a comment.* A line whose first character past spaces and tabs is `//` is read as empty, unless it
+   holds `*/` or a backslash. With `*/` the line may end a block comment, and with a backslash it may hold code inside a
+   multi-line string; real tests can start on either. So a test commented out with `//` is not asked for. Nothing else is
+   stripped: a test in a block comment, in a string, or in a comment after code on its line is read as if it were code.
+
+   *The search for an attribute.* It looks at each whole word `Test` and each whole word `objc`. From the word it goes
+   back over every character that is not a name character or punctuation, and over backticks, to the first other one.
+   - It is `@`: the word is an attribute.
+   - It is a `.` or the second `:` of `::`, before `Test`: the step goes back in the same way over that mark, the name
+     before it, and any more of them. When they start at an `@`, the word is an attribute.
+   - It is the end of `*/`, or a line that holds `//` was entered from the line after it: a comment may stand between the
+     parts, so the file is unreadable.
+   - It is anything else: the word is no attribute.
+
+   *The search for a function.* It looks at each whole word `func` that no `@Test` names. It goes forward over the same
+   characters. When the first other one starts a word that begins with `test`, this is an XCTest method. When it starts `//`
+   or `/*`, the file is unreadable. Otherwise it is no test.
+
+   *The forms it reads.* All else that the searches find makes the file unreadable.
+   - **The attribute** `@Test`, `@Testing.Test` or `@Testing::Test`, with nothing between its parts.
+   - **From it to its function** there may be only these: spaces, tabs and line ends; name characters;
+     `@ ( ) [ ] < > , : . = ! ? & | + - * % ^ ~ $`; strings; comments.
+     - A string opens and closes with one `"` on one line. A backslash in it is followed by `"`, `\`, `'`, `0`, `n`, `r`,
+       `t` or `u`.
+     - A comment is `//` to the end of its line, or `/*` to a `*/` that starts after both characters of the `/*`. No other
+       `/*` starts between them, on a line read as empty or sharing its `*` with that `*/` included.
+   - **The function** is the first whole word `func` after the attribute, outside strings and comments. No `(` or `[` is
+     open there, no `.` stands just before it, and no other `@Test` outside strings and comments comes first.
+   - **Its name** comes after `func` and at least one space or line end, with nothing else between. It is name characters
+     that do not start with a digit, or any text on one line between two backticks. A `(` or `<` follows, after spaces
+     and line ends or none. An entry's `test:` is the name without the backticks.
+   - **An XCTest method** is `func`, at least one space or line end, a name of name characters that starts with `test`,
+     then `(`, after spaces and line ends or none.
+   - **The attribute `@objc`,** with nothing between its parts. When the first character after it, past those the search
+     goes over, is `(`, that `(` stands straight after it. Up to its `)` it holds name characters, `:` and spaces only,
+     and does not start with `test`. XCTest runs a method by that name, which the function's own name need not show. When
+     that first character starts `//` or `/*`, the file is unreadable.
+
+   A test that does not run cannot be seen to fail, so it has no entry to write. Delete a test in a block comment. When a test
    in the file is disabled, excuse the file by its dated `tests-can-fail#<test file>` entry (step 7), which excuses the
    file's other tests too.
 4. **The copy.** The tree of `HEAD` is written out by git into `<tmp>/tests-can-fail-<random>/`
@@ -607,7 +634,10 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     failedOn, crashes, lastCrash, state }`: `failedOn` null or the change with what the failure was,
     `crashes` a count, `lastCrash` null or `{ type, file, line }`, `unreadFailures` and `lastUnread`, the count
     of failures whose first word is not an error's name and the last such word, `state` one of `judged`, `flaky`,
-    `out-of-time`), `neverRun` (`{ file }`), `notJudged` (`{ file, name, why, detail }`), `unreadable`
+    `out-of-time`), `neverRun` (`{ file }`), `notJudged` (`{ file, name, why, detail }`; for a Swift
+    file `why` is also `not-proven`, `record-unreadable` or `record-no-test`, and for the last two `name` is null, the file
+    counts as one new test, and `detail` is null or, for an unreadable file, `{ line, reason, kind }`, `kind` one of
+    `attribute`, `function` or `character`), `unreadable`
     (`{ file, reason, test?, link? }`, the reason escaped; `test` when it is a changed test file, which makes it a
     finding, and `link` when that file is a symlink or a submodule), `support`, `noChange`, `notTests` and `whitespaceOnly` (`{ file }`
     each), `removedTestFiles` (a count), `uncommitted` (the tracked files with a change not committed),
@@ -647,7 +677,7 @@ is what `/work-ticket` runs.
 | `outOfTime` true and no test `out-of-time` | **finding** `out-of-time`, on the run |
 | a file in `neverRun` | **finding** `never-run` |
 | a test or test call the run is known to have left out for a reason the owner did not give (`narrowed`), or a test `flaky` in its baseline (§3.8) | **finding** `left-out`, whatever else was judged |
-| in a package that uses Vitest, a changed test file `spans()` cannot read, or a symlink or submodule with a test name or that a run lists | **finding** `unreadable` |
+| in a package that uses Vitest, a changed test file, not a Swift one, that `spans()` cannot read, or a symlink or submodule with a test name or that a run lists | **finding** `unreadable` |
 | a test `not-proven` (§3.3) | **finding** `not-proven`, whatever else was judged, with an `other-runner` entry or not |
 | a file `record-unreadable` or `record-no-test` (§3.3) | **finding** under that name, whatever else was judged, with an `other-runner` entry or not |
 | a test in `byHand` | passes, counted and named with what its entry says |
@@ -766,11 +796,14 @@ The fix is printed on its own `Fix:` line.
   {date}: {reason}". Each has its fix, as a finding has, so a not-judged line names what to do too; the
   `other-runner` one names `tests-can-fail#other-runner`, and for a Swift test `ci/tests-by-hand.yaml` too.
 - `not-proven`: `` `{file}` › "{test}" has no proof by hand in `ci/tests-by-hand.yaml`, which has a record for that
-  file. `` Fix: `` Run it against broken code and add its entry to `ci/tests-by-hand.yaml`, delete it if commented out, or, if
-  disabled, excuse the file in `ci/exceptions.yaml`. ``
-- `record-unreadable`: `` `{file}` has a record in `ci/tests-by-hand.yaml`, and this step cannot read the file: {the reason,
-  with its line}. `` Fix: `` Write each test as `@Test func name()` or `func testName()`, or excuse the file in
-  `ci/exceptions.yaml` with a date. ``
+  file. `` Fix: `` Prove it and add its entry to `ci/tests-by-hand.yaml`, rename it if a helper, delete it if commented
+  out, or, if disabled, excuse its file in `ci/exceptions.yaml`. ``
+- `record-unreadable`: `` `{file}` has a record in `ci/tests-by-hand.yaml`, and this step cannot read the file: line {n},
+  {reason}. `` The path is not counted in the 160 characters, and the line and reason are at most 79. The fix follows
+  `kind`, and each ends `` or excuse the file in `ci/exceptions.yaml` with a date ``:
+  - `attribute`: `` Write it as `@Test func name()`, take the word out if it is in a comment or a string, ``
+  - `function`: `` Name it in letters, digits and `_`, rename a helper so it does not start with `test`, ``
+  - `character`: `` Take that character out of the file, ``
 - `record-no-test`: `` `{file}` has a record in `ci/tests-by-hand.yaml`, and this step finds no test in the file. `` Fix:
   `` Remove its entries, and excuse the file in `ci/exceptions.yaml` with a date if it holds no test. ``
 - proven by hand (count lines): `` {n} tests proven by hand, on the word of `ci/tests-by-hand.yaml`; this step ran none
@@ -779,7 +812,7 @@ The fix is printed on its own `Fix:` line.
 - an entry the pull request adds that proves nothing (a warning): `` The proof by hand for `{file}` `` and why, as `UNUSED` in
   `ci/checks/lib/mt1-messages.mjs` words it. For another version of the file, the fix gives the blob id to write. When the base's record cannot be read:
   `` No entry in `ci/tests-by-hand.yaml` counts here, since the default branch's copy cannot be read. `` Fix: `` Merge the
-  mended file in a pull request of its own, then add the entries in the next one. ``
+  mended file in a pull request of its own, if the default branch lacks it, then merge the default branch into this one. ``
 - another commit: `` This record is for commit {a}, not the one being checked ({b}). Run
   `pnpm tests-can-fail` again. ``
 - processes left: `` {n} processes this check started were still running and were stopped. Run
@@ -831,10 +864,12 @@ A listing with no line or column for a test, a result that is not the shape reco
 runner release that moves a field is named as that and not as a fault in the pull request.
 
 **Swift.** `scripts/fixtures/swift/` holds Swift test files, what `swift test list` printed for them, and the Swift version
-it ran on. They cover each form §3.3 lists and each spelling a review of this step found it misread. For each file,
-`scripts/mutation.test.mjs` holds the reader to one of two answers: the names the runner listed, or unreadable. A form
-the runner does not list, a disabled `#if` branch among them, is held to the reader's answer alone. `pnpm meta` runs no
-Swift, so the listing is recorded again by hand when a form is added.
+it ran on. They cover each form and each search of §3.3, and each spelling a review of this step found it misread. For
+each file, `scripts/mutation.test.mjs` holds the reader to one of two answers: the names the runner listed, or unreadable.
+A listed name is compared without its module, its suite, its argument labels and its backticks, and counted when two
+suites share it. A file with a test in a block comment, a helper named `test…`, a disabled `#if` branch or an inherited
+test is held to the names written beside it, since there §3.3 and the runner differ on purpose. `pnpm meta` runs no Swift,
+so the listing is recorded again by hand when a form is added.
 
 ### What is reused
 
@@ -864,8 +899,8 @@ person and no new channel. Slipway takes on a second third-party file to keep cu
 ## Threat model
 
 The step runs a pull request's own tests and source on the machine building it, as `pnpm verify` already
-does there, from a copy outside the project. Beyond the baseline it promises one thing: **a pull request
-cannot make the step pass by changing a file the owner is not shown. A test it finds and does not judge is named, with
+does there, from a copy outside the project. Beyond the baseline it promises one thing: **past what
+Known limitations names, a pull request cannot make the step pass by changing a file the owner is not shown. A test it finds and does not judge is named, with
 the reason, in every run; naming is all it promises for those, but for four cases: a test the run is known to have
 left out for a reason the owner did not give fails the pull request by itself; so does a Swift test the step finds and a
 record of its file leaves out (§3.3); so does a record for a Swift file the step cannot read, or finds no test in; and a pull request with new tests, none judged and none proven by hand, fails unless the
@@ -1002,13 +1037,15 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **A proof by hand follows the test file, not the code.** An edit to the test file ends it; an edit to the code under
   test does not. The owner is asked each time a proof is added (§3.3).
 - **A Swift test the file's own text does not show is one nobody is asked about:** one a macro writes, one a class
-  inherits, one a suite builds as it runs. The step reads text and is no Swift compiler. The findings open on this are
-  counted in #837.
-- **Some ordinary Swift is unreadable to the step** (§3.3), and fails a pull request that records a proof for its file: a
-  closure, a key path or a division in an `@Test`'s traits, for one. Move it to a constant outside the `@Test`, or excuse
-  the file with a date.
-- **A function that is not a test can be asked for as one:** a helper whose name starts with `test`, or a test in a comment
-  or a string. Rename the helper, or delete the text.
+  inherits, one a suite builds as it runs. The step reads text and is no Swift compiler.
+- **The Swift forms of §3.3 were checked on Swift 6.4.4.** Nothing warns when a newer Swift adds a way to write a test.
+- **1 finding of #817's reviews is open** and counted in #837. It breaks no guarantee.
+- **Some ordinary Swift is unreadable to the step** (§3.3), and fails a pull request that records a proof for its file.
+  Between an `@Test` and its function, that is a closure, a key path, a division, an `#if`, and a raw or multi-line string.
+  Move it to a constant outside the `@Test`, or excuse the file with a date.
+- **A mention can be read as a test:** the word `@Test`, or a `func test…(`, in a block comment, in a string, or in a
+  comment after code on its line. It asks for the function that follows, or makes the file unreadable. Take the word out. A
+  helper whose name starts with `test` is asked for too: rename it.
 - **A helper file under a Swift test folder has no test to prove.** Changed with no other test judged, it fails the pull
   request until `ci/exceptions.yaml` excuses it by name with a date.
 - **Fewer kinds of change than a mutation tool makes.** Enough for "can this test fail"; not a measure of how
@@ -1016,7 +1053,7 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **The time is the building machine's.** §7's figures were measured on one laptop with the probe, which
   reads source with the TypeScript compiler API, not the vendored parser: a slower machine, or the parser's
   different count of changes, moves the seconds. The stop at 10 minutes leaves room for both.
-- **When the base's `ci/tests-by-hand.yaml` cannot be read, no entry counts,** and no warning says why (#826). Mend the
+- **When the base's `ci/tests-by-hand.yaml` cannot be read, no entry counts,** and a warning says so. Mend the
   record alone first, then add proofs in the next pull request.
 - **A SIGKILL to the step can leave processes running.** It cannot be caught: the copy's folder and the
   processes started in it are left until the next run removes the folder, and its processes are stopped by
@@ -1232,31 +1269,35 @@ And   an entry already on the base excuses nothing and is not named: a proven te
 ```
 Given a commit that adds a Swift test file the step cannot read, or one it finds no test in, and an entry for it at its present blob
 When  pnpm tests-can-fail runs
-Then  it exits 1 with record-unreadable, naming the file, the line and the reason, or with record-no-test, naming the file
-And   it does so beside a judged Vitest test, beside a Swift file wholly proven by hand, and with an unexpired tests-can-fail#other-runner entry
+Then  it exits 1 with exactly record-unreadable, naming the file, the line and the reason, or exactly record-no-test, naming the file
+And   it does so with no other test, beside a judged Vitest test, beside a Swift file wholly proven by hand, and with an unexpired tests-can-fail#other-runner entry
+And   the summary counts the file as one new test not judged, in the second share and not in the first
 And   with its entries removed, or only for another blob of the file, it is other-runner as before; with the file excused by name it exits 0
+And   each kind of reason has its own fix, and an entry with test: null proves a function named null
 ```
 
 ```
 Given the Swift files under scripts/fixtures/swift/ and what swift test list printed for them
 When  node scripts/mutation.test.mjs runs
-Then  for each file the reader gives the names the runner listed, or unreadable, and never fewer names or others
-And   a file with every listed form of §3.3, @Testing::Test among them, is read, and gives every name
-And   a file with one test in a form §3.3 does not list, beside plain ones, is unreadable: one case for each rule of §3.3
+Then  for each file whose tests the runner lists, the reader gives those names, compared as §8 says, or unreadable
+And   a file with a test in a block comment, a helper named test…, a disabled #if branch or an inherited test gives the names written beside it
+And   one file holding every listed form of §3.3, @Testing::Test among them, is read, and gives every name
+And   each search of §3.3 has a file for each way it ends, and each rule on a listed form has a file that breaks only it, beside plain tests, and is unreadable
+And   a test on a line that starts with // is not asked for; such a line holding /* hides no test after it; one holding */ or a backslash, with a test on it, never loses that test
 ```
 
 ```
-Given a base whose ci/tests-by-hand.yaml cannot be read or is a link, and a pull request that mends it and adds an entry
+Given a base whose ci/tests-by-hand.yaml is a link, or holds a line that cannot be read, a blank field or a date that is no real day, and a pull request that mends it and adds an entry
 When  pnpm tests-can-fail runs
-Then  no entry counts, and one base-unreadable warning says so and what to do
-And   when git cannot show a base record that is a plain file, it exits 2
+Then  no entry counts, the Swift file is other-runner, one base-unreadable warning says so, and with no other test judged it exits 1 with nothing-judged
+And   with no entry at the head there is no such warning; when git cannot show a base record that is a plain file, or the head's record is not a plain file, it exits 2
 ```
 
 ```
-Given ci/fixtures/known-bad/mt1/by-hand-partial, by-hand-partial-alone, by-hand-unused, by-hand-unreadable and by-hand-no-test
+Given ci/fixtures/known-bad/mt1/by-hand-partial, by-hand-partial-alone, by-hand-unused, by-hand-unreadable, by-hand-unreadable-alone, by-hand-no-test and by-hand-no-test-alone
 When  PC1 runs MT1 on each
 Then  the first two exit 1 with exactly not-proven, naming the test left out, the second with no test judged; the third exits 1 with nothing-judged and one warning for each record that proves nothing
-And   the last two, each beside a judged test, exit 1 with exactly record-unreadable and exactly record-no-test, naming the file
+And   the last four exit 1 with exactly record-unreadable or exactly record-no-test, naming the file, beside a judged test and, in the two named alone, with none
 ```
 
 ```
@@ -1566,6 +1607,11 @@ takes a tag or `main` by ref. Steps 1 to 5 still land before the next version ta
 tagged release gets the step with what it is told about it. Every step from 1 touches files that need the
 owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate changes`.
 
+6. **Proof by hand for Swift tests** (#817, D-067) — `ci/checks/lib/tests-by-hand.mjs`, `ci/checks/lib/swift-tests.mjs`,
+   `ci/checks/lib/mt1-messages.mjs`, `ci/checks/meta/mt1-tests-can-fail.mjs`; the fixtures named in Acceptance, with
+   `by-hand-unused` losing the two reasons §3.10 no longer has; `scripts/fixtures/swift/`; and the lines in `BOOTSTRAP.md`
+   and `process/intake.md` that tell a project what a record needs and what fails it.
+
 ## Out of scope
 
 - **Listing the changes no test noticed.** In the draft, withdrawn on 2026-10-12 (D-037, amended): nothing
@@ -1629,3 +1675,10 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   request (the owner's answer of 2026-12-22, D-067); it was a warning. §3.10, §4, §5, §8, the Threat model, Known
   limitations and Acceptance follow. #826's three lines go in: §4's last clause, the base record that cannot be read, and
   "What is reused". The `Verified against:` line moves to `c7763735`.
+- 2026-12-23 · MODIFIED · Version 0.8 → 0.9 (D-041), on #817: the answers to the review of 0.8
+  (`docs/reviews/2026-12-23-tests-can-fail-0.8.md`). AR-2 and AR-7: §3.3 states its searches apart from the forms it reads,
+  and what a search finds and no form covers is unreadable. AR-3: its terms are defined. AR-4: a line that starts with `//`
+  is read as empty, so a test commented out that way is no longer asked for, and each fix follows its reason. AR-5: the
+  runner's list is compared as §8 says. AR-6: each new state has a fixture with no judged test. AR-8: §3.10 places the two
+  states. AR-1, AR-9, AR-10 and AR-11: the wording, a function named `null`, a record that is not a plain file at the
+  head, and build step 6.
