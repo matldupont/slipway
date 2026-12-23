@@ -42,10 +42,8 @@ already established, with the label tag stripped.
 
 ## Mechanics: one review, JSON body, verify the response
 
-Unlike GitLab's discussions API, GitHub's pull-request-reviews API doesn't
-quietly downgrade a malformed inline comment to a timeline note — it
-either anchors the comment on the diff or rejects the whole request with
-`422`. That's a better failure mode, but it means a single bad line number
+GitHub's pull-request-reviews API either anchors the comments on the diff or
+rejects the whole request with `422`. So a single bad line number
 can fail every comment in the batch if you post them together carelessly,
 so build the payload deliberately and check the response.
 
@@ -138,4 +136,4 @@ A `2xx` response's body includes `id` (the review id) and each comment's
 own id under `repos/{projectPath}/pulls/{number}/comments` if you need
 to confirm placement afterward — but a successful `POST` to `/reviews`
 is itself the confirmation; GitHub doesn't accept the request and silently
-drop the position the way GitLab's discussions API could.
+drop the position.

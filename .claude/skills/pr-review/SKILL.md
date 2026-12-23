@@ -104,8 +104,9 @@ output back verbatim.
 **The runner starts the lenses.** The runner is a fresh subagent with no
 definition of its own, so it runs on `CLAUDE_CODE_SUBAGENT_MODEL` when that is
 set, else the session's model. It starts each lens by its named definition
-(Step 3, Tier and effort), with the Task tool. It checks for that tool before
-Configuration. A subagent with no Task tool cannot start the lenses: it runs
+(Step 3, Tier and effort), with the subagent tool (`Agent`; older Claude Code
+versions call it `Task`). It checks for that tool before Configuration. A
+subagent with neither name in its tools cannot start the lenses: it runs
 no lens, never reads the diff itself in their place, and returns
 `cannot start the named lenses` as its whole result, after Step 7's clean-up
 of any review folder it wrote. The caller says so to the user and stops, or
@@ -242,8 +243,8 @@ text, and the working tree stays the user's. They live in
 `features/compute.ts` so the skill stays small and the work is testable.
 
 Read `references/host-portability.md` first if you're running against
-GitHub Enterprise — `GH_HOST` must be set and `gh auth status` confirmed
-or downstream calls fail confusingly.
+GitHub Enterprise: `GH_HOST` must be set, and the user must have confirmed
+`gh auth status` in their own terminal, or downstream calls fail confusingly.
 
 ```bash
 # Run from the repository root, so the path matches allowed-tools.
@@ -403,7 +404,7 @@ outlive the turn that started it?**
 your host's task primitive (see `references/host-portability.md`).
 
 **Tier and effort.** Each lens is started by name (`subagent_type`, on Claude
-Code the Task tool) from `.claude/agents/`, whose definition states model and
+Code the `Agent` tool) from `.claude/agents/`, whose definition states model and
 effort: a lens started with no definition runs on `CLAUDE_CODE_SUBAGENT_MODEL`
 when it is set, not on the session's model.
 Pass no `model` or `effort` on the call: either outranks the definition. A
@@ -572,18 +573,17 @@ question about the author's reaction, so pick by asking the question:
 | `[NIT]` | Would you shrug if the author closed it unactioned? | Convention divergences where the diff already matches *some* precedent, redundant or duplicated tests the PR adds, small improvements, a statement you could not verify either way. Saying so is fine; needing it actioned is not |
 | `[FOLLOW-UP]` | Is this even about this diff? | Real, worth someone's time, not this author's and not now. Pre-existing problems (`anchored_in_diff: false`), and in-diff findings whose fix is out of scope — "the other six call sites need this too." Carries a tracker search; see below |
 
-Two properties make this hold still where `HIGH`/`MEDIUM`/`LOW` did not.
+Two properties make this hold still.
 
 **Every boundary is a question about the author's reaction, not about
 the finding's size.** That keeps the test outside the skill, so editing
 the skill can't silently invalidate it — which is exactly how criteria
 phrased against our own categories have gone vacuous before.
 
-**Blocking is a label, not a modifier.** It used to be implicit in
-`HIGH`, which forced a choice between overstating a wrong comment to get
-it acted on and understating it into a lane that got culled first. `[FIX]`
-is that missing lane: *please change this, I'm not dying on the hill.* It
-is the most common real review comment and it now has a name.
+**Blocking is a label, not a modifier.** `[FIX]` is its own lane, so a wrong
+comment is neither overstated to get it acted on nor understated and culled:
+*please change this, I'm not dying on the hill.* It is the most common real
+review comment.
 
 The label is the reviewer's call, not the subagent's. Lowering one is
 free and needs no justification. **Escalating to `[BLOCKING]` requires a

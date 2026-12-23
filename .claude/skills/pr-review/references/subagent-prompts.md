@@ -10,7 +10,7 @@ Every subagent prompt should include:
 
 - **Linked-issue summary + acceptance criteria** (`ticket.title` +
   `ticket.acceptance`, and `ticket.contract`/`ticket.verify` when a
-  feature doc is embedded — see "slipway integration" in SKILL.md)
+  feature doc is embedded — see Step 4, "On a slipway repo, fold these in too", in SKILL.md)
 - **`REVIEW_DIR`, `HEAD_SHA` and the layer's file numbers** —
   `output.reviewDir.path`, `output.headReviewed.sha`, and the `n` of each
   `output.reviewDir.files` entry in this subagent's layer. compute.ts wrote
@@ -311,5 +311,4 @@ If you find yourself wanting 3+ on a single layer, you're probably
 better off splitting the diff into two logical sub-layers (e.g. "web
 component logic" vs "web tests") with one lens each — unless
 `slipway.coldReviewApplies` is what's pushing you to 3, in which case
-that's exactly the case Step 3's sizing table earns it for (see SKILL.md
-"slipway integration").
+that's exactly the case Step 3's sizing table earns it for.

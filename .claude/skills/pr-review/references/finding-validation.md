@@ -168,7 +168,7 @@ schema or data deletion), apply that checklist's items alongside these
 four gates rather than instead of them — the checklist catches a
 different class of miss (a criterion that passes no matter what, a title
 that doesn't bound the diff) that these gates don't test for. See
-SKILL.md's "slipway integration" section for when this raises the
+SKILL.md's Step 3 sizing rule for when this raises the
 subagent count.
 
 ## Applying the gates
