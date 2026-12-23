@@ -1922,7 +1922,7 @@ that card: "Yes, approve (Orchestrator's pick)".
 
 Amends: F-13
 
-`pnpm tests-can-fail` runs Vitest tests only. A Swift test got past it only by an excuse: a dated entry for its
+`pnpm tests-can-fail` runs Vitest tests only. A pull request whose only tests are Swift got past it only by an excuse: a dated entry for its
 file or for every test off Vitest, or a `keep-out:` for its folder. None asks for proof. A person who broke the code and saw the test fail had
 nowhere to say so (#817). The owner was asked two questions, on a card, on 2026-12-22: "May a pull request prove a Swift test
 by hand, with a record you accept each time?" and "May the mechanical-change entry excuse a pull request that only
@@ -1935,8 +1935,11 @@ renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orche
   was seen to fail. An entry already on the base is ignored. So no Swift test passes by hand without a change to a file the
   owner is asked about.
 - **It loosens the check, and only there.** A pull request whose only tests are Swift, with every test recorded, passes
-  where it failed. A record that leaves a test out fails, beside other judged tests too: that is the one new red. A file
-  with no record is as before.
+  where it failed. A file with no record is as before.
+- **Two things about a record are a new red,** beside other judged tests too. One is a record that leaves out a test the
+  step finds. The other is a record for a file the step cannot read, or finds no test in. The owner chose the second on
+  2026-12-22: "Yes, fail both". It replaces the warning they had accepted earlier that day. Any other entry that proves
+  nothing is a warning.
 - **A test that does not run has no entry to write.** A commented-out test is deleted. A file with a disabled test takes the
   dated entry for that file.
 - **An entry proves one test in one version of its file,** by the file's git blob id. An edit to the test file ends it.
