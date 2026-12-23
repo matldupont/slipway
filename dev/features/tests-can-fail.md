@@ -796,8 +796,8 @@ The fix is printed on its own `Fix:` line.
   {date}: {reason}". Each has its fix, as a finding has, so a not-judged line names what to do too; the
   `other-runner` one names `tests-can-fail#other-runner`, and for a Swift test `ci/tests-by-hand.yaml` too.
 - `not-proven`: `` `{file}` › "{test}" has no proof by hand in `ci/tests-by-hand.yaml`, which has a record for that
-  file. `` Fix: `` Prove it and add its entry to `ci/tests-by-hand.yaml`, rename it if a helper, delete it if commented
-  out, or, if disabled, excuse its file in `ci/exceptions.yaml`. ``
+  file. `` Fix: `` Prove it, add its entry to `ci/tests-by-hand.yaml`, rename it if a helper, delete it if a comment,
+  or, if disabled, excuse its file in `ci/exceptions.yaml`. ``
 - `record-unreadable`: `` `{file}` has a record in `ci/tests-by-hand.yaml`, and this step cannot read the file: line {n},
   {reason}. `` The path is not counted in the 160 characters, and the line and reason are at most 79. The fix follows
   `kind`, and each ends `` or excuse the file in `ci/exceptions.yaml` with a date ``:
