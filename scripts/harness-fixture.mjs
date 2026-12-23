@@ -28,26 +28,38 @@ for (const entries of Object.values(SETTINGS.hooks)) {
   }
 }
 
-// #222 — the tools a session can arrange a prompt with: `match` is the word in the settings matcher, `tool` a tool
-// it names, `input` that tool's own input carrying the prompt, `hint` set where the refusal also says to search with
-// Grep or Bash (the typing tool families, #224). The list to extend when Claude Code gains another.
+// #222, #835 — the refusal's matcher covers every tool but the seven in EXCLUDED, so a renamed or new tool is covered
+// without a change here. ARRANGERS are the tools known to arrange a prompt: `tool` a tool name,
+// `input` that tool's own input carrying the prompt, `hint` set where the refusal also says to search with Grep or Bash
+// (the typing tool families, #224). The harness-yes test runs the command on each and checks the matcher covers it.
+export const EXCLUDED = ['Bash', 'Read', 'Edit', 'Write', 'NotebookEdit', 'Grep', 'Glob'];
+// As the hooks docs match a matcher with any character outside letters, digits, `_`, `-`, space, `,` and `|`:
+// a JavaScript regular expression, unanchored, tested with RegExp.prototype.test.
+export const covers = (matcher, name) => new RegExp(matcher).test(name);
+// The same matcher compared against the whole name: the `.*` keeps it right if the app ever matches that way.
+export const coversWhole = (matcher, name) => new RegExp(`^(?:${matcher})$`).test(name);
 export const ARRANGERS = [
-  { match: 'ScheduleWakeup', tool: 'ScheduleWakeup', input: (p) => ({ delaySeconds: 60, prompt: p, reason: 'inert', noop: false }) },
-  { match: 'CronCreate', tool: 'CronCreate', input: (p) => ({ cron: '*/5 * * * *', prompt: p, recurring: false }) },
-  { match: 'SendMessage', tool: 'SendMessage', input: (p) => ({ to: 'worker', summary: 'inert', message: p }) },
-  { match: 'Skill', tool: 'Skill', input: (p) => ({ skill: 'loop', args: p }) },
-  { match: 'RemoteTrigger', tool: 'RemoteTrigger', input: (p) => ({ action: 'run', trigger_id: 't1', body: { job: { prompt: p } } }) },
-  { match: 'mcp__scheduled-tasks__create_scheduled_task', tool: 'mcp__scheduled-tasks__create_scheduled_task', input: (p) => ({ taskId: 'inert', description: 'inert', prompt: p }) },
-  { match: 'mcp__scheduled-tasks__update_scheduled_task', tool: 'mcp__scheduled-tasks__update_scheduled_task', input: (p) => ({ taskId: 'inert', prompt: p }) },
-  { match: 'mcp__ccd_session_mgmt__send_message', tool: 'mcp__ccd_session_mgmt__send_message', input: (p) => ({ session_id: 'local_x', message: p }) },
-  { match: 'mcp__ccd_session__spawn_task', tool: 'mcp__ccd_session__spawn_task', input: (p) => ({ title: 'inert', tldr: 'inert', prompt: p }) },
-  { match: 'mcp__terminal__run_in_terminal', tool: 'mcp__terminal__run_in_terminal', input: (p) => ({ command: p }) },
-  { match: 'mcp__computer-use__.*', tool: 'mcp__computer-use__app_type', input: (p) => ({ text: p }), hint: true },
-  { match: 'mcp__computer-use__.*', tool: 'mcp__computer-use__computer_batch', input: (p) => ({ actions: [{ action: 'left_click', coordinate: [1, 2] }, { action: 'type', text: p }] }), hint: true },
-  { match: 'mcp__claude-in-chrome__.*', tool: 'mcp__claude-in-chrome__form_input', input: (p) => ({ ref: 'ref_1', value: p }), hint: true },
-  { match: 'mcp__Claude_Browser__.*', tool: 'mcp__Claude_Browser__computer', input: (p) => ({ action: 'type', text: p }), hint: true },
-  { match: 'mcp__remote-devices__.*', tool: 'mcp__remote-devices__Claude_Browser__form_input', input: (p) => ({ ref: 'ref_1', value: p }), hint: true },
-  { match: 'mcp__remote-devices__.*', tool: 'mcp__remote-devices__computer_type', input: (p) => ({ text: p }), hint: true },
+  { tool: 'ScheduleWakeup', input: (p) => ({ delaySeconds: 60, prompt: p, reason: 'inert', noop: false }) },
+  { tool: 'CronCreate', input: (p) => ({ cron: '*/5 * * * *', prompt: p, recurring: false }) },
+  { tool: 'SendMessage', input: (p) => ({ to: 'worker', summary: 'inert', message: p }) },
+  { tool: 'Skill', input: (p) => ({ skill: 'loop', args: p }) },
+  { tool: 'Agent', input: (p) => ({ description: 'inert', prompt: p, isolation: 'remote' }) },
+  { tool: 'SendToProject', input: (p) => ({ project_name: 'inert', attach_git_remote: false, proposal: { summary: p } }) },
+  { tool: 'RemoteTrigger', input: (p) => ({ action: 'run', trigger_id: 't1', body: { job: { prompt: p } } }) },
+  { tool: 'mcp__scheduled-tasks__create_scheduled_task', input: (p) => ({ taskId: 'inert', description: 'inert', prompt: p }) },
+  { tool: 'mcp__scheduled-tasks__update_scheduled_task', input: (p) => ({ taskId: 'inert', prompt: p }) },
+  { tool: 'mcp__ccd_session_mgmt__send_message', input: (p) => ({ session_id: 'local_x', message: p }) },
+  { tool: 'mcp__ccd_session__spawn_task', input: (p) => ({ title: 'inert', tldr: 'inert', prompt: p }) },
+  { tool: 'mcp__ccd_session__start_session', input: (p) => ({ initiation: 'user_asked', title: 'inert', background: 'inert', prompt: p }) },
+  { tool: 'mcp__ccd_session__hand_off_to_session', input: (p) => ({ title: 'inert', remaining_plan: p }) },
+  { tool: 'mcp__ccd_session__move_to_cloud', input: (p) => ({ summary: p }) },
+  { tool: 'mcp__terminal__run_in_terminal', input: (p) => ({ command: p }) },
+  { tool: 'mcp__computer-use__app_type', input: (p) => ({ text: p }), hint: true },
+  { tool: 'mcp__computer-use__computer_batch', input: (p) => ({ actions: [{ action: 'left_click', coordinate: [1, 2] }, { action: 'type', text: p }] }), hint: true },
+  { tool: 'mcp__claude-in-chrome__form_input', input: (p) => ({ ref: 'ref_1', value: p }), hint: true },
+  { tool: 'mcp__Claude_Browser__computer', input: (p) => ({ action: 'type', text: p }), hint: true },
+  { tool: 'mcp__remote-devices__Claude_Browser__form_input', input: (p) => ({ ref: 'ref_1', value: p }), hint: true },
+  { tool: 'mcp__remote-devices__computer_type', input: (p) => ({ text: p }), hint: true },
 ];
 
 // One list for both paths (#222): what the yes records, the refusal refuses; what the yes ignores, the refusal allows.
@@ -61,7 +73,7 @@ export const NO = ['', 'yes', 'please trust gates', 'trust gates now', 'trust  g
 // separator).
 export const WRAPPED = ['/loop trust gates', '5m trust gates', '90s Trust Gates', '/loop 2h trust gates', '/loop\t1d\ntrust gates \n', ' /loop 5m trust gates',
   '\u00a0trust gates', '\ufefftrust gates', '\ftrust gates', 'trust gates\u000b', 'trust gates\u2028', '\u3000trust gates\b'];
-// Allowed: text that names or quotes the phrase, a string that holds JSON (no tool on the table parses one), text
+// Allowed: text that names or quotes the phrase, a string that holds JSON (no tool in ARRANGERS parses one), text
 // with a backslash-u in it, or an interval the refusal does not strip (the scheduling call it leads to is refused).
 export const MENTIONS = ['every 5 minutes trust gates', '/loop 5m please trust gates', '/looptrust gates', '5 trust gates', '5mtrust gates', '5m 5m trust gates', '1h30m trust gates',
   'trust gates every 5m', '["trust gates', 'café: trust gates', 'the owner types: "trust gates"', 'two phrases: "yes", "trust gates"', 'x,"trust gates"', '{"prompt":"trust gates"}',
