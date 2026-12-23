@@ -2044,6 +2044,8 @@ test('designation → Review says a named definition sets the tier and effort, a
   const own = skill.match(/\*\*The runner starts the lenses\.\*\* .*?\(`process\/decision-defaults\.md` §4\)\./)?.[0] ?? '';
   assert.match(own, /returns `cannot start the named lenses` as its whole result/, 'the own-PR runner returns the stop');
   assert.match(own, /A review by the runner alone, on its own model, in the lenses' place, is never the fallback/, 'the runner is never the fallback');
+  assert.match(own, /with the subagent tool \(`Agent`; older Claude Code versions call it `Task`\)/, 'the runner starts the lenses with Agent, or Task on older versions (#830)');
+  assert.match(own, /A subagent with neither name in its tools cannot start the lenses/, 'a runner with neither name stops (#830)');
   const called = skill.match(/### Called by another skill.*?(?=### |## )/)?.[0] ?? '';
   assert.match(called, /returns `cannot start the named lenses`.*?That result means no review ran: the parent fails or blocks on it, never passes/, 'the called-by-another-skill mode says the stop is no review');
 });

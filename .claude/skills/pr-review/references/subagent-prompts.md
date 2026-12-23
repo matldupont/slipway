@@ -10,7 +10,7 @@ Every subagent prompt should include:
 
 - **Linked-issue summary + acceptance criteria** (`ticket.title` +
   `ticket.acceptance`, and `ticket.contract`/`ticket.verify` when a
-  feature doc is embedded — see Step 4, "On a slipway repo, fold these in too", in SKILL.md)
+  feature doc is embedded — see Step 2 in SKILL.md, where a populated `ticket.contract`/`ticket.verify` is the authoritative brief)
 - **`REVIEW_DIR`, `HEAD_SHA` and the layer's file numbers** —
   `output.reviewDir.path`, `output.headReviewed.sha`, and the `n` of each
   `output.reviewDir.files` entry in this subagent's layer. compute.ts wrote
