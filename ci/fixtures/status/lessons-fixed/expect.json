@@ -1,0 +1,11 @@
+{
+  "_note": "#741. Two reviews with fixed dates, one within 7 days: process/lesson-reviews.yaml takes no answer for a fixed date, so neither line points there.",
+  "today": "2026-03-11",
+  "next": "Answer 1 lesson review before 2026-03-17 (PL-1). From that date every pull request fails `pnpm meta`. The answer goes in the lesson's own file, as a new date with the reason. You, not an agent.",
+  "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (acme/research#3), RISK-3 untested (no tracker) · blocks M2 activation",
+  "attention": [
+    "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
+    "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing.",
+    "(you) Answer 2 lesson reviews before 2026-03-17, the earliest date (PL-1, PL-2). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answers go in each lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks their dates. It waits on nothing."
+  ]
+}

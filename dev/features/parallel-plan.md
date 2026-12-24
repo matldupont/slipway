@@ -1225,3 +1225,7 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   text wins when two fit (AR-6) are #827, recorded in Known limitations.
 - 2026-12-22 · REVIEWED · 0.15 (`docs/reviews/2026-12-22-parallel-plan-0.15.md`): no change to the Contract, Acceptance
   or Verify. AR-1 and AR-3 are in Known limitations; they and the two Acceptance cases' missing conditions (AR-2) are #827.
+- 2026-12-24 · ADDED · #741, built ahead of the Contract, whose `lesson` row and Next line table do not say it yet: the next
+  version takes it in. Lesson reviews are one line under Needs attention, listed 30 days ahead. From 7 days before the date,
+  or once it has passed, status puts them on the Next line, ahead of every other case bar step 0, and prints the step they displace on a
+  `**Then:**` line under it. The planner (§3) is unchanged, and status passes it that step with the owner busy.
