@@ -54,8 +54,8 @@ anything never reports green. It says so ("no workspace packages — add an app"
 adds one. `verify` runs on a pull request that is ready for review, not on a draft or a push to `main`.
 
 **Branch protection on a private repository** needs a paid GitHub plan. On a free plan GitHub refuses, and
-D-001 records the accepted risk and the fallback: CI still runs `meta` and `prose` on every push to `main`, so a
-direct push that breaks them turns it red rather than being blocked. `verify` does not run there: the deploy does.
+D-001 records the accepted risk and the fallback. CI still runs `meta` and `prose` on every push to `main`, so a
+direct push that breaks them turns it red rather than being blocked. `verify` does not run there; the deploy runs it.
 
 **If a run fails partway,** it stops at the failing step and says which one, leaving everything before it in
 place. Re-running fails once the GitHub repository exists, so finish from where it stopped instead:
