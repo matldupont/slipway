@@ -625,7 +625,7 @@ test('MS1 counts closed milestones with no Consolidation section: at or below th
   assert.deepEqual(ms1(null), [1, both], 'no file is a count of 0');
   for (const bad of ['{ "consolidation": "2" }', '{ "consolidation": null }', 'not json']) assert.deepEqual(ms1(bad), [1, ['ci/baselines.json#consolidation/unreadable']], bad);
   // The fix points at the number the file held, not at running sync again or restoring an older copy of the whole file.
-  assert.deepEqual(fixes, ['Put back the consolidation number that `git log -p ci/baselines.json` shows it held, in plain JSON; raising it is the owner\'s call.']);
+  assert.deepEqual(fixes, ['Make ci/baselines.json a plain file of plain JSON, with the consolidation number that `git log -p ci/baselines.json` shows it held; raising it is the owner\'s call.']);
 });
 
 test('MS1 reads Consolidation as a reader sees it, and asks no project template for the heading', () => {
@@ -642,6 +642,7 @@ test('MS1 reads Consolidation as a reader sees it, and asks no project template 
   const quoted = '\n```md\n## Consolidation\n\nDone.\n```\n';
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted }), ['M1.md#consolidation/missing'], 'a heading in a fence is not the section');
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted + '\n## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a quoted one does not stand in for the empty one');
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n ## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a heading indented under four spaces is still one');
   // A heading a reader sees as code is not the section: four spaces in, or a fence nested in a list.
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n    ## Consolidation\n\nNone.\n' }), ['M1.md#consolidation/missing']);
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n- item\n\n      ```\n      ## Consolidation\n\n      None.\n      ```\n' }), ['M1.md#consolidation/missing']);
