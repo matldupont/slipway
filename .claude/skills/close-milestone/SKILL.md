@@ -94,6 +94,7 @@ This step decides what becomes of each item and does none of the refactors.
    the section names it or the owner says so. Show the list with the outcome you recommend for each
    and ask:
    "Are these the right calls for what to clean up?"
+   Write each item's `#n` into the section as soon as `/log-followup` files it, before filing the next.
 3. **Print both counts,** also when each is 0, and write them under the items:
    - How many listed items no `## Fit` line named although the earlier feature was already on the default branch when
      the later doc's Fit was written (`git log` on that doc dates its Fit). Two features shaped side by side that each
