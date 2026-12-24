@@ -826,10 +826,11 @@ test('in slipway itself, process/lesson-reviews.yaml stays empty: L1 fails an en
   assert.equal(r.status, 1);
   assert.match(flat(r.stdout), /^L1: lesson-reviews\.yaml#reviews\/in-slipway: line \d+: slipway's copy ships to every project/m);
   assert.match(flat(r.stdout), new RegExp(`^L1: L-02-title-bounds-the-diff\\.md#review/due: review was due ${first}: mechanise it, extend it with a reason, or delete it$`, 'm'), 'slipway answered its own review with an entry');
-  // Status sends the owner to the lesson too, on both lines, never to the file that stays empty (#741).
+  // Status sends the owner to the lesson too, never to the file that stays empty (#741). Slipway is always at step 0, so Next keeps that.
   const s = spawnSync(process.execPath, [join(src, 'ci', 'status.mjs'), src], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: plusDays(first, -1) } }).stdout;
   const lines = s.split('\n').filter((l) => /Answer \d+ lesson reviews?\b/.test(l));
-  assert.equal(lines.length, 2, s);
+  assert.equal(lines.length, 1, s);
+  assert.match(s, /^\*\*Next:\*\* Run \/bootstrap\./m);
   for (const l of lines) {
     assert.match(l, /lesson's own file, as a new date with the reason\./);
     assert.doesNotMatch(l, /lesson-reviews\.yaml/);

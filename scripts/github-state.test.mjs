@@ -514,6 +514,23 @@ test("Next's online rows: a ready leaf with unknown files when nothing is in pro
   assert.equal(run(held).next, "Clear what holds M2's open issues. None is ready, and the lines below say what each waits on. Agent, one issue per session.");
 });
 
+test('while a lesson review leads, no issue that writes its files is offered beside it (#741)', () => {
+  const w = world();
+  w.issues.find((i) => i.number === 16).body = body({ touches: 'process/lessons/**' });
+  const offered = (ahead) => {
+    const dir = root();
+    mkdirSync(join(dir, 'process', 'lessons'), { recursive: true });
+    writeFileSync(join(dir, 'process', 'lessons', 'PL-1-x.md'), `---\nid: PL-1\nrule: x\nenforcement:\n  status: prose\n  pointer: AGENT.md\n  review-by: ${ymd(Date.now() + ahead * DAY)}\n---\n`);
+    const r = run(w, { dir });
+    return { r, par: r.stdout.split('**In parallel:**')[1]?.split('## Where')[0] ?? '' };
+  };
+  const near = offered(5);
+  assert.match(near.r.next, /^Answer 1 lesson review before /);
+  assert.match(near.r.stdout, /^\*\*Then:\*\* Start #/m);
+  assert.doesNotMatch(near.par, /Start #16/);
+  assert.match(offered(20).par, /Start #16/, 'a review that does not lead holds nothing');
+});
+
 test('shaping is offered beside an online pick with one ready issue', () => {
   const w = world();
   w.issues = w.issues.map((i) => (i.number === 16 ? { ...i, state: 'CLOSED', stateReason: 'COMPLETED' } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => (s.number === 15 ? { ...s, state: 'CLOSED', stateReason: 'COMPLETED' } : s)) } : i));
