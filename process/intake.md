@@ -378,6 +378,12 @@ verified" line included.
   that plan: it is run and its result recorded in the PR that adds it, before that PR is ready; one that cannot
   be, or that leaves a plan that already owes, gets its own plan and its own `Owed:` line (D-038).
 - **A result counts only as that comment.** A claim that a result was posted, with no such comment, does not.
+- **A passed check clears its `OWED` line.** The pull request that passes a check an `OWED` line names (in a
+  feature doc's `## Changes`, D-063) adds its `OWED cleared` line. Write it as
+  `- <date> · OWED cleared · <section> · #<PR>`, directly under the `OWED` line and not indented. It has the same
+  `<section>` and that pull request's number, and the `OWED` line stays. Only that pull request clears the line,
+  after the comment records the result. A failed or partial run clears nothing. A pass no pull request holds is
+  settled at the close, once the `OWED` line's issue is closed, on the owner's answer (`/close-milestone` step 4).
 - **The run's report to the owner** names each owed check, read from the `Owed:` lines or the section the PR
   wrote (`pnpm status` prints a count, never the check), and how to record it: the comment, the `Ran:` line,
   closing the issue.
