@@ -897,7 +897,8 @@ function owedChanges(root) {
 // A root whose one feature doc holds `changes`; with none, the named fixture's own doc.
 function owedRoot(name, changes) {
   const root = mkdtempSync(join(tmpdir(), 'owed-root-'));
-  cpSync(join(SRC, 'scripts/fixtures/owed-changes', name), root, { recursive: true });
+  mkdirSync(join(root, 'docs/features'), { recursive: true });
+  cpSync(join(SRC, 'scripts/fixtures/owed-changes', `${name}.md`), join(root, 'docs/features/F-01-booking.md'));
   cpSync(join(SRC, 'scripts/fixtures/github-state/root/AGENT.md'), join(root, 'AGENT.md'));
   if (changes) {
     const doc = join(root, 'docs/features/F-01-booking.md');
