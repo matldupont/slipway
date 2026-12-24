@@ -99,8 +99,9 @@ export function readMilestones(root) {
 }
 
 // A milestone's `## Consolidation` as a reader sees it, or null: a heading quoted in a fence is not the section, and
-// text behind a `<!--` nobody closed is not text in it, and a heading indented four spaces or a tab is code.
-export const consolidationSection = (md) => section(prose(md).replace(/^(?: {4}| {0,3}\t)[ \t]*#.*$/gm, ''), 'Consolidation', 2);
+// text behind a `<!--` nobody closed is not text in it. A heading indented four spaces or a tab is code: its line
+// stays in the text, escaped, so it opens no section and no word on it is lost.
+export const consolidationSection = (md) => section(prose(md).replace(/^((?: {4}| {0,3}\t)[ \t]*)#/gm, '$1\\#'), 'Consolidation', 2);
 
 // A count over the closed milestones under `root`, `per` giving each one's share: a number sync records once and MS1
 // compares. null when a milestone document or the folder is refused unread, since the count would leave it out.
