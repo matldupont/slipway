@@ -13,4 +13,4 @@ Dependents-inclusive filtering only; a filter that matches no package must fail,
 
 Reviewed 2026-11-20 (#686): the trigger has not fired; extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): the `verify` job is skipped in slipway. Its `meta` job passes 10 minutes, and package filtering would not shorten it.
+Reviewed 2026-12-24 (#812): the `verify` job is skipped in slipway. Its `meta` job takes about 10 to 14 minutes, and package filtering would not shorten it.
