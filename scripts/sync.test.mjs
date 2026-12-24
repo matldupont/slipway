@@ -2714,6 +2714,11 @@ test('a closed-milestone count that is there and is no whole number: sync refuse
 test('a milestone that cannot be opened while only its count is due: a refusal with the error code and no path (#802)', { skip: process.getuid?.() === 0 ? 'root reads every file' : false }, () => {
   const dir = counted({ 'docs/milestones/M1.md': '---\nid: M1\nstatus: closed\n---\n\n# M1 — x\n', [BASELINES_FILE]: '{\n  "feature-fit": 0\n}\n' });
   const file = join(dir, 'docs/milestones/M1.md');
+  // Git goes by the file's time and size here, so the tree still reads as clean and sync gets as far as the count.
+  for (const set of ['core.trustctime', 'core.filemode']) execFileSync('git', ['-C', dir, 'config', set, 'false']);
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(file, past, past);
+  execFileSync('git', ['-C', dir, 'status']);
   chmodSync(file, 0o000);
   try {
     const r = sync(dir, '--apply');
