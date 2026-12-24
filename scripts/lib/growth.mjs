@@ -18,9 +18,9 @@ export const cpuMs = (fn) => {
   return (used.user + used.system) / 1000;
 };
 
-const CHILD_CPU = `data:text/javascript,process.on('exit',()=>{const u=process.cpuUsage();process.stderr.write('\\n@@cpu '+(u.user+u.system)/1000+'\\n')})`;
-// `node ...args` in a child: what spawnSync returns, with `ms`, the CPU time the child used. The timeout stops a
-// hung child only, and is no measure of speed.
+const CHILD_CPU = `data:text/javascript,const from=process.cpuUsage();process.on('exit',()=>{const u=process.cpuUsage(from);process.stderr.write('\\n@@cpu '+(u.user+u.system)/1000+'\\n')})`;
+// `node ...args` in a child: what spawnSync returns, with `ms`, the CPU time the child used from before its script
+// loaded, so Node's own startup is not counted. The timeout stops a hung child only, and is no measure of speed.
 export function childMs(args, options = {}) {
   const r = spawnSync(process.execPath, ['--import', CHILD_CPU, ...args], { encoding: 'utf8', timeout: 120_000, ...options });
   const ms = r.stderr?.match(/@@cpu ([\d.]+)/)?.[1];
@@ -53,8 +53,13 @@ export function assertGrowth(what, small, large) {
   assert.ok(g < BOUND, `${what}: grew ${g.toFixed(1)} times from n to 4n, at or over ${BOUND}`);
 }
 
-// The usual case: `make(n)` builds an input of size n, and `read(input)` is what is measured.
+// The usual case: `make(n)` builds an input of size n, and `read(input)` is what is measured. Every read gets an input
+// built for it, outside the time: the engine may keep what a pattern said of a string it has read before, which would
+// make a repeated read look cheap.
 export function assertLinear(what, n, make, read) {
-  const [small, large] = [make(n), make(4 * n)];
-  assertGrowth(what, () => cpuMs(() => read(small)), () => cpuMs(() => read(large)));
+  const ms = (size) => () => {
+    const input = make(size);
+    return cpuMs(() => read(input));
+  };
+  assertGrowth(what, ms(n), ms(4 * n));
 }

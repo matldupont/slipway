@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { assertGrowth, childMs, cpuMs } from './lib/growth.mjs';
+import { assertGrowth, assertLinear, childMs, cpuMs } from './lib/growth.mjs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contents, marker, moved, owing, readMilestoneModel, readMilestones, started } from '../ci/checks/lib/milestones.mjs';
@@ -386,10 +386,9 @@ test('MS1, the No-gos, the evidence files and K1 read a long line of placeholder
 
 test('the milestone model and the PRD deadline table read a long line of placeholders or comment openers in time that grows with its length', () => {
   inTree('the model', (d, s) => writeFileSync(join(d, 'docs/milestones/m1.md'), `---\nid: M1\nstatus: shaping\nsummary: ${'<…'.repeat(N * s)}\n---\n\n# M1 — x\n`), (d) => cpuMs(() => readMilestoneModel(d, '2026-06-01')));
-  const prd = (s) => `${'<!--'.repeat(N * s)}\n`;
-  const [small, large] = [prd(1), prd(4)];
-  assertGrowth('the deadlines', () => cpuMs(() => readDeadlines(small)), () => cpuMs(() => readDeadlines(large)));
-  assert.equal(readDeadlines(small), null);
+  const prd = (n) => `${'<!--'.repeat(n)}\n`;
+  assertLinear('the deadlines', N, prd, readDeadlines);
+  assert.equal(readDeadlines(prd(N)), null);
   // What each reads, besides how fast: a No-go whose line holds a line separator is no item; an opener no `>` closes
   // is no placeholder.
   const dir = mkdtempSync(join(tmpdir(), 'ms-'));
