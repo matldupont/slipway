@@ -62,13 +62,15 @@ jobs:
         run: pnpm meta
 
   verify:
-    name: verify
+    # The required check is `verify`, and only a job that runs reports under that name (D-068). GitHub shows a skipped job's
+    # name as this expression's text. The condition is the one in `if:` below, so the name holds if GitHub ever works it out.
+    name: ${{ !github.event.repository.is_template && github.event_name == 'pull_request' && (!github.event.pull_request.draft || github.run_attempt > 1) && 'verify' || 'verify (not run)' }}
     # slipway itself has no app, so verify is BROKEN there by design. Skip only on a repository marked as
     # a template; every project created from it is not one, and runs verify.
     #
     # Not on a draft, and not on a push to main (D-068): the deploy workflow runs `pnpm verify` on the tree it ships (L-53).
     # A re-run carries the stored event, so a draft-era run re-run after the pull request was marked ready would still say
-    # draft and skip, and a skipped job reads as a pass to a required check: a re-run always runs.
+    # draft and skip: a re-run always runs.
     if: ${{ !github.event.repository.is_template && github.event_name == 'pull_request' && (!github.event.pull_request.draft || github.run_attempt > 1) }}
     runs-on: ubuntu-latest
     steps:
