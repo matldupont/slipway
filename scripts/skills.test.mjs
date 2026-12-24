@@ -918,11 +918,11 @@ test('an OWED line whose issue closed with no cleared line names the doc, the se
 });
 
 test('the same doc with the cleared line names nothing (#798)', () => {
-  assert.deepEqual(owedRoot('cleared'), { code: 0, out: 'owed-changes: 0 to settle, 0 not read, 0 waiting on an open issue\n' });
+  assert.deepEqual(owedRoot('cleared'), { code: 0, out: 'owed-changes: 0 to settle, 0 not read, 0 waiting on an open issue, in 1 feature docs\n' });
 });
 
 test('an OWED line whose issue is still open names nothing (#798)', () => {
-  assert.deepEqual(owedRoot('open'), { code: 0, out: 'owed-changes: 0 to settle, 0 not read, 1 waiting on an open issue\n' });
+  assert.deepEqual(owedRoot('open'), { code: 0, out: 'owed-changes: 0 to settle, 0 not read, 1 waiting on an open issue, in 1 feature docs\n' });
 });
 
 test('a cleared line answers one OWED line, above it and for its section only (#798)', () => {
@@ -934,8 +934,8 @@ test('a cleared line answers one OWED line, above it and for its section only (#
   assert.equal(count(owed('A'), clear('A'), owed('A', 15)), 1, 'owed again after it cleared');
   assert.equal(count(owed('A'), owed('A', 15), clear('A')), 1, 'two owed, one cleared');
   assert.equal(count(owed('A'), owed('A', 15), clear('A'), clear('A')), 0, 'two owed, two cleared');
-  assert.equal(count('- 2026-12-02 · OWED · A still owes', '  a run · #12', clear('A')), 0, 'a wrapped line');
-  assert.equal(count('- <date> · OWED · <section> still owes <check> · #<issue>', '```', owed('A'), '```'), 0, 'the template line and an example');
+  assert.equal(count('- 2026-12-02 · OWED · A still owes', '  a run · #12'), 1, 'a wrapped line');
+  assert.equal(owedRoot('closed', ['- <date> · OWED · <section> still owes <check> · #<issue>', '- <date> · OWED cleared · <section> · #PR']).code, 0, 'the unfilled template lines');
 });
 
 test('a pull request is not an open issue, and what cannot be read is never "nothing owed" (#798)', () => {
@@ -949,14 +949,68 @@ test('a pull request is not an open issue, and what cannot be read is never "not
   }
 });
 
+test('an OWED line is found whatever hides it, and one in another form is not read, never skipped (#798)', () => {
+  const owed = '- 2026-12-02 · OWED · A still owes a run · #12';
+  for (const [name, lines] of Object.entries({
+    'after a comment mark in code': ['The marker is `<!--`.', '', owed],
+    'after an open fence': ['``` x ```', owed],
+    'after a rule': ['- a line', '', '---', '', owed],
+    'under another heading': ['## Later changes', '', owed],
+    'with its date left unfilled': [owed.replace('2026-12-02', '<date>')],
+  })) assert.equal(owedRoot('closed', lines).code, 1, name);
+  for (const line of [` ${owed}`, `- x\n  ${owed}`, owed.replace('- ', '* '), owed.replace('- ', '1. '), owed.replace('OWED', '**OWED**'), owed.replace('OWED', 'owed'), owed.replace('2026-12-02 · ', ''), owed.replace('02 · ', '02 '), owed.replaceAll('·', '-'), `${owed}\n  moved, see · #13`]) {
+    assert.equal(owedRoot('closed', [line]).code, 2, line);
+  }
+  assert.equal(owedRoot('closed', ['- **Parts.** An `Owed:` line ends with one.', '- 2026-12-02 · MODIFIED · the OWED line · #8']).code, 0, 'a sentence about owed lines');
+});
+
+test('a cleared line inside a comment or a fence clears nothing and is not read (#798)', () => {
+  const owed = '- 2026-12-02 · OWED · A still owes a run · #12';
+  const clear = '- 2026-12-09 · OWED cleared · A · #20';
+  for (const [name, lines] of Object.entries({
+    'in a comment': [owed, '<!--', clear, '-->'],
+    'in a comment nothing closes': [owed, '<!-- note', clear],
+    'in a fence': [owed, '```text', clear, '```'],
+    'in a longer fence': [owed, '~~~~', '~~~', clear, '~~~~'],
+    'in a fence nothing closes': [owed, '```', clear],
+  })) {
+    const r = owedRoot('closed', lines);
+    assert.equal(r.code, 2, name);
+    assert.match(r.out, /^OWED: .*#12 is closed/m, name);
+    assert.match(r.out, /^NOT READ: .*a cleared line inside a comment or a fence clears nothing: move it out or delete it\.$/m, name);
+  }
+  for (const [name, lines] of Object.entries({
+    'after a closed comment': ['<!--', 'x', '-->', owed, clear],
+    'after a one-line comment': ['<!-- x -->', owed, clear],
+    'after a closed fence': ['```', 'x', '```', owed, clear],
+    'after a comment mark in code': ['The marker is `<!--`.', owed, clear],
+    'after code that looks like a fence': ['``` x ```', owed, clear],
+  })) assert.equal(owedRoot('closed', lines).code, 0, name);
+});
+
+test('a feature file that is a link, or a project with no Issue repo, is not read (#798)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'owed-link-'));
+  try {
+    mkdirSync(join(root, 'docs/features'), { recursive: true });
+    assert.deepEqual([owedChanges(root).code, /^NOT READ: the feature docs were not read/m.test(owedChanges(root).out)], [2, true], 'no Issue repo');
+    cpSync(join(SRC, 'scripts/fixtures/github-state/root/AGENT.md'), join(root, 'AGENT.md'));
+    assert.equal(owedChanges(root).code, 0);
+    symlinkSync(join(SRC, 'scripts/fixtures/owed-changes/closed.md'), join(root, 'docs/features/F-01-booking.md'));
+    assert.deepEqual([owedChanges(root).code, /^NOT READ: docs\/features\/F-01-booking\.md: not a plain file/m.test(owedChanges(root).out)], [2, true], 'a link');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('/close-milestone §4 runs the OWED reader before the status line and settles each line it prints (#798)', () => {
   const s4 = (section(read('.claude/skills/close-milestone/SKILL.md'), '4. Update the record', 2) ?? '').replace(/\s+/g, ' ');
   const at = s4.indexOf('run `node ci/checks/lib/owed-changes.mjs .`, for a killed milestone too');
   assert.ok(at > -1 && at < s4.indexOf('1. Milestone frontmatter: `status: closed`'), 'the reader runs before the status line');
   assert.ok(s4.includes('The milestone is not closed or killed until every line it prints is settled in this pull request'), 'each line must be settled');
   assert.ok(s4.includes('so it is never reported as nothing owed'), 'an unread line must not count as nothing owed');
-  assert.ok(s4.includes('A pass counts only when a merged pull request of this repository records it under `## Verification`'), 'only a merged pull request clears an owed check');
-  assert.ok(s4.includes('Anything else, a comment that says it passed included: ask the owner:'), 'a comment must not clear an owed check');
+  assert.ok(s4.includes('None of them settles the line, since each can be edited later: quote the section and the whole check from the doc, with what you found, and ask the owner:'), 'only the owner says an owed check passed');
+  assert.ok(s4.includes('Add no cleared line: only a pull request that passes the check adds one (D-063). The OWED line stays and needs an open issue again'), 'a failed check must not be cleared');
+  assert.ok(s4.includes('Ask the owner before you change its section, check or issue number, or remove it.'), 'a correction must not repoint or drop the line');
   assert.ok(s4.includes('Anything else that stays `NOT READ` stops the close'), 'an unread line must stop the close');
   assert.ok(!JSON.parse(read('package.json')).scripts.meta.includes('owed-changes'), 'pnpm meta stays offline (D-022)');
 });
