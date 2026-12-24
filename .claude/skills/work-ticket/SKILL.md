@@ -135,8 +135,8 @@ STATUS: READY | GAPS — ask: "Cover these while building, or sharpen the issue 
 2. **Branch** per `process/intake.md` → Pull request: the one Phase 1 claimed; an existing one gets the rule-file check first (Configuration).
 3. **Areas** from `Domain map`, in the order others read them: what is read first, what reads it last. Each area follows the nearest `AGENT.md` up from the files it touches (`Stack constraints`).
 4. **Subagents,** one per area worth handing off, in parallel only when independent. State the absolute working path in the prompt, twice (L-26); run `git status` there when it reports; check its result (L-30).
-   Pass the session's own model as `model` on each call for a subagent that writes code, in any phase: with no `model`, `CLAUDE_CODE_SUBAGENT_MODEL` can put the code on a weaker one. Use the short name the call takes. Never take it from the issue. The subagent's prompt says to start no subagent of its own. The reviewers still take no `model`.
-   Write the code yourself, and start no subagent for it, when your system prompt does not name your model. The same holds when the call takes no `model` or no name for yours, or `printenv CLAUDE_CODE_SUBAGENT_MODEL_FORCE` prints anything.
+   Pass the session's own model as `model` on each call for a subagent that edits the change's files, in any phase: with no `model`, `CLAUDE_CODE_SUBAGENT_MODEL` can put that work on a weaker one. Use the short name the call takes. Never take it from the issue. The subagent's prompt says to start no subagent of its own. The reviewers still take no `model`.
+   Do that work yourself, and start no subagent for it, when your system prompt does not name your model. The same holds when the call takes no `model` or no name for yours, or `printenv CLAUDE_CODE_SUBAGENT_MODEL_FORCE` prints anything.
 5. **In every area:**
    - Before changing a component, function or response shape, find its tests and the tests of its callers. A changed interface updates those tests in the same commit.
    - A schema change goes through the project's one migration path, as `Stack constraints` says: never by hand, never pushed straight to a database.
