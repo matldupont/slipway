@@ -64,7 +64,9 @@ jobs:
   verify:
     # The required check is `verify`, and only a job that runs reports under that name (D-068). GitHub shows a skipped job's
     # name as this expression's text. The condition is the one in `if:` below, so the name holds if GitHub ever works it out.
-    # A job of your own that can be skipped and is a required check needs its name written this way.
+    # Keep it an expression: a skipped job reads as a pass to a required check. A required job of your own that skips drafts
+    # needs its name written this way, and must then run on every ready pull request. Where it may have nothing to do
+    # there, decide that in a step: skipped at the job, it would never report, and the pull request would wait forever.
     name: ${{ !github.event.repository.is_template && github.event_name == 'pull_request' && (!github.event.pull_request.draft || github.run_attempt > 1) && 'verify' || 'verify (not run)' }}
     # slipway itself has no app, so verify is BROKEN there by design. Skip only on a repository marked as
     # a template; every project created from it is not one, and runs verify.
