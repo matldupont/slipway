@@ -1,0 +1,26 @@
+{
+  "_note": "#741. parallel-existential with a lesson review due in 7 days: the owner is busy with it, so the existential risk, the owner's too, moves from In parallel to Needs attention, and the PRD review stays beside the step that was displaced.",
+  "today": "2026-03-10",
+  "next": "Answer 1 lesson review before 2026-03-17 (PL-1). From that date every pull request fails `pnpm meta`. The answer goes in the lesson's own file, as a new date with the reason. You, not an agent.",
+  "frame": "framed · risks: RISK-1 tested, RISK-2 untested",
+  "steps": [
+    "Step 0 · Bootstrap: done.",
+    "Step 1 · Frame: done.",
+    "Step 2 · Test the risk: done.",
+    "Step 3 · Shape: done.",
+    "Step 4 · Walking skeleton: not started. Agent. It blocks nothing status tracks. It waits on nothing.",
+    "Step 5 · Build loop: not started. Agent. It blocks the active milestone closing. It waits on nothing.",
+    "Step 6 · Close the milestone: each milestone. You.",
+    "Step 7 · Learn: each milestone. You."
+  ],
+  "attention": [
+    "(you) Existential risk: RISK-2 is existential and untested, and resolves \"before M3\", after M2 starts: schedule its test before M2, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in RISK-2's Result. It can start now, after the steps above. It blocks the first bet (M2) going active. It waits on nothing.",
+    "(you) Answer 1 lesson review before 2026-03-17 (PL-1). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answer goes in the lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks its date. It waits on nothing."
+  ],
+  "parallel": [
+    "(fresh session) Run /review-doc docs/PRD.md in a fresh session. PRD 1.0.0 has no adversarial review, and it needs one before it leaves draft. Status did not read open pull requests, so check them for the same files first. It blocks the PRD's approval, which a milestone needs. It waits on nothing."
+  ],
+  "lines": [
+    "**Then:** Activate M1 with real appetite dates and status active. Then build its first slice. Agent, days."
+  ]
+}
