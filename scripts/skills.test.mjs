@@ -977,7 +977,7 @@ test('a cleared line inside a comment or a fence clears nothing and is not read 
     const r = owedRoot('closed', lines);
     assert.equal(r.code, 2, name);
     assert.match(r.out, /^OWED: .*#12 is closed/m, name);
-    assert.match(r.out, /^NOT READ: .*a cleared line inside a comment or a fence clears nothing: move it out or delete it\.$/m, name);
+    assert.match(r.out, /^NOT READ: .*a cleared line inside a comment or a fence clears nothing\.$/m, name);
   }
   for (const [name, lines] of Object.entries({
     'after a closed comment': ['<!--', 'x', '-->', owed, clear],
@@ -1011,6 +1011,7 @@ test('/close-milestone §4 runs the OWED reader before the status line and settl
   assert.ok(s4.includes('None of them settles the line, since each can be edited later: quote the section and the whole check from the doc, with what you found, and ask the owner:'), 'only the owner says an owed check passed');
   assert.ok(s4.includes('Add no cleared line: only a pull request that passes the check adds one (D-063). The OWED line stays and needs an open issue again'), 'a failed check must not be cleared');
   assert.ok(s4.includes('Ask the owner before you change its section, check or issue number, or remove it.'), 'a correction must not repoint or drop the line');
+  assert.ok(s4.includes('An `OWED cleared` line is changed, moved or removed only after the owner says the check passed.'), 'a cleared line that is not read must not be made to count unasked');
   assert.ok(s4.includes('Anything else that stays `NOT READ` stops the close'), 'an unread line must stop the close');
   assert.ok(!JSON.parse(read('package.json')).scripts.meta.includes('owed-changes'), 'pnpm meta stays offline (D-022)');
 });

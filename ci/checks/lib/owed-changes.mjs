@@ -112,7 +112,7 @@ export function owedChanges(root, gh, repo) {
     for (const o of unclearedLines(f.md)) {
       if (o.unreadable) {
         const quote = `${f.path}: "${excerpt(o.unreadable, 100)}"`;
-        unread.push(o.hiddenClear ? `${quote}: a cleared line inside a comment or a fence clears nothing: move it out or delete it` : `${quote} is not \`- <date> · OWED · <section> still owes <check> · #<issue>\` or its cleared line`);
+        unread.push(o.hiddenClear ? `${quote}: a cleared line inside a comment or a fence clears nothing` : `${quote} is not \`- <date> · OWED · <section> still owes <check> · #<issue>\` or its cleared line`);
         continue;
       }
       const ref = `${o.repo ?? ''}#${o.issue}`;
