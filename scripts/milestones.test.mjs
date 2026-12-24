@@ -644,7 +644,8 @@ test('MS1 reads Consolidation as a reader sees it, and asks no project template 
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted + '\n## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a quoted one does not stand in for the empty one');
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n ## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a heading indented under four spaces is still one');
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n## Consolidation\n\nDeclined: one item.\n\t#TBD\n' }), ['M1.md#consolidation/empty'], 'an indented line that starts with # keeps its words');
-  // A heading a reader sees as code is not the section: four spaces in, or a fence nested in a list.
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n\t## Consolidation\n\nNone.\n' }), ['M1.md#consolidation/missing'], 'a tab-indented heading is code');
+  // A heading a reader sees as code is not the section: one indented four spaces or a tab, in a fence or not.
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n    ## Consolidation\n\nNone.\n' }), ['M1.md#consolidation/missing']);
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n- item\n\n      ```\n      ## Consolidation\n\n      None.\n      ```\n' }), ['M1.md#consolidation/missing']);
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n## Consolidation\n\n<!-- not done yet\n' }), ['M1.md#consolidation/empty'], 'an unclosed comment is no text');

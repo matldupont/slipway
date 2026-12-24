@@ -855,7 +855,7 @@ function compute({ root, manifest, overrides, source, base, gitDir, target, targ
       // which would allow whatever has closed since.
       const garbled = CLOSED_COUNTS.find(({ key }) => was && Object.hasOwn(was.json, key) && !isCount(was.json[key]));
       if (garbled) {
-        throw new Refusal(`${BASELINES} has a \`${oneLine(garbled.key)}\` entry that is not a whole number, and sync does not record a new count over it — \`git log -p ${BASELINES}\` shows the number it held: put that back, commit, then sync again; nothing was written`);
+        throw new Refusal(`${BASELINES} has a \`${oneLine(garbled.key)}\` entry that is not a whole number, and sync does not record a new count over it — \`git log -p ${BASELINES}\` shows the number it held: put that back (raising it is the owner's call), commit, then sync again; nothing was written`);
       }
       const fitDue = !(was && isCount(was.json[FIT_KEY]));
       const proseDue = prose.record && !(was && Object.hasOwn(was.json, PROSE_KEY));
