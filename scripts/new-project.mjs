@@ -298,8 +298,8 @@ administrators included. Set by \`scripts/new-project.mjs\`. A direct push to \`
       : `## D-001 — \`main\` cannot be protected on this plan *(decided ${today}, by attempting it)*
 
 GitHub refused branch protection: "${outcome.why}". Accepted risk: a direct push to \`main\` is not prevented. The fallback
-is already in place — CI runs on \`push: main\` as well as on pull requests, so a direct push is at least detected
-and turns CI red. Revisit if the plan changes (public repositories and paid plans support protection).
+is partly in place — CI runs \`meta\` and \`prose\` on \`push: main\` as well as on pull requests, so a direct push that
+breaks them turns CI red. \`verify\` runs on pull requests and in the deploy, not on that push. Revisit if the plan changes (public repositories and paid plans support protection).
 `));
 }
 finish(outcome);
