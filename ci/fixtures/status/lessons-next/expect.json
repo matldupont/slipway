@@ -1,0 +1,14 @@
+{
+  "_note": "#741. Two reviews fall due in 7 days and a third in 8: Next names the two, and the step they displace is printed whole under it. Needs attention still counts all three.",
+  "today": "2026-03-11",
+  "next": "Answer 2 lesson reviews before 2026-03-18 (PL-1, PL-2). From that date every pull request fails `pnpm meta`. The answers go in process/lesson-reviews.yaml. You, not an agent.",
+  "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (acme/research#3), RISK-3 untested (no tracker) · blocks M2 activation",
+  "attention": [
+    "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
+    "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing.",
+    "(you) Answer 3 lesson reviews before 2026-03-18, the earliest date (PL-1, PL-2, PL-3). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answers go in process/lesson-reviews.yaml. It can start now, after the steps above. It blocks their dates. It waits on nothing."
+  ],
+  "lines": [
+    "**After that:** Pick the next slice from M1's Contents. Then size the process it needs (process/slipway-rules.md#Lanes). Agent, days."
+  ]
+}

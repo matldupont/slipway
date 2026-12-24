@@ -694,7 +694,7 @@ test('status in a project notes slipway\'s lesson past its date and asks for no 
   newProject(SRC, dest, { SLIPWAY_SOURCE: '' });
   const status = (day) => spawnSync(process.execPath, [join(dest, 'ci', 'status.mjs'), dest], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: day } });
   const note = /^- \(you\) slipway's L-71 passed its review date; a sync brings the reviewed one\./m;
-  const review = /^- \(you\) Review the lesson \(L-71\)/m;
+  const review = /^- \(you\) Answer \d+ lesson reviews?\b[^(]*\([^)]*\bL-71\b/m;
   for (const [day, noted] of [['2027-04-01', false], ['2027-04-13', false], ['2027-04-14', true], ['2027-06-01', true]]) {
     const r = status(day);
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -704,12 +704,12 @@ test('status in a project notes slipway\'s lesson past its date and asks for no 
   // An overrides file reached through a link: status follows none, so no lesson is slipway's and L-71 is asked for as before.
   writeFileSync(join(dest, 'kept.yaml'), 'overrides: []\n');
   symlinkSync(join(dest, 'kept.yaml'), join(dest, '.slipway', 'overrides.yaml'));
-  assert.match(status('2027-04-14').stdout, /^- \(you\) Review the lesson \(L-71\) by 2027-04-14\./m, 'a linked overrides file was read');
+  assert.match(status('2027-04-14').stdout, review, 'a linked overrides file was read');
   unlinkSync(join(dest, '.slipway', 'overrides.yaml'));
   assert.match(status('2027-04-14').stdout, note);
   appendFileSync(join(dest, 'process', 'lessons', 'L-71-word-lists-are-a-snapshot.md'), '\nedited\n');
   const r = status('2027-04-14');
-  assert.match(r.stdout, /^- \(you\) Review the lesson \(L-71\) by 2027-04-14\./m);
+  assert.match(r.stdout, review);
   assert.doesNotMatch(r.stdout, note);
 });
 
@@ -797,15 +797,19 @@ test('a project answers slipway\'s +Nd lesson review in process/lesson-reviews.y
 
   // Status reads the same answer, and says when the file cannot be read.
   const status = (day) => spawnSync(process.execPath, [join(dest, 'ci', 'status.mjs'), dest], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: day } });
-  assert.match(status(plusDays(first, -10)).stdout, new RegExp(`^- \\(you\\) Review the lesson \\(L-02\\) by ${first}\\.`, 'm'));
-  answer(line('L-02', plusDays(first, -10)));
-  assert.doesNotMatch(status(plusDays(first, -10)).stdout, /Review the lesson \(L-02\)/);
-  assert.match(status(plusDays(first, L02_DAYS - 20)).stdout, new RegExp(`^- \\(you\\) Review the lesson \\(L-02\\) by ${plusDays(first, L02_DAYS - 10)}\\.`, 'm'));
+  // One line holds every review due within 30 days (#741), so the day L-02 enters it says which date status counts to.
+  const listed = /^- \(you\) Answer \d+ lesson reviews?\b[^(]*\([^)]*\bL-02\b/m;
+  assert.match(status(plusDays(first, -30)).stdout, listed);
+  assert.doesNotMatch(status(plusDays(first, -31)).stdout, /\bL-02\b/);
+  answer(line('L-02', plusDays(first, -30)));
+  assert.doesNotMatch(status(plusDays(first, -10)).stdout, /\bL-02\b/);
+  assert.match(status(plusDays(first, L02_DAYS - 60)).stdout, listed);
+  assert.doesNotMatch(status(plusDays(first, L02_DAYS - 61)).stdout, /\bL-02\b/);
   answer('  - lesson: L-02\n    oops\n');
   const s = status(plusDays(first, -10));
   assert.equal(s.status, 0, s.stderr);
   assert.match(s.stdout, /^- \(you\) process\/lesson-reviews\.yaml cannot be read at line 3, so no review in it counts: pnpm meta's L1 names the problem\./m, 'status quoted the project\'s line');
-  assert.match(s.stdout, new RegExp(`^- \\(you\\) Review the lesson \\(L-02\\) by ${first}\\.`, 'm'), 'an unreadable file answered the review in status');
+  assert.match(s.stdout, listed, 'an unreadable file answered the review in status');
 });
 
 // #554, round 1: slipway's own copy is the one every project starts from, so in slipway L1 fails any entry in it, and a
@@ -822,6 +826,14 @@ test('in slipway itself, process/lesson-reviews.yaml stays empty: L1 fails an en
   assert.equal(r.status, 1);
   assert.match(flat(r.stdout), /^L1: lesson-reviews\.yaml#reviews\/in-slipway: line \d+: slipway's copy ships to every project/m);
   assert.match(flat(r.stdout), new RegExp(`^L1: L-02-title-bounds-the-diff\\.md#review/due: review was due ${first}: mechanise it, extend it with a reason, or delete it$`, 'm'), 'slipway answered its own review with an entry');
+  // Status sends the owner to the lesson too, on both lines, never to the file that stays empty (#741).
+  const s = spawnSync(process.execPath, [join(src, 'ci', 'status.mjs'), src], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: plusDays(first, -1) } }).stdout;
+  const lines = s.split('\n').filter((l) => /Answer \d+ lesson reviews?\b/.test(l));
+  assert.equal(lines.length, 2, s);
+  for (const l of lines) {
+    assert.match(l, /lesson's own file, as a new date with the reason\./);
+    assert.doesNotMatch(l, /lesson-reviews\.yaml/);
+  }
 });
 
 // A `vale` that names a version CI does not pin, first on PATH: new-project then records no prose count (#549), on a machine

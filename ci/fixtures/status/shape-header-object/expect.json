@@ -14,6 +14,6 @@
     "(fresh session) Run /review-doc docs/features/F-1-booking.md in a fresh session. F-1 at 0.1 has no review of that version. It can start now, after the steps above. It blocks the feature's build tickets. It waits on nothing.",
     "(fresh session) Run /review-doc docs/features/F-2-long.md in a fresh session. Its feature at 0.1 has no review of that version. It can start now, after the steps above. It blocks the feature's build tickets. It waits on nothing.",
     "(you) docs/milestones/M2-booking.md has an id: line that is not text, so status skips it: write it as id: M<n>. It can start now, after the steps above. It blocks the checks, which stay red until this is done. It waits on nothing.",
-    "(you) Review the lesson in process/lessons/PL-2-object.md by 2026-03-20. It can start now, after the steps above. It blocks its date. It waits on nothing."
+    "(you) Answer 1 lesson review before 2026-03-20 (process/lessons/PL-2-object.md). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answer goes in the lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks its date. It waits on nothing."
   ]
 }

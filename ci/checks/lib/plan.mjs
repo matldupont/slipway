@@ -2,7 +2,7 @@
 // issues can run beside it without colliding. Status (step 2 of #445) and the work-order page (step 5) call plan(), so they
 // name the same main step and the same picks in the same order; nothing calls it yet. Pure: no I/O, no process.exit, no clock.
 //
-//   plan({ main, owed, leaves, inProgress, shape, online, milestones }) → { main, parallel: [...picks], rest: [...owed], later: [...owed] }
+//   plan({ main, owed, leaves, inProgress, shape, online, milestones }) → { main, first, parallel: [...picks], rest: [...owed], later: [...owed] }
 //
 // main        the main step: { who, files, issue?, kind? }; `kind: 'shape'` when the main step shapes an item
 // owed        owed things (owed.mjs), in Needs attention order
@@ -13,6 +13,9 @@
 // shape       the first unstarted Contents item: { id, n, files? }, or null
 // online      whether GitHub was read
 // milestones  every milestone: { id, status }; what near() reads (#612)
+//
+// `first` is the owed thing that goes before the main step, or null (#741): the first whose `next` is text, the line that names
+// it. It stands beside an unchanged `main`, is never a pick and stays in `rest`; the owner is busy with it, and its files are in use.
 //
 // A pick is an owed thing, a ready leaf ({ kind: 'leaf', … }) or the shaping thing; `rest` holds every owed thing not
 // taken, each with `startable` set (`It can start now, after the steps above.`, F-17 §1). `later` holds every owed thing
@@ -101,8 +104,9 @@ export function plan({ main, owed: all = [], leaves = [], inProgress = [], shape
   // Waits on nothing open: no wait, or the key of a thing that is no longer in the run. A fixed phrase is an open wait.
   const clear = (t) => t.waits === null || t.waits === undefined || (isKey(t.waits) && !keys.has(t.waits));
 
+  const first = owed.find((t) => typeof t.next === 'string') ?? null;
   const candidates = [
-    ...owed.map((t, i) => ({ t, role: 'owed', i })),
+    ...owed.filter((t) => t !== first).map((t, i) => ({ t, role: 'owed', i })),
     ...leaves.filter((l) => WHOLE(l.n) && l.ready && !l.claimed && l.n !== main.issue).map((l, i) => ({ t: leafThing(l), role: 'leaf', i })),
     ...(shape && WHOLE(shape.n) && typeof shape.id === 'string' && MID.test(shape.id) && main.kind !== 'shape' ? [{ t: shapeThing(shape), role: 'shape', i: 0 }] : []),
   ].filter(({ t }) => t.blocks.rank >= 1 && t.blocks.rank <= 4)
@@ -113,11 +117,11 @@ export function plan({ main, owed: all = [], leaves = [], inProgress = [], shape
         : 0)
       || a.i - b.i);
 
-  const busy = ownerBusy(main.who);
+  const busy = first !== null || ownerBusy(main.who);
   const taken = [];
   // Work in progress that cannot be read as a list is unknown, which meets everything.
   const work = Array.isArray(inProgress) ? inProgress.map((w) => (w !== null && typeof w === 'object' && !Array.isArray(w) ? { key: w.key, files: known(w.files) } : { key: null, files: known(w) })) : [{ key: null, files: null }];
-  const used = [{ key: null, files: known(main.files) }, ...work];
+  const used = [{ key: null, files: known(main.files) }, ...(first ? [{ key: null, files: known(first.files) }] : []), ...work];
   let owner = false;
   for (const { t, role } of candidates) {
     if (1 + taken.length >= CAP) break;
@@ -138,5 +142,5 @@ export function plan({ main, owed: all = [], leaves = [], inProgress = [], shape
   const rest = owed
     .filter((t) => !picked.has(t))
     .map((t) => ({ ...t, startable: t.blocks.rank >= 1 && t.blocks.rank <= 4 && clear(t) }));
-  return { main, parallel, rest, later };
+  return { main, first, parallel, rest, later };
 }

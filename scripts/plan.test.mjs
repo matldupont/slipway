@@ -90,6 +90,22 @@ test('the order within a rank: ranks soonest first, §2\'s table order inside a 
   assert.ok(KIND_ORDER.indexOf('prd-review') < KIND_ORDER.indexOf('design'));
 });
 
+test('a thing with a next line goes before the main step: main is unchanged, it is never a pick, and the owner is busy (#741)', () => {
+  const lesson = { ...owe('lesson', { key: 'lesson:due', files: ['r.yaml'] }), next: 'Answer 1 lesson review.' };
+  const mine = owe('prd-approve', { key: 'mine', files: ['mine.md'] });
+  const same = owe('owed-check', { key: 'same', files: ['r.yaml'] });
+  const other = owe('owed-check', { key: 'other', files: ['o.md'] });
+  const main = { ...AGENT_MAIN, files: [] };
+  const r = plan({ main, owed: [lesson, mine, same, other], online: true });
+  assert.equal(r.main, main);
+  assert.equal(r.first, lesson);
+  assert.deepEqual(keys(r.parallel), ['other'], 'no second owner thing, and none that writes its files');
+  assert.deepEqual(r.rest.map((x) => x.key), ['lesson:due', 'mine', 'same'], 'it stays in the list');
+  const without = plan({ main, owed: [{ ...lesson, next: undefined }, mine], online: true });
+  assert.equal(without.first, null);
+  assert.deepEqual(keys(without.parallel), ['mine']);
+});
+
 test('the owner\'s order: beside an agent step, an untested value risk is taken and an open question in the PRD is marked startable', () => {
   const risk = owe('risk-test', { key: 'risk-test', files: ['docs/product/evidence/**', 'docs/product/FRAME.md'] });
   const question = owe('open-question', { key: 'open-question:docs/PRD.md:9', rank: 2, words: "the PRD's approval", files: ['docs/PRD.md'] });

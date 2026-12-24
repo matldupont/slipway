@@ -7,6 +7,6 @@
   "attention": [
     "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
     "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing.",
-    "(you) Review the lesson in process/lessons/PL-1-texts.md by 2026-03-20. It can start now, after the steps above. It blocks its date. It waits on nothing."
+    "(you) Answer 1 lesson review before 2026-03-20 (process/lessons/PL-1-texts.md). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answer goes in the lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks its date. It waits on nothing."
   ]
 }

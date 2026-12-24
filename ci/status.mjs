@@ -34,8 +34,8 @@ import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
 import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
-import { dueDate, latestReviews, readLessonReviews, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
-import { MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
+import { dueDate, latestReviews, readLessonReviews, RELATIVE, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
+import { isTemplate, MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
 import { section } from './checks/lib/markdown.mjs';
 import { appetiteClock, compareMilestones, contents, marker, MILESTONE_ID, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, moved, oddId, owing, parseAppetite, readMilestones, started } from './checks/lib/milestones.mjs';
 import { KINDS, line as lineOf, RED, RED_RESULT, thing } from './checks/lib/owed.mjs';
@@ -511,6 +511,13 @@ const unreadableAt = (error) => { const n = String(error).match(/^line (\d{1,6})
 const lessonIds = new Map((lessonFiles ?? []).filter(({ fm }) => asText(fm?.id)).map(({ fm }) => [asText(fm.id), asText(fm?.enforcement?.['review-by'])]).reverse());
 const slipwaysIds = new Set((lessonFiles ?? []).filter(({ f, fm }) => slipwaysDate(slipways, f, asText(fm?.id) ?? '', asText(fm?.enforcement?.['review-by']) ?? '')).map(({ fm }) => asText(fm.id)));
 const reviewed = latestReviews(answers.reviews, lessonIds, today, slipwaysIds);
+// The reviews L1 will hold a pull request to (#741): from its date a prose or declined lesson turns every pull request red, so
+// status lists it LESSON_LEAD days ahead and Next names it LESSON_NEXT days ahead. slipway's seed lessons fall due in batches
+// 30 days apart, so a longer lead would mix two. Any other status has no date L1 reads, so its line makes no such claim.
+const LESSON_LEAD = 30;
+const LESSON_NEXT = 7;
+const UNDATED = ['check', 'structural', 'artifact'];
+const lessonsDue = [];
 const dueSoon = lessonFiles
   ? [
     ...(answers.error ? [owe('lesson', { key: 'lesson:reviews', rank: 5, words: 'nothing status tracks', files: [REVIEWS] }, `${REVIEWS} cannot be read${unreadableAt(answers.error)}, so no review in it counts: pnpm meta's L1 names the problem.`)] : []),
@@ -523,10 +530,37 @@ const dueSoon = lessonFiles
       // L1's date, from lib/lessons.mjs: a +<N>d clock counts from the latest review, else from the anchor. An anchor that
       // is not a date, or a day count that runs past any date, leaves no date to compare, and never throws.
       const due = dueDate(rb, anchor || null, reviewed.get(id) ?? null);
-      return /^\d{4}-\d{2}-\d{2}$/.test(due) && days(today, due) <= 14 ? [owe('lesson', { key: `lesson:${f}`, date: due, files: file }, `Review the lesson ${LESSON_ID.test(id) ? `(${id})` : `in process/lessons/${named(f)}`} by ${due}.`)] : [];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !(days(today, due) <= LESSON_LEAD)) return []; // a day that is not real compares as neither
+      if (UNDATED.includes(asText(fm.enforcement.status))) return [owe('lesson', { key: `lesson:${f}`, date: due, files: file }, `Review the lesson ${LESSON_ID.test(id) ? `(${id})` : `in process/lessons/${named(f)}`} by ${due}.`)];
+      lessonsDue.push({ f, id, due, relative: RELATIVE.test(rb) });
+      return [];
     }),
   ]
   : [];
+lessonsDue.sort((a, b) => a.due.localeCompare(b.due) || a.f.localeCompare(b.f));
+// Where a review is answered, as L1 takes it: a +<N>d date in the project's own file, a fixed date in the lesson. Slipway's own
+// copy of that file stays empty, so there every answer is in the lesson.
+const answerIn = (list) => (list.every((l) => !l.relative) || isTemplate(root)
+  ? `The answer${list.length === 1 ? ' goes in the' : 's go in each'} lesson's own file, as a new date with the reason.`
+  : `The answer${list.length === 1 ? ' goes' : 's go'} in ${REVIEWS}${list.every((l) => l.relative) ? '' : ', or in the lesson when its date is fixed'}.`);
+// L1 fails on the date itself, so the line says before it, and what happens from it.
+const lessonDeadline = (list) => (list[0].due <= today
+  ? { by: '', then: `${list.length === 1 ? 'It' : 'The earliest'} was due ${list[0].due}, so every pull request fails \`pnpm meta\`.` }
+  : { by: ` before ${list[0].due}`, then: 'From that date every pull request fails `pnpm meta`.' });
+// The Next line while a review is that close: it holds up every pull request, whatever the step. Undefined when none is; plan()
+// puts a thing that has one ahead of the main step.
+const lessonsNext = () => {
+  const near = lessonsDue.filter((l) => days(today, l.due) <= LESSON_NEXT);
+  if (!near.length) return undefined;
+  const { by, then } = lessonDeadline(near);
+  return `Answer ${near.length} lesson review${near.length === 1 ? '' : 's'}${by} (${idList(near, LESSON_ID, 'named below')}). ${then} ${answerIn(near)} You, not an agent.`;
+};
+if (lessonsDue.length) {
+  const { by, then } = lessonDeadline(lessonsDue);
+  const which = lessonsDue.map(({ f, id }) => (LESSON_ID.test(id) ? id : `process/lessons/${named(f)}`)).join(', ');
+  dueSoon.push({ next: lessonsNext(), ...owe('lesson', { key: 'lesson:due', date: lessonsDue[0].due, words: lessonsDue.length === 1 ? 'its date' : 'their dates', files: [REVIEWS, ...lessonsDue.map(({ f }) => `process/lessons/${f}`)] },
+    `Answer ${lessonsDue.length} lesson review${lessonsDue.length === 1 ? '' : 's'}${by}${lessonsDue.length > 1 && by ? ', the earliest date' : ''} (${which}). ${then} A review says whether the lesson still holds. ${answerIn(lessonsDue)}`) });
+}
 
 // Step 0 while there is no app, or while rows are unfilled and no milestone is underway yet. A running project
 // synced onto rows it never had is not sent back to bootstrap: the rows go under Needs attention instead.
@@ -695,7 +729,7 @@ const keyOf = (path) => (path === 'docs/PRD.md' ? 'prd-review' : `feature-review
 const againKeys = new Set([...owedAgain.keys()].map(keyOf));
 const again = owed.filter((t) => againKeys.has(t.key));
 // A thing that blocks only milestones later than near folds into one line (#612); the plan decides which.
-const { parallel, rest, later } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: Boolean(online), leaves: online?.leaves ?? [], inProgress: online?.inProgress ?? [], milestones: ms.map(({ id, status }) => ({ id, status })) });
+const { first, parallel, rest, later } = plan({ main: mainStep, owed: owed.filter((t) => !againKeys.has(t.key)), shape: shapeItem, online: Boolean(online), leaves: online?.leaves ?? [], inProgress: online?.inProgress ?? [], milestones: ms.map(({ id, status }) => ({ id, status })) });
 const lead = [
   ...again.map((t) => printed({ ...t, startable: !owed.some((o) => o.key === t.waits) })),
   ...[...owedAgain.keys()].filter((path) => !again.some((t) => t.key === keyOf(path))).map((path) => `(fresh session) ${againText(path)} It blocks nothing status tracks. It waits on nothing.`),
@@ -703,7 +737,8 @@ const lead = [
 
 const L = [];
 L.push(`# STATE — generated by \`pnpm status\` on ${today}. Do not edit; regenerate.`, '');
-L.push(`**Next:** ${mainStep.text}`, '');
+// What goes before the main step takes the Next line, and the main step is printed whole straight under it (#741).
+L.push(`**Next:** ${first ? first.next : mainStep.text}`, ...(first ? [`**After that:** ${mainStep.text}`] : []), '');
 // Needs attention moves up here, ahead of In parallel, when a review is owed again.
 const attentionAt = L.length;
 if (parallel.length) L.push('**In parallel:**', ...parallel.map((a) => `- ${printed(a)}`), '');
