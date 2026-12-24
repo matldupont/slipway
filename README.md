@@ -49,13 +49,13 @@ session-start status, the Stop gate — see `process/harness/README.md`; `--no-h
 creates the `needs-shape` label; **attempts** to protect `main` and writes the outcome into `decisions.md`
 as D-001. That edit is left uncommitted — `main` may now refuse direct pushes — so it goes in your first PR.
 
-**The first CI run on `main` is red, on purpose:** `verify` has no app to check yet, and a gate that could
-not have proven anything never reports green. It says so ("no workspace packages — add an app") and turns
-green once BOOTSTRAP §1 adds one.
+**The first pull request's `verify` is red until it adds an app, on purpose:** a gate that could not have proven
+anything never reports green. It says so ("no workspace packages — add an app") and turns green once BOOTSTRAP §1
+adds one. `verify` runs on a pull request that is ready for review, not on a draft or a push to `main`.
 
 **Branch protection on a private repository** needs a paid GitHub plan. On a free plan GitHub refuses, and
-D-001 records the accepted risk and the fallback: CI still runs on every push to `main`, so a direct push
-turns it red rather than being blocked.
+D-001 records the accepted risk and the fallback: CI still runs `meta` and `prose` on every push to `main`, so a
+direct push that breaks them turns it red rather than being blocked. `verify` does not run there: the deploy does.
 
 **If a run fails partway,** it stops at the failing step and says which one, leaving everything before it in
 place. Re-running fails once the GitHub repository exists, so finish from where it stopped instead:

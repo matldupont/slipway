@@ -281,7 +281,7 @@ const SHIPPED_WORKFLOWS = readdirSync(join(SRC, '.github', 'workflows')).map((f)
 const TEMPLATE = '${{ github.event.repository.is_template }}';
 const GUARDED = {
   '.github/workflows/ci.yml': [
-    { what: 'job verify', if: '${{ !github.event.repository.is_template }}', why: 'slipway has no app' },
+    { what: 'job verify', if: "${{ !github.event.repository.is_template && github.event_name == 'pull_request' && (!github.event.pull_request.draft || github.run_attempt > 1) }}", why: 'slipway has no app; a draft and a push to main do not run it (D-068)' },
     { what: 'step node scripts/prose.test.mjs', if: TEMPLATE, reads: ['scripts/prose.test.mjs', 'scripts/prose-job.test.mjs'] },
   ],
 };
@@ -322,4 +322,26 @@ test('the guard test fails on a guard put back on the prose job or a Vale step, 
   const off = ci.replace(`      - if: ${TEMPLATE}\n        run: |`, '      - run: |');
   assert.notEqual(off, ci);
   assert.deepEqual(guardsIn(off).map((g) => g.what), ['job verify']);
+});
+
+// D-068: `verify` runs on a pull request that is ready for review. ci.yml must then start when a draft is marked ready, or
+// the skipped job of the draft, which a required check reads as a pass, would be the last word on that commit.
+test('ci.yml starts when a pull request is marked ready, and still on every new commit', () => {
+  const types = readWorkflow(read('.github/workflows/ci.yml')).root.entries.get('on').entries.get('pull_request').entries.get('types').items.map((t) => t.value);
+  assert.deepEqual(types, ['opened', 'synchronize', 'reopened', 'ready_for_review']);
+});
+
+test('verify runs on a ready pull request and on any re-run, never on a draft\'s first run, a push to main or slipway itself', () => {
+  const cond = partsOf(read('.github/workflows/ci.yml')).find((p) => p.what === 'job verify').if;
+  const expr = /^\$\{\{ (.*) \}\}$/.exec(String(cond).trim())[1];
+  // The expression uses only what GitHub and JavaScript read the same way: !, &&, ||, ==, > and context paths.
+  const runs = ({ event = 'pull_request', draft, attempt = 1, template = false }) => Boolean(new Function('github', `return ${expr}`)({
+    event_name: event, run_attempt: attempt, event: { repository: { is_template: template }, pull_request: event === 'pull_request' ? { draft } : {} },
+  }));
+  assert.equal(runs({ draft: false }), true, 'ready');
+  assert.equal(runs({ draft: true }), false, 'draft');
+  assert.equal(runs({ draft: true, attempt: 2 }), true, 'a draft-era run, re-run');
+  assert.equal(runs({ event: 'push' }), false, 'push to main');
+  assert.equal(runs({ event: 'push', attempt: 2 }), false, 'push to main, re-run');
+  assert.equal(runs({ draft: false, template: true }), false, 'slipway');
 });
