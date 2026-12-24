@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
 // A linear reader grows 4 times from n to 4n, a quadratic one 16.
-export const BOUND = 8;
+const BOUND = 8;
 const ROUNDS = 3;
 const MOST_ROUNDS = 15;
+// No further round once the samples have taken this much CPU time: a quadratic reader goes red in seconds, not minutes.
+const MOST_MS = 20_000;
 
 export const cpuMs = (fn) => {
   const from = process.cpuUsage();
@@ -31,14 +33,17 @@ export function childMs(args, options = {}) {
 // the same chance to slow either. The samples alternate, and the lowest of each is kept: load only adds time.
 // Further rounds run only while the growth is still over the bound; a quadratic reader's lowest samples are 16
 // times apart, so more of them do not bring it under. A sample under a millisecond counts as one.
-export function growth(small, large) {
+function growth(small, large) {
   let four = Infinity;
   let one = Infinity;
+  let spent = 0;
   const grew = () => (4 * one) / Math.max(1, four);
   for (let round = 1; round <= MOST_ROUNDS; round++) {
-    four = Math.min(four, small() + small() + small() + small());
-    one = Math.min(one, large());
-    if (round >= ROUNDS && grew() < BOUND) break;
+    const samples = [small() + small() + small() + small(), large()];
+    four = Math.min(four, samples[0]);
+    one = Math.min(one, samples[1]);
+    spent += samples[0] + samples[1];
+    if (round >= ROUNDS && (grew() < BOUND || spent > MOST_MS)) break;
   }
   return grew();
 }

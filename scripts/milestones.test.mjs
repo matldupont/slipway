@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { assertGrowth, BOUND, childMs, cpuMs, growth } from './lib/growth.mjs';
+import { assertGrowth, childMs, cpuMs } from './lib/growth.mjs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contents, marker, moved, owing, readMilestoneModel, readMilestones, started } from '../ci/checks/lib/milestones.mjs';
@@ -353,7 +353,7 @@ test('readMilestones refuses a linked file, a folder named *.md and a linked fol
 const checkMs = (check, dir) => childMs([join(SRC, 'ci/checks/meta', check), dir]).ms;
 
 // A tree under a temporary folder, written by `write(dir, scale)`, for each of the two sizes.
-function inTree(write, measure) {
+function inTree(what, write, measure) {
   const dirs = [1, 4].map((scale) => {
     const dir = mkdtempSync(join(tmpdir(), 'ms-'));
     mkdirSync(join(dir, 'docs/milestones'), { recursive: true });
@@ -362,7 +362,7 @@ function inTree(write, measure) {
     return dir;
   });
   try {
-    return growth(() => measure(dirs[0]), () => measure(dirs[1]));
+    assertGrowth(what, () => measure(dirs[0]), () => measure(dirs[1]));
   } finally {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
@@ -380,14 +380,12 @@ test('MS1, the No-gos, the evidence files and K1 read a long line of placeholder
     ['K1 on comment openers and placeholder openers', (d, s) => writeFileSync(join(d, 'docs/product/FRAME.md'), `---\nstatus: draft\n---\n\n${'<!--'.repeat(N * s)}\n${'<…'.repeat(N * s)}\n`), (d) => checkMs('k1-frame.mjs', d)],
   ];
   for (const [name, write, measure] of cases) {
-    const g = inTree(write, measure);
-    assert.ok(g < BOUND, `${name}: grew ${g.toFixed(1)} times`);
+    inTree(name, write, measure);
   }
 });
 
 test('the milestone model and the PRD deadline table read a long line of placeholders or comment openers in time that grows with its length', () => {
-  const model = inTree((d, s) => writeFileSync(join(d, 'docs/milestones/m1.md'), `---\nid: M1\nstatus: shaping\nsummary: ${'<…'.repeat(N * s)}\n---\n\n# M1 — x\n`), (d) => cpuMs(() => readMilestoneModel(d, '2026-06-01')));
-  assert.ok(model < BOUND, `the model: grew ${model.toFixed(1)} times`);
+  inTree('the model', (d, s) => writeFileSync(join(d, 'docs/milestones/m1.md'), `---\nid: M1\nstatus: shaping\nsummary: ${'<…'.repeat(N * s)}\n---\n\n# M1 — x\n`), (d) => cpuMs(() => readMilestoneModel(d, '2026-06-01')));
   const prd = (s) => `${'<!--'.repeat(N * s)}\n`;
   const [small, large] = [prd(1), prd(4)];
   assertGrowth('the deadlines', () => cpuMs(() => readDeadlines(small)), () => cpuMs(() => readDeadlines(large)));
