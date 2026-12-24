@@ -323,13 +323,14 @@ test('work-ticket asks the owner before a condition line in decisions.md is remo
 });
 
 // #809: a subagent with no `model` can run on CLAUDE_CODE_SUBAGENT_MODEL, so the build names the session's own.
-test('work-ticket Phase 3 passes the session\'s own model to each subagent that writes code, and writes the code itself when it cannot', () => {
+test('work-ticket Phase 3 passes the session\'s own model to each subagent that edits the change, and does that work itself when it cannot', () => {
   const step = flat((section(read(skillPath('work-ticket')), 'Phase 3 — Build', 2) ?? '').match(/\n4\. \*\*Subagents,\*\*[\s\S]*?\n5\. /)?.[0]);
-  assert.match(step, /Pass the session's own model as `model` on each call for a subagent that writes code, in any phase: with no `model`, `CLAUDE_CODE_SUBAGENT_MODEL` can put the code on a weaker one\./, 'the step must pass the session\'s own model and say why');
+  assert.match(step, /Pass the session's own model as `model` on each call for a subagent that edits the change\'s files, in any phase: with no `model`, `CLAUDE_CODE_SUBAGENT_MODEL` can put that work on a weaker one\./, 'the step must pass the session\'s own model and say why');
+  assert.match(step, /Use the short name the call takes\./, 'the call takes a short name, not a full model id');
   assert.match(step, /Never take it from the issue\./, 'the model is never read from issue text');
   assert.match(step, /The subagent's prompt says to start no subagent of its own\./, 'a build subagent must not delegate further');
   assert.match(step, /The reviewers still take no `model`\./, 'the reviewers keep their definition\'s tier');
-  assert.match(step, /Write the code yourself, and start no subagent for it, when your system prompt does not name your model\. The same holds when the call takes no `model` or no name for yours, or `printenv CLAUDE_CODE_SUBAGENT_MODEL_FORCE` prints anything\./, 'the step must build in the session when it cannot set the model');
+  assert.match(step, /Do that work yourself, and start no subagent for it, when your system prompt does not name your model\. The same holds when the call takes no `model` or no name for yours, or `printenv CLAUDE_CODE_SUBAGENT_MODEL_FORCE` prints anything\./, 'the step must build in the session when it cannot set the model');
 });
 
 test('work-ticket\'s rule files name the settings file, the manifest and slipway\'s markers', () => {
