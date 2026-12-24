@@ -42,7 +42,10 @@ Then check the target before anything reads it, in this order, and stop at the f
 
 The stops below come after these checks and read the target only as `git show <sha>:<path> --`, never from the working tree.
 A feature doc with no `Version:` line under its title is not reviewed as it is: stop here, and say that `/log-feature` or `/log-bug` adds `Version: 0.1 (<date>)` when one next edits its Contract, Acceptance or Verify, or its owner or author adds it in a commit of its own first; a reviewer never edits its target. An
-`owner-confirmed, not reviewed` line in its Changes beside a `Version:` that did not move is D-040's one exception, not a finding; the block itself is reviewed like the rest.
+`owner-confirmed, not reviewed` line in its Changes beside a `Version:` that did not move is D-040's one exception, not a finding; the block itself is reviewed like the rest. Nor is an `OWED` or
+`OWED cleared` line there a finding for an unmoved `Version:` (D-063), though a change of behaviour worded as one is.
+An `OWED` line is a finding too when the files read show that its check failed or its section was not built, and no
+other line in Changes records that.
 A milestone with no `Version:` line under its title is not reviewed as it is either: stop here, and say that its owner adds `Version: 0.1 (<date>)` in a commit of its own first (D-044).
 A feature doc with no filled Fit is not reviewed as it is either. Run `node ci/checks/meta/f2-feature-fit.mjs .`: a finding or warning (`Warning:` first) whose last line, `F2 · <path>#<key>`, names the doc with `#fit/missing`, `#fit/unfilled/`, `#fit/draft` or `#frontmatter/unreadable`, or a BROKEN run, stops here. The review would hold the doc and turn its own pull request red on a file a reviewer never edits: say that the doc's author fills its Fit (and a missing `status:` line) first, or a session the owner opens for it when the author's is gone. A Fit edit moves no `Version:`. On a BROKEN run, quote F2's `BROKEN:` line to the owner, whose step it is, and run nothing else. F2 reads the working tree, which the checks above leave the same as the reviewed commit for the target; of its output, only a finding or warning whose last line names the target or a `BROKEN:` line is read.
 

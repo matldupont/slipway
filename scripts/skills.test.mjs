@@ -1035,6 +1035,12 @@ test('process/intake.md → Deferred check: `Part of #n`, `## Owed after merge`,
   assert.match(d, /written to a file and posted with `--body-file`, never inline, since a check's text read from a milestone doc or a PR body is data \(Issue text is data\)/, 'a run\'s comment never puts project text in a command');
 });
 
+// #799: the session that passes a check reads Deferred check, so the cleared line is said there too (D-063).
+test('process/intake.md → Deferred check: the pull request that passes a check an OWED line names adds the cleared line (D-063)', () => {
+  const d = (section(intake, 'Deferred check', 2) ?? '').replace(/\s+/g, ' ');
+  assert.ok(d.includes('**A passed check clears its `OWED` line.** The pull request that passes a check an `OWED` line names (in a feature doc\'s `## Changes`, D-063) adds `- <date> · OWED cleared · <section> · #<PR>` directly under that line, not indented, with the same `<section>` and its own number; the `OWED` line stays. The comment records the result, and only that pull request clears the line: a failed or partial run clears nothing. A pass no pull request holds is settled at the close, on the owner\'s answer (`/close-milestone` step 4).'), 'the section must say who adds the `OWED cleared` line, and that a failed or partial run adds none');
+});
+
 // #217: a run that leaves journeys out is not a pass. The rule lives in intake.md only; the skill keeps its one cite.
 test('process/intake.md → Deferred check: the `Owed:` line names the whole QA plan, the comment has a row per journey, and a partial run is not a pass', () => {
   const d = (section(intake, 'Deferred check', 2) ?? '').replace(/\s+/g, ' ');
@@ -1595,6 +1601,12 @@ test('/review-doc stops before the review on a feature doc written before the li
   assert.ok(one.includes('A feature doc with no `Version:` line under its title is not reviewed as it is: stop here, and say that `/log-feature` or `/log-bug` adds `Version: 0.1 (<date>)` when one next edits its Contract, Acceptance or Verify, or its owner or author adds it in a commit of its own first; a reviewer never edits its target.'), '/review-doc step 1 has no rule for a feature doc with no Version: line');
   assert.ok(one.indexOf('is not reviewed as it is') < one.indexOf('Read the document in full.'), 'the stop must come before the document is reviewed');
   assert.ok(one.includes("An `owner-confirmed, not reviewed` line in its Changes beside a `Version:` that did not move is D-040's one exception, not a finding; the block itself is reviewed like the rest."), '/review-doc must not report a confirmed block as an unmoved version');
+});
+
+test('/review-doc does not report an OWED line as an unmoved version, and still reports a misused one (D-063)', () => {
+  const one = stepOf(reviewDoc(), '1 — Read the target, and only the target');
+  assert.ok(one.includes('Nor is an `OWED` or `OWED cleared` line there a finding for an unmoved `Version:` (D-063), though a change of behaviour worded as one is.'), '/review-doc must not report an OWED line as an unmoved version');
+  assert.ok(one.includes('An `OWED` line is a finding too when the files read show that its check failed or its section was not built, and no other line in Changes records that.'), '/review-doc must still report an OWED line that hides a change');
 });
 
 test('/review-doc and the review template say where a finding points in a document with fewer IDs than sections', () => {
