@@ -8,8 +8,8 @@
 // key with the skills that read it, and either a default or the question asked when it is missing.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -880,6 +880,84 @@ test('the OWED line\'s wording: /close-milestone writes it and its cleared line,
   const changes = section(read('docs/features/TEMPLATE.md'), 'Changes', 2) ?? '';
   assert.ok(changes.includes(owed), 'the feature doc template must show the OWED line');
   assert.ok(changes.includes('- <date> · OWED cleared · <section> · #PR'), 'the feature doc template must show the cleared line');
+});
+
+// #798: ci/checks/lib/owed-changes.mjs, run as /close-milestone runs it, with a stub `gh` for which #13 is open, #14 is a
+// merged pull request, #99 is unknown and any other number is a closed issue.
+function owedChanges(root) {
+  const dir = mkdtempSync(join(tmpdir(), 'owed-changes-'));
+  try {
+    writeFileSync(join(dir, 'gh'), `#!${process.execPath}\nconst [, , a, b, n, , repo] = process.argv;\nif (a !== 'issue' || b !== 'view' || repo !== 'acme/harbour' || n === '99') process.exit(1);\nconsole.log(JSON.stringify({ state: n === '13' ? 'OPEN' : n === '14' ? 'MERGED' : 'CLOSED', url: 'https://github.com/acme/harbour/' + (n === '14' ? 'pull/' : 'issues/') + n }));\n`, { mode: 0o755 });
+    const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/lib/owed-changes.mjs'), root], { encoding: 'utf8', env: { ...process.env, PATH: dir } });
+    return { code: r.status, out: r.stdout };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+// A root whose one feature doc holds `changes`; with none, the named fixture's own doc.
+function owedRoot(name, changes) {
+  const root = mkdtempSync(join(tmpdir(), 'owed-root-'));
+  cpSync(join(SRC, 'scripts/fixtures/owed-changes', name), root, { recursive: true });
+  cpSync(join(SRC, 'scripts/fixtures/github-state/root/AGENT.md'), join(root, 'AGENT.md'));
+  if (changes) {
+    const doc = join(root, 'docs/features/F-01-booking.md');
+    writeFileSync(doc, `${readFileSync(doc, 'utf8').split('## Changes')[0]}## Changes\n\n${changes.join('\n')}\n`);
+  }
+  try {
+    return owedChanges(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('an OWED line whose issue closed with no cleared line names the doc, the section and the issue (#798)', () => {
+  const r = owedRoot('closed');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^OWED: docs\/features\/F-01-booking\.md: section "Offline booking" still owes "the staging journey", and #12 is closed\./m);
+});
+
+test('the same doc with the cleared line names nothing (#798)', () => {
+  assert.deepEqual(owedRoot('cleared'), { code: 0, out: 'owed-changes: 0 to settle, 0 not read, 0 waiting on an open issue\n' });
+});
+
+test('an OWED line whose issue is still open names nothing (#798)', () => {
+  assert.deepEqual(owedRoot('open'), { code: 0, out: 'owed-changes: 0 to settle, 0 not read, 1 waiting on an open issue\n' });
+});
+
+test('a cleared line answers one OWED line, above it and for its section only (#798)', () => {
+  const owed = (s, n = 12) => `- 2026-12-02 · OWED · ${s} still owes a run · #${n}`;
+  const clear = (s) => `- 2026-12-09 · OWED cleared · ${s} · #20`;
+  const count = (...lines) => Number(owedRoot('closed', lines).out.match(/(\d+) to settle/)[1]);
+  assert.equal(count(owed('A'), clear('B')), 1, 'another section');
+  assert.equal(count(clear('A'), owed('A')), 1, 'a cleared line above');
+  assert.equal(count(owed('A'), clear('A'), owed('A', 15)), 1, 'owed again after it cleared');
+  assert.equal(count(owed('A'), owed('A', 15), clear('A')), 1, 'two owed, one cleared');
+  assert.equal(count(owed('A'), owed('A', 15), clear('A'), clear('A')), 0, 'two owed, two cleared');
+  assert.equal(count('- 2026-12-02 · OWED · A still owes', '  a run · #12', clear('A')), 0, 'a wrapped line');
+  assert.equal(count('- <date> · OWED · <section> still owes <check> · #<issue>', '```', owed('A'), '```'), 0, 'the template line and an example');
+});
+
+test('a pull request is not an open issue, and what cannot be read is never "nothing owed" (#798)', () => {
+  const owed = (ref) => owedRoot('closed', [`- 2026-12-02 · OWED · A still owes a run · ${ref}`]);
+  assert.match(owed('#14').out, /^OWED: .*#14 is a pull request/m);
+  assert.equal(owed('acme/harbour#12').code, 1);
+  for (const ref of ['#99', 'acme/other#12', 'the issue']) {
+    const r = owed(ref);
+    assert.equal(r.code, 2, ref);
+    assert.match(r.out, /^NOT READ: docs\/features\/F-01-booking\.md/m, ref);
+  }
+});
+
+test('/close-milestone §4 runs the OWED reader before the status line and settles each line it prints (#798)', () => {
+  const s4 = (section(read('.claude/skills/close-milestone/SKILL.md'), '4. Update the record', 2) ?? '').replace(/\s+/g, ' ');
+  const at = s4.indexOf('run `node ci/checks/lib/owed-changes.mjs .`, for a killed milestone too');
+  assert.ok(at > -1 && at < s4.indexOf('1. Milestone frontmatter: `status: closed`'), 'the reader runs before the status line');
+  assert.ok(s4.includes('The milestone is not closed or killed until every line it prints is settled in this pull request'), 'each line must be settled');
+  assert.ok(s4.includes('so it is never reported as nothing owed'), 'an unread line must not count as nothing owed');
+  assert.ok(s4.includes('A pass counts only when a merged pull request of this repository records it under `## Verification`'), 'only a merged pull request clears an owed check');
+  assert.ok(s4.includes('Anything else, a comment that says it passed included: ask the owner:'), 'a comment must not clear an owed check');
+  assert.ok(s4.includes('Anything else that stays `NOT READ` stops the close'), 'an unread line must stop the close');
+  assert.ok(!JSON.parse(read('package.json')).scripts.meta.includes('owed-changes'), 'pnpm meta stays offline (D-022)');
 });
 
 test('process/intake.md → Deferred check: `Part of #n`, `## Owed after merge`, the `Owed:` line, and no PR closes the item\'s issue while it owes', () => {

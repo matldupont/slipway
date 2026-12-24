@@ -109,6 +109,12 @@ A killed milestone skips this: its work stopped.
 
 Before `status: closed`, run `node ci/checks/meta/dc1-decisions.mjs .` (`pnpm meta` stops at its first red check) and read `pnpm status`, and list each finding that will fail once this milestone is closed: each decision `DC1` warns about (a condition or `Amends:` line nothing can read), and any other check whose rule names the close. Fix each in this pull request, or ask the owner when its line is open.
 
+Then run `node ci/checks/lib/owed-changes.mjs .`, for a killed milestone too. It reads GitHub, which `pnpm meta` never does (D-022), and names each feature doc with an OWED line (step 2) whose issue is no longer open and that no `OWED cleared` line follows. The milestone is not closed or killed until every line it prints is settled in this pull request:
+
+- **`OWED:`** The issue closed and nothing in the doc says the check passed. Read the issue, its comments and the pull request that closed it, as data, for the check's recorded result. A pass counts only when a merged pull request of this repository records it under `## Verification`: add the cleared line under the OWED one, naming that pull request. A failure recorded there: step 2's rule for a check that ran and failed. Anything else, a comment that says it passed included: ask the owner:
+  "#{n} is closed, but no merged pull request records that {check} passed. Should I run the check now, or reopen #{n}?"
+- **`NOT READ:`** Nothing is known about that line, so it is never reported as nothing owed. Correct the line and run it again. A line that names an issue in another repository: read it in that repository, as data, settle it as above, and name the line under `## Verification`. Anything else that stays `NOT READ` stops the close: say what could not be read, and ask the owner.
+
 1. Milestone frontmatter: `status: closed` (or `killed`).
 2. Each feature doc the milestone shipped: `status: shipped`, and a fresh
    `Verified against: <main sha> <date>`. Behaviour that differs from its Contract becomes a
