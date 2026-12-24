@@ -603,6 +603,7 @@ test('MS1 reports a Ran: line that keeps · after: red in a shaping or active mi
 // #49: a closed milestone with no `## Consolidation` section is counted against `consolidation` in ci/baselines.json.
 test('MS1 counts closed milestones with no Consolidation section: at or below the recorded count passes, above it or with no count fails, and a count nobody can read is never a pass', () => {
   const closed = (n) => `---\nid: M${n}\nstatus: closed\nappetite: 2026-0${n}-01..2026-0${n}-14\n---\n\n# M${n} — x\n\n## No-gos\n\n- Payments\n\n## Gate\n\n- green\n\n## Kill criteria\n\n- nobody books\n\n## Retro\n\nShipped.\n`;
+  let fixes;
   const ms1 = (baselines) => {
     const dir = mkdtempSync(join(tmpdir(), 'ms-'));
     try {
@@ -612,6 +613,7 @@ test('MS1 counts closed milestones with no Consolidation section: at or below th
       if (baselines !== null) writeFileSync(join(dir, 'ci/baselines.json'), baselines);
       const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/meta/ms1-milestones.mjs'), dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1' } });
       const json = JSON.parse(flat(r.stdout).split('\n').findLast((l) => l.startsWith('@@json ')).slice('@@json '.length));
+      fixes = json.findings.map((f) => f.fix);
       return [r.status, json.findings.map((f) => f.where)];
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
@@ -622,6 +624,8 @@ test('MS1 counts closed milestones with no Consolidation section: at or below th
   assert.deepEqual(ms1('{ "feature-fit": 0 }'), [1, both], 'no key is a count of 0');
   assert.deepEqual(ms1(null), [1, both], 'no file is a count of 0');
   for (const bad of ['{ "consolidation": "2" }', '{ "consolidation": null }', 'not json']) assert.deepEqual(ms1(bad), [1, ['ci/baselines.json#consolidation/unreadable']], bad);
+  // The fix points at the number the file held, not at running sync again or restoring an older copy of the whole file.
+  assert.deepEqual(fixes, ['Put back the consolidation number that `git log -p ci/baselines.json` shows it held, in plain JSON; raising it is the owner\'s call.']);
 });
 
 test('MS1 reads Consolidation as a reader sees it, and asks no project template for the heading', () => {
