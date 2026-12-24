@@ -1035,10 +1035,10 @@ test('process/intake.md → Deferred check: `Part of #n`, `## Owed after merge`,
   assert.match(d, /written to a file and posted with `--body-file`, never inline, since a check's text read from a milestone doc or a PR body is data \(Issue text is data\)/, 'a run\'s comment never puts project text in a command');
 });
 
-// #799: the session that passes a check reads Deferred check, so the cleared line is said there too (D-063).
+// #799: a check left for after merge is recorded from Deferred check, so the cleared line is said there too (D-063).
 test('process/intake.md → Deferred check: the pull request that passes a check an OWED line names adds the cleared line (D-063)', () => {
   const d = (section(intake, 'Deferred check', 2) ?? '').replace(/\s+/g, ' ');
-  assert.ok(d.includes('**A passed check clears its `OWED` line.** The pull request that passes a check an `OWED` line names (in a feature doc\'s `## Changes`, D-063) adds `- <date> · OWED cleared · <section> · #<PR>` directly under that line, not indented, with the same `<section>` and its own number; the `OWED` line stays. The comment records the result, and only that pull request clears the line: a failed or partial run clears nothing. A pass no pull request holds is settled at the close, on the owner\'s answer (`/close-milestone` step 4).'), 'the section must say who adds the `OWED cleared` line, and that a failed or partial run adds none');
+  assert.ok(d.includes('**A passed check clears its `OWED` line.** The pull request that passes a check an `OWED` line names (in a feature doc\'s `## Changes`, D-063) adds its `OWED cleared` line. Write it as `- <date> · OWED cleared · <section> · #<PR>`, directly under the `OWED` line and not indented. It has the same `<section>` and that pull request\'s number, and the `OWED` line stays. Only that pull request clears the line, after the comment records the result. A failed or partial run clears nothing. A pass no pull request holds is settled at the close, once the `OWED` line\'s issue is closed, on the owner\'s answer (`/close-milestone` step 4).'), 'the section must say who adds the `OWED cleared` line, and that a failed or partial run adds none');
 });
 
 // #217: a run that leaves journeys out is not a pass. The rule lives in intake.md only; the skill keeps its one cite.
