@@ -9,6 +9,6 @@
     "(you) Answer 3 lesson reviews before 2026-03-18, the earliest date (PL-1, PL-2, PL-3). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answers go in process/lesson-reviews.yaml. It can start now, after the steps above. It blocks their dates. It waits on nothing."
   ],
   "lines": [
-    "**After that:** Pick the next slice from M1's Contents. Then size the process it needs (process/slipway-rules.md#Lanes). Agent, days."
+    "**Then:** Pick the next slice from M1's Contents. Then size the process it needs (process/slipway-rules.md#Lanes). Agent, days."
   ]
 }

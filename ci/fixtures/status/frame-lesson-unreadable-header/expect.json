@@ -1,5 +1,5 @@
 {
-  "_note": "decisions-control, with FRAME.md's header and one lesson's header readable two ways (#495): the frame reads as unknown, and only the readable lesson, L-02, is due for review. Next names the review due within 7 days (#741), and the After that line keeps the step it displaces.",
+  "_note": "decisions-control, with FRAME.md's header and one lesson's header readable two ways (#495): the frame reads as unknown, and only the readable lesson, L-02, is due for review. Next names the review due within 7 days (#741), and the Then line keeps the step it displaces.",
   "today": "2026-03-10",
   "next": "Answer 1 lesson review before 2026-03-15 (L-02). From that date every pull request fails `pnpm meta`. The answer goes in the lesson's own file, as a new date with the reason. You, not an agent.",
   "frame": "unknown · risks: RISK-1 tested",
@@ -9,6 +9,6 @@
     "(you) Answer 1 lesson review before 2026-03-15 (L-02). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answer goes in the lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks its date. It waits on nothing."
   ],
   "lines": [
-    "**After that:** Run /kickoff to finish docs/product/FRAME.md. Its open questions need an answer or a parked assumption before the frame is done. You, an afternoon."
+    "**Then:** Run /kickoff to finish docs/product/FRAME.md. Its open questions need an answer or a parked assumption before the frame is done. You, an afternoon."
   ]
 }

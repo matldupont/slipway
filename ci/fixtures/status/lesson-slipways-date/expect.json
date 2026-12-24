@@ -1,5 +1,5 @@
 {
-  "_note": "#555, D-052. A project whose manifest lists slipway's lessons. L-68 and L-71 are slipway's unedited copies, on or past their fixed dates: one note each, no review asked. L-70 is slipway's, 6 days before its date: no line. L-69 was edited, L-72 is in .slipway/overrides.yaml, L-73's date counts from process/anchor and PL-1 is the project's own: each is asked for a review as before. Next names the review due within 7 days (#741), and the After that line keeps the step it displaces.",
+  "_note": "#555, D-052. A project whose manifest lists slipway's lessons. L-68 and L-71 are slipway's unedited copies, on or past their fixed dates: one note each, no review asked. L-70 is slipway's, 6 days before its date: no line. L-69 was edited, L-72 is in .slipway/overrides.yaml, L-73's date counts from process/anchor and PL-1 is the project's own: each is asked for a review as before. Next names the review due within 7 days (#741), and the Then line keeps the step it displaces.",
   "today": "2027-04-14",
   "next": "Answer 4 lesson reviews (L-69, L-72, PL-1 and 1 more). The earliest was due 2027-01-12, so every pull request fails `pnpm meta`. The answers go in process/lesson-reviews.yaml, or in the lesson when its date is fixed. You, not an agent.",
   "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (acme/research#3), RISK-3 untested (no tracker) · blocks M2 activation",
@@ -11,6 +11,6 @@
     "(you) Answer 4 lesson reviews (L-69, L-72, PL-1, L-73). The earliest was due 2027-01-12, so every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answers go in process/lesson-reviews.yaml, or in the lesson when its date is fixed. It can start now, after the steps above. It blocks their dates. It waits on nothing."
   ],
   "lines": [
-    "**After that:** Close M1 with /close-milestone, kill it, or record an extension. Its appetite ended 2026-03-14. You."
+    "**Then:** Close M1 with /close-milestone, kill it, or record an extension. Its appetite ended 2026-03-14. You."
   ]
 }
