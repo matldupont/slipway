@@ -99,8 +99,9 @@ export function readMilestones(root) {
 }
 
 // A milestone's `## Consolidation` as a reader sees it, or null: a heading quoted in a fence is not the section, and
-// text behind a `<!--` nobody closed is not text in it.
-export const consolidationSection = (md) => section(prose(md), 'Consolidation', 2);
+// text behind a `<!--` nobody closed is not text in it. Its heading
+// starts its line: an indented one may be an example in a code block.
+export const consolidationSection = (md) => strictSection(prose(md), 'Consolidation', 2);
 
 // A count over the closed milestones under `root`, `per` giving each one's share: a number sync records once and MS1
 // compares. null when a milestone document or the folder is refused unread, since the count would leave it out.

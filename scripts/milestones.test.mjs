@@ -638,6 +638,9 @@ test('MS1 reads Consolidation as a reader sees it, and asks no project template 
   const quoted = '\n```md\n## Consolidation\n\nDone.\n```\n';
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted }), ['M1.md#consolidation/missing'], 'a heading in a fence is not the section');
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted + '\n## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a quoted one does not stand in for the empty one');
+  // A heading a reader sees as code is not the section: four spaces in, or a fence nested in a list.
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n    ## Consolidation\n\nNone.\n' }), ['M1.md#consolidation/missing']);
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n- item\n\n      ```\n      ## Consolidation\n\n      None.\n      ```\n' }), ['M1.md#consolidation/missing']);
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n## Consolidation\n\n<!-- not done yet\n' }), ['M1.md#consolidation/empty'], 'an unclosed comment is no text');
   const old = readFileSync(join(SRC, 'docs/milestones/TEMPLATE.md'), 'utf8').replace(/\n## Consolidation\n[\s\S]*?(?=\n## |$)/, '\n');
   assert.doesNotMatch(old, /^## Consolidation/m);

@@ -91,7 +91,8 @@ This step decides what becomes of each item and does none of the refactors.
 2. **Settle** each item as exactly one of: consolidated in the cool-down (the PR, `#n`), filed as an issue with
    `/log-followup` (the issue, `#n`), or declined with the reason. With no cool-down PR yet, it is an issue. A close run
    again reads the section and the open issues first, and files nothing twice: an issue is already this item's only when
-   the section names it or the owner says so. Show the list with the outcome you recommend for each
+   the section names it or the owner says so. Write each item's `#n` into the section as soon as `/log-followup` files it,
+   before filing the next. Show the list with the outcome you recommend for each
    and ask:
    "Are these the right calls for what to clean up?"
 3. **Print both counts,** also when each is 0, and write them under the items:

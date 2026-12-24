@@ -851,6 +851,12 @@ function compute({ root, manifest, overrides, source, base, gitDir, target, targ
       // put back: sync never rewrites it, and refuses before any write (the owner, 2026-10-13). Nothing is
       // decoded to decide: the bytes are equal or they are not.
       const was = projectBaselines(root, { bytes: true });
+      // A closed-milestone count that is there and is no count was recorded once: sync does not count it again,
+      // which would allow whatever has closed since.
+      const garbled = CLOSED_COUNTS.find(({ key }) => was && Object.hasOwn(was.json, key) && !isCount(was.json[key]));
+      if (garbled) {
+        throw new Refusal(`${BASELINES} has a \`${garbled.key}\` entry that is not a whole number, and sync does not record a new count over it — \`git log -p ${BASELINES}\` shows the number it held: put that back, commit, then sync again; nothing was written`);
+      }
       const fitDue = !(was && isCount(was.json[FIT_KEY]));
       const proseDue = prose.record && !(was && Object.hasOwn(was.json, PROSE_KEY));
       const closedDue = CLOSED_COUNTS.filter(({ key }) => !(was && isCount(was.json[key])));
@@ -867,7 +873,13 @@ function compute({ root, manifest, overrides, source, base, gitDir, target, targ
       todo.baselines = { path: p, json: { ...was?.json }, prose: proseDue };
       // Records each closed-milestone count that is due, and returns them under their countLines() names.
       const countClosed = () => Object.fromEntries(closedDue.map(({ key, count, as, what }) => {
-        const n = count(root);
+        let n;
+        try {
+          n = count(root);
+        } catch (e) {
+          // As the Fit count's catch below: only the code of the error is shown, never its path.
+          throw new Refusal(`could not read the project's milestones to count ${oneLine(what)}${codeNote(e)} — look in docs/milestones/ for a file that cannot be read; nothing was written`);
+        }
         if (n === null) throw new Refusal(`docs/milestones/ holds, or is, a link, an entry under a link, or an entry that is not a plain folder or file, so the milestones cannot all be read to count ${oneLine(what)} — make each a plain folder or file, commit, then sync again; nothing was written`);
         todo.baselines.json[key] = n;
         return [as, n];

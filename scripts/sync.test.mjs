@@ -2695,6 +2695,36 @@ test('countLines: the run-record sentence at 0, 1 and beside the Fit count', () 
   assert.equal(countLines({ n: 0, closed: 3, ranAfter: 2 }).length, 3);
 });
 
+test('a closed-milestone count that is there and is no whole number: sync refuses in the plan and --apply, writes nothing, and points at git log (#802)', () => {
+  for (const key of ['consolidation', 'ran-after']) {
+    for (const bad of ['2', -1, 1.5, null]) {
+      const dir = counted({ [BASELINES_FILE]: `${JSON.stringify({ 'feature-fit': 0, consolidation: 0, 'ran-after': 0, [key]: bad }, null, 2)}\n` });
+      const before = treeHash(dir);
+      for (const args of [[], ['--apply']]) {
+        const r = sync(dir, ...args);
+        assert.deepEqual([r.status, r.stdout], [1, ''], `${key} ${bad} ${args}`);
+        assert.ok(r.stderr.startsWith(`sync: ci/baselines.json has a \`${key}\` entry that is not a whole number`), r.stderr);
+        assert.ok(r.stderr.includes('git log -p ci/baselines.json'), r.stderr);
+      }
+      assert.equal(treeHash(dir), before);
+    }
+  }
+});
+
+test('a milestone that cannot be opened while only its count is due: a refusal with the error code and no path (#802)', { skip: process.getuid?.() === 0 ? 'root reads every file' : false }, () => {
+  const dir = counted({ 'docs/milestones/M1.md': '---\nid: M1\nstatus: closed\n---\n\n# M1 — x\n', [BASELINES_FILE]: '{\n  "feature-fit": 0\n}\n' });
+  const file = join(dir, 'docs/milestones/M1.md');
+  chmodSync(file, 0o000);
+  try {
+    const r = sync(dir, '--apply');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /^sync: could not read the project's milestones to count .*EACCES/);
+    assert.ok(!r.stderr.includes(dir) && !/\n\s+at /.test(r.stderr), r.stderr);
+  } finally {
+    chmodSync(file, 0o644);
+  }
+});
+
 // The decisions status cannot see (F-15 §7, build step 4): one note, ids only, in the plan, --apply and --json, never a row.
 const DECISIONS_MD = [
   '## PD-1 — a *(decided 2026-03-01)*\n\nWe revisit this when the vendor changes.\n',
