@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { assertGrowth, BOUND, childMs, cpuMs, growth } from './lib/growth.mjs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contents, marker, moved, owing, readMilestoneModel, readMilestones, started } from '../ci/checks/lib/milestones.mjs';
@@ -348,22 +349,8 @@ test('readMilestones refuses a linked file, a folder named *.md and a linked fol
 });
 
 // Item 8: the readers outside the Fit path read a line once, as #436 made the Fit path's do. Measured by how the cost
-// grows, not how long it takes, so a loaded machine cannot fail it (#488): the CPU time at size n and 4n, best of 3
-// each, this process's for a reader and the child's for a check. Linear grows about 4 times, quadratic about 16;
-// above 8 fails. A run under a millisecond counts as one.
-const cpuMs = (fn) => {
-  const from = process.cpuUsage();
-  fn();
-  const used = process.cpuUsage(from);
-  return (used.user + used.system) / 1000;
-};
-const CHILD_CPU = `data:text/javascript,process.on('exit',()=>{const u=process.cpuUsage();process.stderr.write('@@cpu '+(u.user+u.system)/1000+'\\n')})`;
-const checkMs = (check, dir) => {
-  const r = spawnSync(process.execPath, ['--import', CHILD_CPU, join(SRC, 'ci/checks/meta', check), dir], { encoding: 'utf8' });
-  return Number(r.stderr.match(/@@cpu ([\d.]+)/)[1]);
-};
-const best = (fn) => Math.min(fn(), fn(), fn());
-const grows = (ms) => best(ms(4)) / Math.max(1, best(ms(1)));
+// grows (scripts/lib/growth.mjs, #488): this process's CPU time for a reader and the child's for a check.
+const checkMs = (check, dir) => childMs([join(SRC, 'ci/checks/meta', check), dir]).ms;
 
 // A tree under a temporary folder, written by `write(dir, scale)`, for each of the two sizes.
 function inTree(write, measure) {
@@ -375,7 +362,7 @@ function inTree(write, measure) {
     return dir;
   });
   try {
-    return grows((scale) => () => measure(dirs[scale === 1 ? 0 : 1]));
+    return growth(() => measure(dirs[0]), () => measure(dirs[1]));
   } finally {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
@@ -394,17 +381,16 @@ test('MS1, the No-gos, the evidence files and K1 read a long line of placeholder
   ];
   for (const [name, write, measure] of cases) {
     const g = inTree(write, measure);
-    assert.ok(g < 8, `${name}: grew ${g.toFixed(1)} times`);
+    assert.ok(g < BOUND, `${name}: grew ${g.toFixed(1)} times`);
   }
 });
 
 test('the milestone model and the PRD deadline table read a long line of placeholders or comment openers in time that grows with its length', () => {
   const model = inTree((d, s) => writeFileSync(join(d, 'docs/milestones/m1.md'), `---\nid: M1\nstatus: shaping\nsummary: ${'<…'.repeat(N * s)}\n---\n\n# M1 — x\n`), (d) => cpuMs(() => readMilestoneModel(d, '2026-06-01')));
-  assert.ok(model < 8, `the model: grew ${model.toFixed(1)} times`);
+  assert.ok(model < BOUND, `the model: grew ${model.toFixed(1)} times`);
   const prd = (s) => `${'<!--'.repeat(N * s)}\n`;
   const [small, large] = [prd(1), prd(4)];
-  const deadlines = best(() => cpuMs(() => readDeadlines(large))) / Math.max(1, best(() => cpuMs(() => readDeadlines(small))));
-  assert.ok(deadlines < 8, `the deadlines: grew ${deadlines.toFixed(1)} times`);
+  assertGrowth('the deadlines', () => cpuMs(() => readDeadlines(small)), () => cpuMs(() => readDeadlines(large)));
   assert.equal(readDeadlines(small), null);
   // What each reads, besides how fast: a No-go whose line holds a line separator is no item; an opener no `>` closes
   // is no placeholder.

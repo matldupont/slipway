@@ -14,6 +14,7 @@ import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { appetiteClock, noGos, readMilestoneModel } from '../ci/checks/lib/milestones.mjs';
 import { project, renderPage } from '../ci/roadmap.mjs';
+import { assertGrowth, assertLinear, childMs } from './lib/growth.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROADMAP = join(SRC, 'ci', 'roadmap.mjs');
@@ -73,27 +74,34 @@ function agent(edit, from = 'off') {
   return root;
 }
 
-test('a 1 MB AGENT.md or milestone file is read in under 2 s', () => {
+test('a 1 MB AGENT.md or milestone file is read in time that grows with its length', () => {
   const MB = 1 << 20;
-  const long = { dashes: `---${' '.repeat(MB)}x`, comments: 'a<!--b-->'.repeat(MB / 9), pipes: '|  '.repeat(MB / 3), crs: '\r'.repeat(MB) };
-  const timed = (root, args, name) => {
-    const r = spawnSync(process.execPath, [ROADMAP, root, ...args], { encoding: 'utf8', timeout: 2000 });
-    assert.equal(r.signal, null, `${name}: killed after 2 s`);
-    return r;
-  };
-  for (const [name, line] of Object.entries(long)) {
+  // Every long line at once, `n` characters each.
+  const long = (n) => [`---${' '.repeat(n)}x`, 'a<!--b-->'.repeat(n / 9), '|  '.repeat(n / 3), '\r'.repeat(n)];
+  const cases = [
     // Below the row, so the page is on and the whole file is read: the switch, Product name and Timezone.
-    const below = agent((a) => `${a}\n${line}\n`, 'full');
-    assert.equal(timed(below, ['--enabled'], name).stdout, 'enabled=true\n', name);
-    assert.equal(timed(below, ['--out', join(tmp(), 'site')], name).status, 0, name);
-    assert.match(timed(agent((a) => `${line}\n${a}`, 'full'), ['--enabled'], name).stdout, /^enabled=(true|false)\n/, name);
-    for (const at of [(md) => `${md}\n${line}\n`, (md) => md.replace(/^# M1 — .*$/m, `# M1 — ${line}`)])
-      assert.equal(timed(variant('M1-booking.md', at), ['--out', join(tmp(), 'site')], name).status, 0, name);
+    ['long lines below the row, --enabled', (n) => agent((a) => `${a}\n${long(n).join('\n')}\n`, 'full'), ['--enabled'], (r) => assert.equal(r.stdout, 'enabled=true\n')],
+    ['long lines below the row, --out', (n) => agent((a) => `${a}\n${long(n).join('\n')}\n`, 'full'), null, (r) => assert.equal(r.status, 0, r.stderr)],
+    ['long lines above the row', (n) => agent((a) => `${long(n).join('\n')}\n${a}`, 'full'), ['--enabled'], (r) => assert.match(r.stdout, /^enabled=(true|false)\n/)],
+    ['long lines in a milestone', (n) => variant('M1-booking.md', (md) => `${md}\n${long(n).join('\n')}\n`), null, (r) => assert.equal(r.status, 0, r.stderr)],
+    ['a long milestone title', (n) => variant('M1-booking.md', (md) => md.replace(/^# M1 — .*$/m, `# M1 — ${long(n).join(' ')}`)), null, (r) => assert.equal(r.status, 0, r.stderr)],
+    ['a cell with no closing pipe', (n) => agent((a) => `${a}| Roadmap page |${' '.repeat(n)}x\n`), ['--enabled'], (r) => assert.equal(r.status, 1, 'one long unknown value')],
+  ];
+  for (const [name, make, args, check] of cases) {
+    const ms = (n) => {
+      const root = make(n);
+      const argv = [ROADMAP, root, ...(args ?? ['--out', join(tmp(), 'site')])];
+      return () => {
+        const r = childMs(argv);
+        check(r);
+        return r.ms;
+      };
+    };
+    assertGrowth(name, ms(MB / 32), ms(MB / 8));
+    check(childMs([ROADMAP, make(MB), ...(args ?? ['--out', join(tmp(), 'site')])]));
   }
-  const own = `import { noGos } from ${JSON.stringify(join(SRC, 'ci', 'checks', 'lib', 'milestones.mjs'))}; noGos('## No-gos\\n\\n- a\\n---' + ' '.repeat(${MB}) + 'x\\n' + 'a<!--b-->'.repeat(${MB / 9}));`;
-  assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', own], { timeout: 2000 }).status, 0, 'the owner-view reader is linear too');
-  const open = agent((a) => `${a}| Roadmap page |${' '.repeat(MB)}x\n`);
-  assert.equal(timed(open, ['--enabled'], 'open cell').status, 1, 'a cell with no closing pipe is one long unknown value');
+  const own = (n) => `## No-gos\n\n- a\n---${' '.repeat(n)}x\n${'a<!--b-->'.repeat(n / 9)}`;
+  assertLinear('the owner-view reader', MB / 4, own, noGos);
 });
 
 test('public: Now, Next, Done and Stopped, the sha, noindex, and no script', () => {

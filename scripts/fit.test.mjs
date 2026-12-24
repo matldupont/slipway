@@ -16,6 +16,7 @@ import { frontmatter, hasPlaceholder, lineRest, PLACEHOLDER, UNREADABLE } from '
 import { commentCrossesHeading, commentSpans, prose, repeatedHeadings, section, sectionLines } from '../ci/checks/lib/markdown.mjs';
 import { citedFeatures, contents } from '../ci/checks/lib/milestones.mjs';
 import { parseBaselines, serialiseBaselines } from '../ci/checks/lib/ratchet.mjs';
+import { assertGrowth, assertLinear, cpuMs } from './lib/growth.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -42,7 +43,8 @@ const review = (path) => `# Review\n\nReviewed: ${path} @ abc1234\nVersion line:
 const milestone = (status, item) => `---\nid: M1\nstatus: ${status}\n---\n\n# M1 — x\n\n## Contents\n\n1. ${item}\n`;
 
 const A = 'docs/features/a.md';
-function count(files, after = () => {}) {
+// A throwaway project holding `files`, for as long as `use` runs.
+function inProject(files, after, use) {
   const dir = mkdtempSync(join(tmpdir(), 'fit-'));
   try {
     for (const [p, body] of Object.entries(files)) {
@@ -50,11 +52,12 @@ function count(files, after = () => {}) {
       writeFileSync(join(dir, p), body);
     }
     after(dir);
-    return fitCount(dir);
+    return use(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+const count = (files, after = () => {}) => inProject(files, after, fitCount);
 const reasons = (files) => count(files).docs.find((d) => d.path === A).reasons;
 const rules = (files, path = A) => count(files).docs.find((d) => d.path === path).heldBy.map((h) => h.rule);
 
@@ -247,14 +250,20 @@ test('an unfilled label is never also a short answer: an empty `Reuses:` with `N
   assert.deepEqual([r.docs[0].reasons, r.docs[0].reusesNothing, r.short], [['fit/unfilled/numbers'], false, { reusesNothing: 0, noNumbers: 0, nothingNew: 0 }]);
 });
 
-test('a line no person writes is read as unfilled, in bounded time: a label line of 200,000 unclosed placeholders', () => {
-  const started = Date.now();
-  assert.deepEqual(reasons({ [A]: doc('shipped', fit(`Reuses: ${'<…'.repeat(200_000)}`, 'Numbers:\n- b', 'New: c')) }), ['fit/unfilled/reuses']);
-  assert.ok(Date.now() - started < 3_000, `took ${Date.now() - started} ms`);
+// The count of one feature doc whose Fit is `make(n)`, timed at n and 4n: the two projects are written once.
+const fitGrows = (what, n, make) => {
+  const [small, large] = [make(n), make(4 * n)].map((body) => ({ [A]: doc('shipped', body) }));
+  inProject(small, () => {}, (s) => inProject(large, () => {}, (l) => assertGrowth(what, () => cpuMs(() => fitCount(s)), () => cpuMs(() => fitCount(l)))));
+};
+
+test('a line no person writes is read as unfilled, in time that grows with its length: a label line of 200,000 unclosed placeholders', () => {
+  const openers = (n) => fit(`Reuses: ${'<…'.repeat(n)}`, 'Numbers:\n- b', 'New: c');
+  assert.deepEqual(reasons({ [A]: doc('shipped', openers(200_000)) }), ['fit/unfilled/reuses']);
+  fitGrows('a label line of unclosed placeholders', 50_000, openers);
   // A bullet line of spaces, then text, then a line separator: the mark is matched alone, so the line is read once.
-  const again = Date.now();
-  assert.deepEqual(reasons({ [A]: doc('shipped', fit(`Reuses:\n- ${' '.repeat(150_000)}a helper\u2028in lib/x`, 'Numbers:\n- b', 'New: c')) }), ['fit/unfilled/reuses'], 'over the line cap, so unfilled');
-  assert.ok(Date.now() - again < 3_000, `took ${Date.now() - again} ms`);
+  const spaces = (n) => fit(`Reuses:\n- ${' '.repeat(n)}a helper\u2028in lib/x`, 'Numbers:\n- b', 'New: c');
+  assert.deepEqual(reasons({ [A]: doc('shipped', spaces(150_000)) }), ['fit/unfilled/reuses'], 'over the line cap, so unfilled');
+  fitGrows('a bullet line of spaces', 37_500, spaces);
   assert.deepEqual(reasons({ [A]: doc('shipped', fit(`Reuses:\n- ${'a helper. '.repeat(600)}`, 'Numbers:\n- b', 'New: c')) }), ['fit/unfilled/reuses'], 'over the line cap');
   assert.deepEqual(reasons({ [A]: doc('shipped', fit(`Reuses:\n- ${'a helper. '.repeat(400)}`, 'Numbers:\n- b', 'New: c')) }), [], 'a long line under the cap is read');
 });
@@ -432,27 +441,29 @@ test('hasPlaceholder(): PLACEHOLDER.test(), on 20,000 built texts', () => {
   }
 });
 
-// Each bound is many times what the reader takes and a small part of what its pattern took on the same text.
-const within = (ms, run) => {
-  const t = performance.now();
-  run();
-  const took = performance.now() - t;
-  assert.ok(took < ms, `took ${Math.round(took)} ms, over ${ms}`);
-};
 test('text nobody writes is read in time that grows with its length: openers with no closer, a header line or a numbered line of spaces before a separator, a file of unclosed placeholders', () => {
-  const openers = `## Fit\n${'<!--'.repeat(150000)}`;
-  within(1500, () => assert.equal(section(openers, 'Fit', 2).length, 600000));
-  within(1500, () => assert.equal(commentCrossesHeading(openers), false));
-  const header = `---\nstatus:${' '.repeat(300000)}x\u2028\n---\n`;
-  within(1500, () => assert.deepEqual(frontmatter(header), {}));
-  const item = `## Contents\n\n1.${' '.repeat(300000)}x\u2028y\n`;
-  within(1500, () => assert.deepEqual(contents(item), []));
-  within(1500, () => assert.equal(hasPlaceholder(`${'<…\n'.repeat(300000)}>`), false));
-  within(1500, () => assert.equal(hasPlaceholder(`${'<…'.repeat(300000)}\n>`), false));
-  within(1500, () => assert.deepEqual(repeatedHeadings(`## A\n${'<!--'.repeat(150000)}`), []));
-  const line = '<…x'.repeat(1666);
-  const lines = `${front('shipped')}# F-1 — x\n\n## Fit\n\nReuses:\n${`${line}\n`.repeat(1000)}\nNumbers:\n- x\n\nNew: x\n`;
-  within(1500, () => assert.deepEqual(reasons({ [A]: lines }), [], 'an unclosed placeholder opener is not a placeholder'));
+  const openers = (n) => `## Fit\n${'<!--'.repeat(n)}`;
+  assert.equal(section(openers(150_000), 'Fit', 2).length, 600_000);
+  assertLinear('section()', 37_500, openers, (md) => section(md, 'Fit', 2));
+  assert.equal(commentCrossesHeading(openers(150_000)), false);
+  assertLinear('commentCrossesHeading()', 37_500, openers, commentCrossesHeading);
+  const header = (n) => `---\nstatus:${' '.repeat(n)}x\u2028\n---\n`;
+  assert.deepEqual(frontmatter(header(300_000)), {});
+  assertLinear('frontmatter()', 75_000, header, frontmatter);
+  const item = (n) => `## Contents\n\n1.${' '.repeat(n)}x\u2028y\n`;
+  assert.deepEqual(contents(item(300_000)), []);
+  assertLinear('contents()', 75_000, item, contents);
+  for (const [what, make] of [['one a line', (n) => `${'<…\n'.repeat(n)}>`], ['on one line', (n) => `${'<…'.repeat(n)}\n>`]]) {
+    assert.equal(hasPlaceholder(make(300_000)), false);
+    assertLinear(`hasPlaceholder(), openers ${what}`, 75_000, make, hasPlaceholder);
+  }
+  const repeated = (n) => `## A\n${'<!--'.repeat(n)}`;
+  assert.deepEqual(repeatedHeadings(repeated(150_000)), []);
+  assertLinear('repeatedHeadings()', 37_500, repeated, repeatedHeadings);
+  // A line at the cap, 1,000 times: what a pattern retries from each opener is at most the line.
+  const lines = (n) => `Reuses:\n${`${'<…x'.repeat(n)}\n`.repeat(1000)}\nNumbers:\n- x\n\nNew: x`;
+  assert.deepEqual(reasons({ [A]: doc('shipped', `## Fit\n\n${lines(1666)}\n`) }), [], 'an unclosed placeholder opener is not a placeholder');
+  fitGrows('1,000 lines of openers', 416, (n) => `## Fit\n\n${lines(n)}\n`);
 });
 
 test("a label is a label only at the first column, on the section's first line too: an indented `Reuses:` straight under the heading reads as absent", () => {
@@ -596,32 +607,15 @@ test('a Fit GitHub hides, a heading or label made only by taking a comment out, 
 });
 
 // Item 13: a heading is folded in time linear in its line, whatever marks it holds.
-// How a reader's cost grows, not how long it takes, so a loaded machine cannot fail it (#488): the CPU time this
-// process spends on the input at size n and 4n, best of 3 each. A linear reader grows about 4 times, a quadratic one
-// about 16; above 8 fails. A run under a millisecond counts as one.
-const cpuMs = (fn) => {
-  const from = process.cpuUsage();
-  fn();
-  const used = process.cpuUsage(from);
-  return (used.user + used.system) / 1000;
-};
-const best = (fn) => Math.min(cpuMs(fn), cpuMs(fn), cpuMs(fn));
-const growth = (make, read, n) => {
-  const [small, large] = [make(n), make(4 * n)];
-  return best(() => read(large)) / Math.max(1, best(() => read(small)));
-};
-
 test('visible() and a milestone citation fold a long line of combining marks of mixed classes in time that grows with its length, and still fold a look-alike id', () => {
   const marks = (n) => Array.from({ length: n }, (_, i) => ['\u0301', '\u0323', '\u0334'][i % 3]).join('');
-  const r = growth(marks, (m) => visible(`## F\u20111 ${m}`), 20_000);
-  assert.ok(r < 8, `a run of marks: grew ${r.toFixed(1)} times`);
+  assertLinear('a run of marks', 20_000, marks, (m) => visible(`## F\u20111 ${m}`));
   assert.equal(visible('## F\uff0d\uff11 e\u0301')[0].text, '## F-1 \u00e9');
   // The halfwidth voiced marks are not marks until NFKC makes them so: one after every 32 marks does not make a run
   // read whole, in a heading or in a milestone's citation.
   const kana = (n) => `${marks(32)}\uff9e`.repeat(Math.ceil(n / 33));
   for (const [name, read] of [['a heading', (k) => visible(`## F-1 ${k}`)], ['a citation', (k) => citedFeatures(`x (F-1) ${k}`)]]) {
-    const g = growth(kana, read, 20_000);
-    assert.ok(g < 8, `${name} with halfwidth voiced marks: grew ${g.toFixed(1)} times`);
+    assertLinear(`${name} with halfwidth voiced marks`, 20_000, kana, read);
   }
 });
 
