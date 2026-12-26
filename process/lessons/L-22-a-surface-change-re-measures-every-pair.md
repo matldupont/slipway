@@ -13,4 +13,4 @@ Inert until the product has a themed UI and a contrast budget; then it needs a c
 
 Reviewed 2026-11-20 (#686): the trigger has not fired; extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): the trigger has not fired: the budget written for the milestone board is for a page not yet built (#602).
+Reviewed 2026-12-24 (#812): the trigger has fired in a project on slipway, which enforces the rule with its own check (#713 records that case). slipway has no check for it and no issue to build one.
