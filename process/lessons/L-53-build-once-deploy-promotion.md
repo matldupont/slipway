@@ -13,4 +13,4 @@ The deploy runs pnpm verify on the exact tree it ships and promotes that build. 
 
 Reviewed 2026-11-20 (#686): the trigger has not fired; extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): to be mechanised by #52; extended until it is built.
+Reviewed 2026-12-24 (#812): to be mechanised by #52, which covers build-once and rollback. Its acceptance does not yet cover the deploy gate. Due again on the new date if not built.

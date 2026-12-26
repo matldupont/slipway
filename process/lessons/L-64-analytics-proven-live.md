@@ -13,4 +13,4 @@ A check (A1) that the event table and the code agree, plus an end-to-end asserti
 
 Reviewed 2026-11-20 (#686): waiting for the M1 gate; extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): the trigger fired on a project on slipway. To be mechanised by #694; extended until it is built.
+Reviewed 2026-12-24 (#812): the trigger fired on a project on slipway. #694 builds the check that each event is in the code. Whether a live smoke test ships is still open there. Due again on the new date if not built.

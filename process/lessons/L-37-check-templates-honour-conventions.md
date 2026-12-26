@@ -13,4 +13,4 @@ Needs a banned-strings check over templates and process docs once a convention e
 
 Reviewed 2026-11-20 (#686): the trigger has not fired; extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): no banned-string convention is recorded yet; extended.
+Reviewed 2026-12-24 (#812): the trigger has fired, as `process/writing.md` rule 8 records a title convention. No check holds the templates to it; #461 would check titles and commit subjects only. Extended.

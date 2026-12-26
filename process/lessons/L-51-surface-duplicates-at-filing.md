@@ -13,4 +13,4 @@ A workflow on issue open that comments with open issues and PRs sharing title te
 
 Reviewed 2026-11-20 (#686): one issue closed as a duplicate so far (#680), not yet a pattern; extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): no issue closed with the duplicate reason since the last review; extended.
+Reviewed 2026-12-24 (#812): the trigger fired once, with #680, before the last review. No later duplicate was found; extended.

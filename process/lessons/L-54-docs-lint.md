@@ -13,4 +13,4 @@ Every doc declares who reads it or lives in an archive folder; every cited path 
 
 Reviewed 2026-11-20 (#686): trigger fired (docs cite code paths); built as #689. Extended to 2027-01-19.
 
-Reviewed 2026-12-24 (#812): to be mechanised by #689; extended until it is built.
+Reviewed 2026-12-24 (#812): to be mechanised by #689. Due again on the new date if not built.
