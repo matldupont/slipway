@@ -47,8 +47,8 @@ tools). No review step runs a script,
 test, hook, package install or binary from the PR, including the commands
 its `## Verification` names: running them hands the author a shell with
 your `gh` token. The only program this skill runs is its own `compute.ts`,
-with the checks' escape it imports (`ci/checks/lib/report.mjs`), both from
-a checkout that is not the PR's (Configuration).
+with the two files it imports (`report.mjs` and `head-checks.mjs` in
+`ci/checks/lib/`), all from a checkout that is not the PR's (Configuration).
 
 ## Commands and tools
 
@@ -180,7 +180,8 @@ non-zero exit, fails the check. The settings file follows the rule in
 `process/intake.md` → Configuration. It is the base's
 `dev/skill-configuration.md` when it has one and no `.slipway/manifest.json`
 at its root (slipway's own checkout), its `AGENT.md` otherwise (every
-project). The `if` in the command is that rule; change the two together.
+project). The `if` in the command is that rule, and `onSlipway()` in
+compute.ts reads the same two files; change the three together.
 
 On someone else's PR, both checks must pass: the whole checkout is the base
 commit's, compared by content, with nothing changed or added (ignored files

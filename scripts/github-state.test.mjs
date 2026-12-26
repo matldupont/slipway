@@ -106,6 +106,9 @@ function run(w, { dir = root(), gh = true, flags = ['--online'], env = {} } = {}
   return { ...r, ms, dir, state, next: r.stdout.match(/^\*\*Next:\*\* (.*)$/m)?.[1] ?? '', lines: r.stdout.split('\n') };
 }
 const ghLines = (r) => r.lines.filter((l) => /GitHub|#\d/.test(l) && !/^- Step|^\| M/.test(l));
+const at = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00Z`;
+const check = (name, conclusion = 'SUCCESS', h = 10) => ({ name, conclusion, startedAt: h === null ? null : at(h) });
+const META = check('meta');
 const pr = (number, f = {}) => ({ number, rollup: 'SUCCESS', files: ['src/x.mjs'], ...f });
 
 test('a draft pull request whose feature doc moved, with no review naming it, gets one review-owed line', () => {
@@ -148,10 +151,13 @@ test('a gh that answers after 6 seconds is killed at 5, and status exits 0 withi
   const dir = root();
   // The slower of two offline runs, so one quick run does not set the bound.
   const offline = Math.max(run(world(), { dir, flags: [] }).ms, run(world(), { dir, flags: [] }).ms);
-  const r = run(world({ sleepMs: 6000 }), { dir });
+  // #20 is ready and green, so its merge line would print had the read ended.
+  const r = run(world({ sleepMs: 6000, mine: [pr(20)] }), { dir });
   assert.equal(r.status, 0);
   assert.ok(r.lines.includes('- GitHub: not read (timed out after 5 seconds)'), r.stdout);
   assert.ok(r.ms < 5000 + offline, `${r.ms} ms, offline ${offline} ms`);
+  assert.match(r.stdout, /Status did not read GitHub this time \(timed out after 5 seconds\)/);
+  assert.doesNotMatch(r.stdout, /#20|Merge #|merge it/);
 });
 
 test("other people's pull requests and issues are counted, never listed, and their number never turns the read off", () => {
@@ -174,7 +180,7 @@ test('a sentinel planted wherever GitHub text reaches the read appears nowhere i
   const w = world({
     issues: world().issues.map((i) => (i.number === 16 ? { ...i, title: 'SENTINEL title', body: body({ touches: 'ci/b.mjs, SENTINEL/x', blockedBy: '#10 SENTINEL' }) } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => ({ ...s, title: `SENTINEL leaf ${s.number}` })) } : i)),
     // Ready and green, so its merge line prints beside the review-owed line: both are built from its number only.
-    mine: [pr(20, { body: 'Closes #13 SENTINEL', closes: [30], files: [doc, rev, 'src/SENTINEL.mjs'] })],
+    mine: [pr(20, { body: 'Closes #13 SENTINEL', closes: [30], files: [doc, rev, 'src/SENTINEL.mjs'], checks: [META, check('verify'), check('SENTINEL')] })],
     refs: [{ name: 'i13-SENTINEL', date: iso(Date.now()) }],
     others: [{ login: 'SENTINEL' }],
     blobs: { [`${a}:${doc}`]: '# F-9 SENTINEL\n\nVersion: 0.2 SENTINEL\n', [`${a}:${rev}`]: '# SENTINEL\n\nReviewed: SENTINEL @ x\nVersion line: SENTINEL\n' },
@@ -581,6 +587,59 @@ test('merge and red-check lines: not with changes requested, and not on a draft'
   const r = run(world({ mine: [pr(20, { reviewDecision: 'CHANGES_REQUESTED' }), pr(21, { isDraft: true, rollup: 'FAILURE' })] }));
   assert.match(r.stdout, /GitHub: read · 2 open pull requests/);
   assert.doesNotMatch(r.stdout, /Merge #20|red check on #21/);
+});
+
+// The needed checks on the head commit (F-17 §6): green alone covers only the checks that reported.
+const YET = /\(you\) Do not merge #20 yet: `verify` has not passed on its head commit\. Re-run all jobs of its CI run, or push a commit\./;
+
+test('the merge line needs a successful `verify` and `meta` on the head commit; without one, a line says which', () => {
+  const cases = [
+    ['verify absent', [META], YET],
+    ['verify skipped', [META, check('verify', 'SKIPPED')], YET],
+    ['a skipped job under another name', [META, check("x && 'verify' || 'verify (not run)'", 'SKIPPED')], YET],
+    ['meta absent', [check('verify')], /Do not merge #20 yet: `meta` has not passed on its head commit\./],
+    ['both absent', [check('Pages')], /Do not merge #20 yet: `meta` and `verify` have not passed on its head commit\./],
+    ['another kind of context', [META, {}], YET],
+  ];
+  for (const [what, checks, line] of cases) {
+    const r = run(world({ mine: [pr(20, { closes: [16], checks })] }));
+    assert.match(r.stdout, /GitHub: read/, what);
+    assert.match(r.stdout, line, what);
+    assert.doesNotMatch(r.stdout, /Merge #20 yourself/, what);
+    assert.equal(r.lines.filter((l) => /#20\b/.test(l) && /merge/i.test(l)).length, 1, `${what}\n${r.stdout}`);
+  }
+});
+
+test('the newest run of a check decides: a later failure, pending or cancelled run after a success holds the merge line', () => {
+  // The rollup is held green, so only the names can hold the line.
+  const later = [['failed', check('verify', 'FAILURE', 12)], ['pending', check('verify', null, 12)], ['queued, with no start', check('verify', null, null)], ['cancelled', check('verify', 'CANCELLED', 12)], ['failed at the same second', check('verify', 'FAILURE', 11)]];
+  for (const [what, c] of later) for (const checks of [[META, check('verify', 'SUCCESS', 11), c], [c, check('verify', 'SUCCESS', 11), META]]) {
+    const r = run(world({ mine: [pr(20, { checks })] }));
+    assert.match(r.stdout, YET, what);
+    assert.doesNotMatch(r.stdout, /Merge #20 yourself/, what);
+  }
+  for (const [what, checks] of [['a draft skip, then a pass', [META, check('verify', 'SKIPPED', 10), check('verify', 'SUCCESS', 12)]], ['a pass, then a skip', [META, check('verify', 'SUCCESS', 10), check('verify', 'SKIPPED', 12)]], ['cancelled, then a pass', [META, check('verify', 'CANCELLED', 10), check('verify', 'SUCCESS', 12)]]]) {
+    assert.match(run(world({ mine: [pr(20, { checks })] })).stdout, /Merge #20 yourself/, what);
+  }
+});
+
+test('a repository marked as a template needs no `verify`, and still needs `meta`', () => {
+  assert.match(run(world({ isTemplate: true, mine: [pr(20, { checks: [META] })] })).stdout, /Merge #20 yourself/);
+  assert.match(run(world({ isTemplate: true, mine: [pr(20, { checks: [check('Pages')] })] })).stdout, /Do not merge #20 yet: `meta` has not passed/);
+});
+
+test('checks GitHub did not list, or listed in part, give a line to look on GitHub, never a merge line and never silence', () => {
+  for (const [what, w] of [['none sent', { mine: [pr(20, { checks: null })] }], ['over 100', { mine: [pr(20, { checksTotal: 101 })] }], ['no isTemplate', { isTemplate: null, mine: [pr(20)] }]]) {
+    const r = run(world(w));
+    assert.match(r.stdout, /\(you\) Check on GitHub that every required check passed on #20 before you merge it\. Status could not read which checks ran\./, what);
+    assert.doesNotMatch(r.stdout, /Merge #20 yourself|Do not merge #20/, what);
+  }
+});
+
+test('red, pending and draft pull requests read as before, whatever checks are missing', () => {
+  const r = run(world({ mine: [pr(20, { rollup: 'FAILURE', checks: [] }), pr(21, { rollup: 'PENDING', checks: [] }), pr(22, { isDraft: true, checks: [] })] }));
+  assert.match(r.stdout, /Look at the red check on #20\./);
+  assert.doesNotMatch(r.stdout, /merge #2[012]|#2[12] before you merge/i);
 });
 
 test('no review-owed line when the Version line did not move, or a review in the checkout names it', () => {

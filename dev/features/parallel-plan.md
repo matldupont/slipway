@@ -5,7 +5,7 @@ status: draft
 
 # F-17 — Parallel plan: `pnpm status` names the work that can start now, who does it, and what waits on you
 
-Version: 0.15 (2026-12-22)
+Version: 0.16 (2026-12-25)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -95,12 +95,16 @@ Numbers:
 
 New: `ci/checks/lib/plan.mjs`, the planner. Nothing today ranks what status owes, judges whether two pieces of
 work collide, or tells the owner's work from an agent's: work-order judges collision for milestone issues only, and
-status not at all. `ci/checks/lib/github-state.mjs`, the read of the owner's open pull requests and branches, and
-`ci/checks/lib/github-lines.mjs`, which turns that read into status's lines and the plan's inputs:
+status not at all. `ci/checks/lib/github-state.mjs`, the read of the owner's open pull requests and branches,
+`ci/checks/lib/github-lines.mjs`, which turns that read into status's lines and the plan's inputs, and
+`ci/checks/lib/head-checks.mjs`, which says whether the needed checks passed on a head commit:
 work-order reads the issues of milestone items and which pull request names each, never a pull request's
 readiness, checks or changed files, nor a branch.
 
 ## Contract
+
+Verified against: 29fb3504 2026-12-25 — 0.16's code claims, read in `ci/checks/lib/github-state.mjs` and
+`github-lines.mjs`. The needed checks 0.16 adds are new in the pull request that carries it.
 
 Verified against: be84d0ea 2026-12-22 — 0.14's code claims, read in `ci/checks/lib/github-lines.mjs`. The wording 0.14
 and 0.15 change is new in the pull request that carries it.
@@ -470,9 +474,10 @@ blocks nothing status tracks. It waits on GitHub.`
    - the owner's open pull requests, `search(query: $mine, type: ISSUE, first: 100)` with `$mine` = `repo:{repo} is:pr
      is:open author:@me`, its `issueCount` and, per node, `number isDraft mergeable reviewDecision headRefOid
      baseRefOid body`, `closingIssuesReferences(first: 20) { totalCount nodes { number body repository { nameWithOwner } } }`, `files(first: 100) {
-     totalCount nodes { path } }` and `commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`;
-   - `repository { pullRequests(states: OPEN, first: 100) { totalCount nodes { isCrossRepository author { login } } }
-     }`: everyone's count, so the others' is the difference, and for #535 the two fields the owner allowed, from which
+     totalCount nodes { path } }` and `commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
+     totalCount nodes { ... on CheckRun { name conclusion startedAt } } } } } } }`;
+   - `repository { isTemplate pullRequests(states: OPEN, first: 100) { totalCount nodes { isCrossRepository author { login } } }
+     }`: whether it is a template (§6), and everyone's count, so the others' is the difference, and for #535 the two fields the owner allowed, from which
      the child counts the pull requests from this repository's own branches (`isCrossRepository` false) whose author is
      not the viewer. Nothing else of those pull requests is read. Above 100, the count is of the first 100 and its line
      reads `100 or more`; it never switches the read off;
@@ -516,6 +521,7 @@ A pull request with more than 100 changed files, or any changed path outside `^[
 files; either also gives a `review-unchecked` line, whether or not it changes a feature doc (#784): `(you) Check by hand
 whether #{n} changes a feature doc and, if it does, that the doc has a current review. Status cannot read all of its
 changed paths. It blocks nothing status tracks. It waits on nothing.` A pull
+request with more than 100 checks on its head commit gets the third `merge` row (§6). A pull
 request with more than 20 closing issues blocks what its first 20 block, and its line says `and more`; a closing issue
 in another repository says `and more` too. A pull request needing more than 20 blobs is not checked
 for `review-owed`, and its `review-unchecked` line says so instead: `(you) Check by hand that #{n}'s feature doc has a current
@@ -529,7 +535,7 @@ of the owner's `needs-shape` issues: the first 100 are planned, and the grouped 
 with `and more` (AR-12 of the 0.2 review).
 
 `statusCheckRollup.state` `SUCCESS` is green, `FAILURE` or `ERROR` red, anything else neither. The child keeps, per
-pull request: number, draft, mergeable, review decision, rollup, closing issue numbers, the issue numbers its body
+pull request: number, draft, mergeable, review decision, rollup, which needed checks have not passed on the head commit (§6), closing issue numbers, the issue numbers its body
 names (`Closes`, `Fixes`, `Resolves`, `Part of #n`, as work-order reads them), changed paths, what it holds (its
 changed paths and the `Touches:` entries of the issues it closes in this repository; unknown when its changed paths are, when a closing
 issue was not read, or when one in this repository has no readable `Touches:`) and, for each feature doc,
@@ -575,10 +581,20 @@ work.
 
 | kind | when | line | who | blocks (rank) | waits on | files |
 |---|---|---|---|---|---|---|
-| `merge` | not a draft, rollup green, `MERGEABLE`, review decision not `CHANGES_REQUESTED` | `Merge #{n} yourself. It is ready and its checks are green. An agent asks you and never merges it.` | you | what its closing issues block: the active milestone closing when one is a leaf (1); else nothing status tracks (5) | nothing | none |
+| `merge` | not a draft, rollup green, `MERGEABLE`, review decision not `CHANGES_REQUESTED`, and each needed check passed on the head commit | `Merge #{n} yourself. It is ready and its checks are green. An agent asks you and never merges it.` | you | what its closing issues block: the active milestone closing when one is a leaf (1); else nothing status tracks (5) | nothing | none |
+| `merge` | the same, but a needed check has not passed on the head commit | `Do not merge #{n} yet: {checks} has not passed on its head commit. Re-run all jobs of its CI run, or push a commit.` | you | what its closing issues block: the active milestone closing when one is a leaf (1); else nothing status tracks (5) | nothing | none |
+| `merge` | the same, but status could not read which checks ran | `Check on GitHub that every required check passed on #{n} before you merge it. Status could not read which checks ran.` | you | what its closing issues block: the active milestone closing when one is a leaf (1); else nothing status tracks (5) | nothing | none |
 | `review-owed` | a feature doc's `Version:` line moved (§5) and no review at the head quotes it as current | `Run /review-doc in a fresh session on #{n}'s branch. Its feature doc ({F-id}) is at {version}, and no review names that version.` | fresh session | #{n} going ready, which the pull-request check holds (3) | nothing | `docs/reviews/**` |
 | `red-check` | not a draft, rollup red | `Look at the red check on #{n}. It is marked ready and a check failed.` | you or an agent | as `merge` | nothing | that pull request's files |
 | `needs-shape` | an open issue the owner opened, labelled exactly `needs-shape` | `Shape #{n} in a fresh session with /log-feature #{n}. It reshapes #{n} in place and asks you its open questions.` | you and an agent | the issue's build: the active milestone closing when it is a leaf (1); else (3) | nothing | the feature docs folder, `docs/milestones/**`, `decisions.md` |
+
+**The needed checks** are `meta` and `verify`, two jobs of `ci.yml`; on a repository marked as a template, `meta` alone,
+since `verify` never runs there. A green rollup covers only the checks that reported, so the merge line also needs a
+successful run of each on the head commit. A skipped run counts as no run. Of the other runs of a check on that commit the
+newest decides: a failed, cancelled or unfinished one after a success is not a pass, and a run with no start time is the
+newest. Status cannot tell when GitHub gives no list of the checks, one longer than 100, or no answer on the template: the
+third `merge` row then prints. `{checks}` is `meta`, `verify`, or both joined by "and" with "have" for "has", from status's own
+words, never a name GitHub returned. `/pr-review` reads the same function (`ci/checks/lib/head-checks.mjs`).
 
 `{F-id}` prints only as `F-\d{1,9}` read from the doc's heading at the head, else `the doc`; `{version}` only as
 digits and dots (`\d{1,4}(\.\d{1,4}){0,3}`), else `a version`. More than 3 of the owner's `needs-shape` issues
@@ -653,6 +669,9 @@ beside ready leaves is the first pick.
   counts as moved;
 - each kind of §6 and its negative; a stranger's `needs-shape` issue counted, not listed; everyone else's pull
   requests counted, their count above 100 leaving the read on;
+- the needed checks (§6): `verify` absent or skipped, `meta` absent, and a success with a later failed, unfinished or cancelled
+  run each give the "Do not merge" row; a skipped or cancelled run before a success gives the merge row, as a template with
+  no `verify` does; a list not given, a list over 100 and no template answer give the third row;
 - each reason of §5, and a second call failing after the first succeeded: no GitHub line but the not-read one;
 - a stub that sleeps past 5 seconds: the child is killed at its 4,900 ms limit, and status exits 0 within 5 seconds
   plus the time the same root takes offline, with the not-read line;
@@ -778,7 +797,7 @@ paths). Against that:
   repository; the GraphQL query takes every value as a variable; a blob expression is a 40-hex commit id and a path
   that passes a safe-character pattern and `SPEC_PATH` or the review path pattern.
 - **Bounded.** One 5-second budget, a killed child, at most three calls, 100 of the owner's pull requests, 100 files
-  and 20 blobs each, the bodies of 20 closing issues each, 100 of everyone's pull requests for two fields, 100 remote branches, lines cut at 500 characters
+  and 20 blobs each, the bodies of 20 closing issues each, 100 checks on each head commit, 100 of everyone's pull requests for two fields, 100 remote branches, lines cut at 500 characters
   before any pattern, every pattern anchored or bounded. A slow or hostile answer costs the session five seconds and the GitHub lines, never the hook.
 - **No gate reads it.** The read never starts under `CI`, a fixed test clock or `--refresh`, and the offline test of §9
   holds that, so nothing on GitHub can turn a gate green.
@@ -788,6 +807,15 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 
 ## Known limitations
 
+- The merge line looks for `meta` and `verify` alone. Status does not say when another required check, `prose`, `pr-body` or a
+  project's own, has not reported. With branch protection on, GitHub holds that merge.
+- The needed checks are matched by name. A project that renames the `verify` job sees "Do not merge" on every ready,
+  green pull request (AR-4 of the 0.16 review).
+- The "Do not merge" line is the owner's, though an agent can re-run CI (AR-5 of the 0.16 review).
+- A `gh` token that may not read checks fails the whole read, so status prints its not-read line and no other GitHub line.
+- 0.16's Acceptance cases take a repository that is no template, `meta` passed, and a pull request that closes no issue of the
+  milestone: one that does can have its line under In parallel (AR-3 of the 0.16 review). 0.16 does not take in the lesson
+  reviews of #741, which a later version still owes (AR-1).
 - Offline, status cannot name the next ticket, and an agent main step with unknown files offers no file-writing
   thing beside it. Offline picks carry a sentence saying open pull requests were not read. The Next line says GitHub
   was not read.
@@ -949,6 +977,18 @@ Then  the item is never offered, Needs attention has one item-not-found line nam
 
 Given a stub that answers after 6 seconds
 Then  the child is killed at its 4,900 ms limit, and status exits 0 within 5 seconds plus the time the same root takes offline
+
+Given a ready, green, mergeable pull request of the owner's whose head commit has no successful `verify`, or a successful one
+      with a later failed, cancelled or unfinished run
+Then  Needs attention has "(you) Do not merge #{n} yet: `verify` has not passed on its head commit. …" and no line says
+      "Merge #{n} yourself"
+
+Given the same pull request with `meta` passed and no `verify`, in a repository marked as a template
+Then  the line is "(you) Merge #{n} yourself. …"
+
+Given the same pull request, and an answer with no list of its checks
+Then  the line is "(you) Check on GitHub that every required check passed on #{n} before you merge it. …", and no line says
+      "Merge #{n} yourself"
 
 Given a ready green mergeable pull request by another author, one with a red check by another author, 150 open pull
       requests by other people, and a stranger's issue marked needs-shape
@@ -1229,3 +1269,8 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   version takes it in. Lesson reviews are one line under Needs attention, listed 30 days ahead. From 7 days before the date,
   or once it has passed, status puts them on the Next line, ahead of every other case bar step 0, and prints the step they displace on a
   `**Then:**` line under it. The planner (§3) is unchanged, and status passes it that step with the owner busy.
+- 2026-12-25 · MODIFIED · 0.16 (#871): the merge line needs a successful `meta` and `verify` on the pull request's head commit
+  (§5, §6), and two more `merge` rows say what to do without one, or when status could not read which checks ran.
+- 2026-12-25 · REVIEWED · 0.16 (`docs/reviews/2026-12-25-parallel-plan-0.16.md`): no change to the Contract, Acceptance or
+  Verify. The sentinel test plants a check name and Threat model names the 100 checks (AR-2), Fit names `head-checks.mjs`
+  (AR-6), and AR-1 and AR-3 to AR-5 are in Known limitations. AR-6's two wording points in the Contract wait for its next version.
