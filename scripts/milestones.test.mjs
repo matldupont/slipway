@@ -350,7 +350,12 @@ test('readMilestones refuses a linked file, a folder named *.md and a linked fol
 
 // Item 8: the readers outside the Fit path read a line once, as #436 made the Fit path's do. Measured by how the cost
 // grows (scripts/lib/growth.mjs, #488): this process's CPU time for a reader and the child's for a check.
-const checkMs = (check, dir) => childMs([join(SRC, 'ci/checks/meta', check), dir]).ms;
+// A check that crashed took no time to speak of, so it must have reported before its time counts.
+const checkMs = (check, dir) => {
+  const r = childMs([join(SRC, 'ci/checks/meta', check), dir]);
+  assert.match(r.stdout, /^(PASS|FAIL)/m, `${check} did not report: ${r.stderr}`);
+  return r.ms;
+};
 
 // A tree under a temporary folder, written by `write(dir, scale)`, for each of the two sizes.
 function inTree(what, write, measure) {

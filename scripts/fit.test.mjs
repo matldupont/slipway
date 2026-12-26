@@ -463,6 +463,7 @@ test('text nobody writes is read in time that grows with its length: openers wit
   // A line at the cap, 1,000 times: what a pattern retries from each opener is at most the line.
   const lines = (n, count) => `## Fit\n\nReuses:\n${`${'<…x'.repeat(n)}\n`.repeat(count)}\nNumbers:\n- x\n\nNew: x\n`;
   fitGrows('100 lines of openers', 416, (n) => lines(n, 100));
+  fitGrows('lines of openers, more of them', 250, (count) => lines(100, count));
   assert.deepEqual(reasons({ [A]: doc('shipped', lines(1666, 1000)) }), [], 'an unclosed placeholder opener is not a placeholder');
 });
 

@@ -84,7 +84,8 @@ test('a 1 MB AGENT.md or milestone file is read in time that grows with its leng
     ['long lines below the row, --out', (n) => agent((a) => `${a}\n${long(n).join('\n')}\n`, 'full'), null, (r) => assert.equal(r.status, 0, r.stderr)],
     ['long lines above the row', (n) => agent((a) => `${long(n).join('\n')}\n${a}`, 'full'), ['--enabled'], (r) => assert.match(r.stdout, /^enabled=(true|false)\n/)],
     ['long lines in a milestone', (n) => variant('M1-booking.md', (md) => `${md}\n${long(n).join('\n')}\n`), null, (r) => assert.equal(r.status, 0, r.stderr)],
-    ['a long milestone title', (n) => variant('M1-booking.md', (md) => md.replace(/^# M1 — .*$/m, `# M1 — ${long(n).join(' ')}`)), null, (r) => assert.equal(r.status, 0, r.stderr)],
+    // The title holds one shape at a time, so each is read from the start of the title.
+    ...long(MB).map((_, i) => [`a long milestone title, shape ${i + 1}`, (n) => variant('M1-booking.md', (md) => md.replace(/^# M1 — .*$/m, () => `# M1 — ${long(n)[i]}`)), null, (r) => assert.equal(r.status, 0, r.stderr)]),
     ['a cell with no closing pipe', (n) => agent((a) => `${a}| Roadmap page |${' '.repeat(n)}x\n`), ['--enabled'], (r) => assert.equal(r.status, 1, 'one long unknown value')],
   ];
   for (const [name, make, args, check] of cases) {

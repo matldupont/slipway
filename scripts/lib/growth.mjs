@@ -11,7 +11,8 @@ const MOST_ROUNDS = 15;
 const SAMPLE_MS = 10;
 // The most reads in one sample, for a reader the timer can hardly see.
 const MOST_READS = 2_000;
-// No further round once the samples have taken this much CPU time: a quadratic reader goes red in seconds, not minutes.
+// No further round after the first ROUNDS once the samples have taken this much CPU time, so a slow quadratic reader is
+// not read MOST_ROUNDS times over.
 const MOST_MS = 20_000;
 
 export const cpuMs = (fn) => {
@@ -44,8 +45,10 @@ function sample(read) {
   return { each: total / count, total };
 }
 
-// `small` and `large` each read their input once, at size n and 4n, and return the CPU time it took in ms. Both
-// samples cover the same CPU time, so a busy machine gets the same chance to slow either. The samples alternate, and
+// `small` and `large` each read their input once, at size n and 4n, and return the CPU time it took in ms. A reader
+// much faster than a sample is sampled over about the same CPU time at both sizes, so a busy machine gets the same
+// chance to slow either; one that takes SAMPLE_MS or more, a child among them, is read once a round at each size, and
+// only the further rounds even the load out. The samples alternate, and
 // the lowest of each is kept: load only adds time. Further rounds run only while the growth is still over the bound; a
 // quadratic reader's lowest samples are 16 times apart, so more of them do not bring it under.
 function growth(small, large) {
