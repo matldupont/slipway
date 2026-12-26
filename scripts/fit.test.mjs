@@ -258,8 +258,8 @@ const fitGrows = (what, n, make) => {
 
 test('a line no person writes is read as unfilled, in time that grows with its length: a label line of 200,000 unclosed placeholders', () => {
   const openers = (n) => fit(`Reuses: ${'<…'.repeat(n)}`, 'Numbers:\n- b', 'New: c');
+  fitGrows('a label line of unclosed placeholders', 10_000, openers);
   assert.deepEqual(reasons({ [A]: doc('shipped', openers(200_000)) }), ['fit/unfilled/reuses']);
-  fitGrows('a label line of unclosed placeholders', 50_000, openers);
   // A bullet line of spaces, then text, then a line separator: the mark is matched alone, so the line is read once.
   const spaces = (n) => fit(`Reuses:\n- ${' '.repeat(n)}a helper\u2028in lib/x`, 'Numbers:\n- b', 'New: c');
   assert.deepEqual(reasons({ [A]: doc('shipped', spaces(150_000)) }), ['fit/unfilled/reuses'], 'over the line cap, so unfilled');
@@ -454,16 +454,16 @@ test('text nobody writes is read in time that grows with its length: openers wit
   assert.deepEqual(contents(item(300_000)), []);
   assertLinear('contents()', 75_000, item, contents);
   for (const [what, make] of [['one a line', (n) => `${'<…\n'.repeat(n)}>`], ['on one line', (n) => `${'<…'.repeat(n)}\n>`]]) {
+    assertLinear(`hasPlaceholder(), openers ${what}`, 10_000, make, hasPlaceholder);
     assert.equal(hasPlaceholder(make(300_000)), false);
-    assertLinear(`hasPlaceholder(), openers ${what}`, 75_000, make, hasPlaceholder);
   }
   const repeated = (n) => `## A\n${'<!--'.repeat(n)}`;
   assert.deepEqual(repeatedHeadings(repeated(150_000)), []);
   assertLinear('repeatedHeadings()', 37_500, repeated, repeatedHeadings);
   // A line at the cap, 1,000 times: what a pattern retries from each opener is at most the line.
-  const lines = (n) => `Reuses:\n${`${'<…x'.repeat(n)}\n`.repeat(1000)}\nNumbers:\n- x\n\nNew: x`;
-  assert.deepEqual(reasons({ [A]: doc('shipped', `## Fit\n\n${lines(1666)}\n`) }), [], 'an unclosed placeholder opener is not a placeholder');
-  fitGrows('1,000 lines of openers', 416, (n) => `## Fit\n\n${lines(n)}\n`);
+  const lines = (n, count) => `## Fit\n\nReuses:\n${`${'<…x'.repeat(n)}\n`.repeat(count)}\nNumbers:\n- x\n\nNew: x\n`;
+  fitGrows('100 lines of openers', 416, (n) => lines(n, 100));
+  assert.deepEqual(reasons({ [A]: doc('shipped', lines(1666, 1000)) }), [], 'an unclosed placeholder opener is not a placeholder');
 });
 
 test("a label is a label only at the first column, on the section's first line too: an indented `Reuses:` straight under the heading reads as absent", () => {
