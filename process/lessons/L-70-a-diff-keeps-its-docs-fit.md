@@ -6,7 +6,9 @@ failure: expected, not yet seen — a second way of calculating one number, or o
 enforcement:
   status: prose
   pointer: process/cold-review.md#L-70
-  review-by: 2027-01-14
+  review-by: 2027-06-18
 ---
 
 F2 holds that a feature doc's Fit is there and filled, not that the build keeps it. The cold reviewer of the build pull request is where the two meet: the doc names what it reuses and where its numbers live, and the diff either does that or adds a second copy. The failure is the owner's expectation for features shaped side by side, not a cited instance; #49's pass over a milestone built with Fit is what would show it, and what reopens the check (D-036 as amended 2026-10-13).
+
+Reviewed 2026-12-24 (#812): the cold-review checklist still asks it, and no breach was found; extended.
