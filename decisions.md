@@ -1967,7 +1967,7 @@ cost. One change could run it four times: on its draft, on its ready pull reques
   name expression, never as `verify`. So the required check waits until `verify` has run on that commit. Branch
   protection keeps the same name.
 - **Limit.** If nothing starts the ready run, `verify` keeps waiting. That happens when a workflow marks the pull request
-  ready with its own `GITHUB_TOKEN`. Re-run the draft's CI run or push a commit.
+  ready with its own `GITHUB_TOKEN`. Re-run all jobs of the draft's CI run, or push a commit.
 - **Limit, for a draft open before this change.** A commit whose CI ran before it keeps its earlier `verify` result. Update
   the draft's branch from `main` and push, so its head is a new commit, then mark it ready.
 - **Cost, accepted.** A project with no deploy workflow, or a push its deploy skips, has no `verify` on `main`. Without
