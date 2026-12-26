@@ -103,7 +103,7 @@ export interface HeadCheck {
 
 /** What decides whether slipway's own checks passed on the head commit. */
 export interface HeadChecks {
-  /** Whether the base commit is a slipway project's; only there are the checks known by name. */
+  /** Whether the base commit is slipway's or a project's on it (`onSlipway`); only there are the checks known by name. */
   slipway: boolean;
   /** null when GitHub did not give them. */
   contexts: HeadCheck[] | null;
@@ -733,15 +733,19 @@ export function fetchPRMetadata(
 ): { meta: PRMetadata; headChecks: HeadCheck[] | null } | null {
   const args = ["pr", "view"];
   if (prRef !== null) args.push(prRef);
-  args.push(...ghRepoArgs(prRef, projectPath));
-  args.push(
-    "--json",
-    "number,url,title,body,headRefName,baseRefName,headRefOid,baseRefOid,author,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup",
-  );
+  args.push(...ghRepoArgs(prRef, projectPath), "--json");
+  const fields =
+    "number,url,title,body,headRefName,baseRefName,headRefOid,baseRefOid,author,isDraft,mergeable,mergeStateStatus,reviewDecision";
 
   let raw: string;
   try {
-    raw = runGh(args);
+    try {
+      raw = runGh([...args, `${fields},statusCheckRollup`]);
+    } catch (err) {
+      if (err instanceof GhNotFoundError) throw err;
+      // A token may read the PR and not its checks: ask again without them, so the review goes on with the checks unread.
+      raw = runGh([...args, fields]);
+    }
   } catch (err) {
     if (err instanceof GhNotFoundError) return null;
     throw new Error(
@@ -2056,6 +2060,15 @@ export function fetchCommit(repoRoot: string, sha: string): string | null {
 }
 
 /**
+ * Whether a commit is a project on slipway, or slipway itself: the files
+ * SKILL.md's Configuration tells them by. `present` below is wider, since any
+ * repository can hold a milestones folder, and must not ask for slipway's checks.
+ */
+export function onSlipway(reader: SlipwayReader | null): boolean {
+  return [".slipway/manifest.json", "dev/skill-configuration.md"].some((rel) => (reader?.read(rel) ?? null) !== null);
+}
+
+/**
  * Reads slipway-repo context through `source`: the PR's base commit in
  * normal use (`gitSlipwayReader`), a directory in tests. Every marker is
  * optional — a repo without them gets `present: false` and the skill
@@ -2173,8 +2186,9 @@ export async function compute(opts: CLIOptions, cwd?: string): Promise<FeatureOu
   const requiredChecksRaw = fetchRequiredChecks(prRef ?? String(meta.number), meta.projectPath);
   const checks = summarizeRequiredChecks(requiredChecksRaw);
 
+  const baseReader = repoRoot && baseCommit ? gitSlipwayReader(repoRoot, baseCommit) : null;
   const slipway = detectSlipwayContext(
-    repoRoot && baseCommit ? gitSlipwayReader(repoRoot, baseCommit) : null,
+    baseReader,
     meta.description,
     diff,
     opts.slipwayPaths,
@@ -2183,7 +2197,7 @@ export async function compute(opts: CLIOptions, cwd?: string): Promise<FeatureOu
   logVerbose(opts, `slipway: present=${slipway.present} lane=${slipway.lane ?? "none"}`);
 
   const readiness = computeReadiness(meta, ticket, unresolved, checks, {
-    slipway: slipway.present,
+    slipway: onSlipway(baseReader),
     contexts: headChecks,
     template: isTemplate,
   });

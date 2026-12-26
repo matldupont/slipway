@@ -106,6 +106,9 @@ function run(w, { dir = root(), gh = true, flags = ['--online'], env = {} } = {}
   return { ...r, ms, dir, state, next: r.stdout.match(/^\*\*Next:\*\* (.*)$/m)?.[1] ?? '', lines: r.stdout.split('\n') };
 }
 const ghLines = (r) => r.lines.filter((l) => /GitHub|#\d/.test(l) && !/^- Step|^\| M/.test(l));
+const at = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00Z`;
+const check = (name, conclusion = 'SUCCESS', h = 10) => ({ name, conclusion, startedAt: h === null ? null : at(h) });
+const META = check('meta');
 const pr = (number, f = {}) => ({ number, rollup: 'SUCCESS', files: ['src/x.mjs'], ...f });
 
 test('a draft pull request whose feature doc moved, with no review naming it, gets one review-owed line', () => {
@@ -177,7 +180,7 @@ test('a sentinel planted wherever GitHub text reaches the read appears nowhere i
   const w = world({
     issues: world().issues.map((i) => (i.number === 16 ? { ...i, title: 'SENTINEL title', body: body({ touches: 'ci/b.mjs, SENTINEL/x', blockedBy: '#10 SENTINEL' }) } : i.number === 11 ? { ...i, subIssues: i.subIssues.map((s) => ({ ...s, title: `SENTINEL leaf ${s.number}` })) } : i)),
     // Ready and green, so its merge line prints beside the review-owed line: both are built from its number only.
-    mine: [pr(20, { body: 'Closes #13 SENTINEL', closes: [30], files: [doc, rev, 'src/SENTINEL.mjs'] })],
+    mine: [pr(20, { body: 'Closes #13 SENTINEL', closes: [30], files: [doc, rev, 'src/SENTINEL.mjs'], checks: [META, check('verify'), check('SENTINEL')] })],
     refs: [{ name: 'i13-SENTINEL', date: iso(Date.now()) }],
     others: [{ login: 'SENTINEL' }],
     blobs: { [`${a}:${doc}`]: '# F-9 SENTINEL\n\nVersion: 0.2 SENTINEL\n', [`${a}:${rev}`]: '# SENTINEL\n\nReviewed: SENTINEL @ x\nVersion line: SENTINEL\n' },
@@ -587,9 +590,6 @@ test('merge and red-check lines: not with changes requested, and not on a draft'
 });
 
 // The needed checks on the head commit (F-17 §6): green alone covers only the checks that reported.
-const at = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00Z`;
-const check = (name, conclusion = 'SUCCESS', h = 10) => ({ name, conclusion, startedAt: h === null ? null : at(h) });
-const META = check('meta');
 const YET = /\(you\) Do not merge #20 yet: `verify` has not passed on its head commit\. Re-run all jobs of its CI run, or push a commit\./;
 
 test('the merge line needs a successful `verify` and `meta` on the head commit; without one, a line says which', () => {

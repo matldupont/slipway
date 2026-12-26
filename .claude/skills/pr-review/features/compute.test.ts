@@ -890,7 +890,7 @@ const checksOf = (head: ReturnType<typeof onHead>, checks = NO_CHECKS, over: Par
 
 test("computeReadiness: a slipway project's ready PR needs a successful verify and meta on its head", () => {
   assert.deepEqual(checksOf(onHead([ran("meta"), ran("verify")])), []);
-  for (const contexts of [[ran("meta")], [ran("meta"), ran("verify", "SKIPPED")], [ran("meta"), ran("verify"), ran("verify", null, 12)], [ran("meta"), ran("verify"), ran("verify", "CANCELLED", 12)], [ran("meta"), ran("verify"), ran("verify", "FAILURE", 12)]]) {
+  for (const contexts of [[ran("meta")], [ran("meta"), ran("verify", "SKIPPED")], [ran("meta"), ran("verify"), ran("verify", null, 12)], [ran("meta"), ran("verify"), ran("verify", "CANCELLED", 12)], [ran("meta"), ran("verify"), ran("verify", "FAILURE", 12)], [ran("meta"), ran("verify"), { name: "verify", conclusion: "", startedAt: "0001-01-01T00:00:00Z" }]]) {
     assert.deepEqual(checksOf(onHead(contexts)), ["not passed on the head commit: verify"], JSON.stringify(contexts));
   }
   assert.deepEqual(checksOf(onHead([])), ["not passed on the head commit: meta, verify"]);
@@ -1789,8 +1789,9 @@ test("gitSlipwayReader: a PR that deletes an invariant row and its test is still
   assert.equal(head.coldReviewApplies, false);
 });
 
-// compute() whole, against a repository whose base and head differ, with a stub gh answering for the owner's own PR.
-async function computeWith(baseFiles: Record<string, string>, headFiles: Record<string, string | null>) {
+// compute() whole, against a repository whose base and head differ, with a stub gh answering for the owner's own PR. The
+// stub gives only the fields asked for, and refuses the checks when `refuse` is set, as a token without them is.
+async function computeWith(baseFiles: Record<string, string>, headFiles: Record<string, string | null>, { view = {}, isTemplate = false, refuse = false } = {}) {
   const repo = createFixtureRepo();
   const write = (files: Record<string, string | null>) => {
     for (const [rel, text] of Object.entries(files)) {
@@ -1805,8 +1806,10 @@ async function computeWith(baseFiles: Record<string, string>, headFiles: Record<
   write({ "a.txt": "head\n", ...headFiles });
   const head = commitAll(repo, "head");
   const answers = {
-    view: { number: 7, url: "https://github.com/g/p/pull/7", title: "t", body: WHY, headRefName: "f", baseRefName: "main", headRefOid: head, baseRefOid: base, author: { login: "alice" }, isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [ran("meta")] },
-    graphql: { data: { repository: { isTemplate: false, pullRequest: { closingIssuesReferences: { nodes: [] }, reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } },
+    refuse,
+    view: { number: 7, url: "https://github.com/g/p/pull/7", title: "t", body: WHY, headRefName: "f", baseRefName: "main", headRefOid: head, baseRefOid: base, author: { login: "alice" }, isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [ran("meta")], ...view },
+    pr: { closingIssuesReferences: { nodes: [] }, reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } },
+    isTemplate,
     diff: execSync(`git diff ${base} ${head}`, { cwd: repo, encoding: "utf8" }),
   };
   const bin = workspaceMkdtemp("ghshim-");
@@ -1818,7 +1821,14 @@ import { readFileSync } from "node:fs";
 const a = JSON.parse(readFileSync(${JSON.stringify(path.join(bin, "answers.json"))}, "utf8"));
 const args = process.argv.slice(2);
 const [x, y] = args;
-const out = x === "api" ? (y === "user" ? "alice" : y === "graphql" ? JSON.stringify(a.graphql) : null) : y === "view" ? (args.includes("--jq") ? a.view.headRefOid : JSON.stringify(a.view)) : y === "diff" ? a.diff : y === "list" ? "[]" : null;
+const fields = (args[args.indexOf("--json") + 1] ?? "").split(",");
+if (y === "view" && a.refuse && fields.includes("statusCheckRollup")) {
+  process.stderr.write("GraphQL: Resource not accessible by personal access token");
+  process.exit(1);
+}
+const view = () => (args.includes("--jq") ? a.view.headRefOid : JSON.stringify(Object.fromEntries(fields.map((f) => [f, a.view[f]]))));
+const graphql = () => JSON.stringify({ data: { repository: { ...(args.join(" ").includes("isTemplate") ? { isTemplate: a.isTemplate } : {}), pullRequest: a.pr } } });
+const out = x === "api" ? (y === "user" ? "alice" : y === "graphql" ? graphql() : null) : y === "view" ? view() : y === "diff" ? a.diff : y === "list" ? "[]" : null;
 if (out === null) process.exit(1);
 process.stdout.write(out);
 `,
@@ -1829,26 +1839,40 @@ process.stdout.write(out);
   try {
     const out = await compute(parseArgs(["7", "--project-path", "g/p", "--skip-ticket"]), repo);
     if (out.reviewDir) cleanupReviewDir(out.reviewDir.path);
+    assert.equal(out.hardHalt, null);
     return out;
   } finally {
     process.env.PATH = before;
   }
 }
+const MANIFEST = { ".slipway/manifest.json": "{}\n" };
+const details = (o: FeatureOutput) => o.readiness.blockers.map((b) => `${b.check}: ${b.detail}`);
 
 test("compute: whether the PR's checks are slipway's is read from the base commit, never from the PR's own files", async () => {
-  const mark = { "process/cold-review.md": "# Cold review\n" };
-  const detail = (o: FeatureOutput) => o.readiness.blockers.filter((b) => b.check === "checks").map((b) => b.detail);
-  // The PR deletes the marker: the base still has it, so the missing verify still blocks.
-  const removed = await computeWith(mark, { "process/cold-review.md": null });
-  assert.equal(removed.hardHalt, null);
-  assert.equal(removed.slipway.present, true);
-  assert.deepEqual(detail(removed), ["not passed on the head commit: verify"]);
+  // The PR deletes the manifest: the base still has it, so the missing verify still blocks.
+  const removed = await computeWith(MANIFEST, { ".slipway/manifest.json": null });
+  assert.deepEqual(details(removed), ["checks: not passed on the head commit: verify"]);
   assert.equal(removed.readiness.passed, false);
-  // The PR adds the marker: the base has none, so the names are not slipway's to ask for.
-  const added = await computeWith({}, mark);
-  assert.equal(added.hardHalt, null);
-  assert.equal(added.slipway.present, false);
-  assert.deepEqual(detail(added), []);
+  // The PR adds the manifest: the base has none, so the names are not slipway's to ask for.
+  assert.deepEqual(details(await computeWith({}, MANIFEST)), []);
+});
+
+test("compute: slipway's checks are asked for on slipway and a project on it, not wherever a milestones folder is", async () => {
+  const other = await computeWith({ "docs/milestones/q3.md": "# Q3\n" }, {});
+  assert.equal(other.slipway.present, true);
+  assert.deepEqual(details(other), []);
+  const own = { "dev/skill-configuration.md": "# Skills\n" };
+  assert.deepEqual(details(await computeWith(own, {}, { isTemplate: true })), [], "slipway itself, a template");
+  assert.deepEqual(details(await computeWith(own, {}, { isTemplate: true, view: { statusCheckRollup: [] } })), ["checks: not passed on the head commit: meta"]);
+});
+
+test("compute: the head's checks and the review decision reach readiness, and a refusal to give the checks stops no review", async () => {
+  const both = { statusCheckRollup: [ran("meta"), ran("verify")] };
+  assert.deepEqual(details(await computeWith(MANIFEST, {}, { view: both })), []);
+  assert.deepEqual(details(await computeWith(MANIFEST, {}, { view: { ...both, mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" } })), []);
+  assert.equal(details(await computeWith(MANIFEST, {}, { view: { ...both, mergeStateStatus: "BLOCKED" } })).length, 1);
+  assert.match(details(await computeWith(MANIFEST, {}, { view: both, refuse: true })).join(), /^checks: could not read which checks ran on the head commit/);
+  assert.deepEqual(details(await computeWith({}, {}, { refuse: true })), []);
 });
 
 test("gitSlipwayReader: never follows a committed symlink", () => {

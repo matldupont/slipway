@@ -95,8 +95,9 @@ Numbers:
 
 New: `ci/checks/lib/plan.mjs`, the planner. Nothing today ranks what status owes, judges whether two pieces of
 work collide, or tells the owner's work from an agent's: work-order judges collision for milestone issues only, and
-status not at all. `ci/checks/lib/github-state.mjs`, the read of the owner's open pull requests and branches, and
-`ci/checks/lib/github-lines.mjs`, which turns that read into status's lines and the plan's inputs:
+status not at all. `ci/checks/lib/github-state.mjs`, the read of the owner's open pull requests and branches,
+`ci/checks/lib/github-lines.mjs`, which turns that read into status's lines and the plan's inputs, and
+`ci/checks/lib/head-checks.mjs`, which says whether the needed checks passed on a head commit:
 work-order reads the issues of milestone items and which pull request names each, never a pull request's
 readiness, checks or changed files, nor a branch.
 
@@ -796,7 +797,7 @@ paths). Against that:
   repository; the GraphQL query takes every value as a variable; a blob expression is a 40-hex commit id and a path
   that passes a safe-character pattern and `SPEC_PATH` or the review path pattern.
 - **Bounded.** One 5-second budget, a killed child, at most three calls, 100 of the owner's pull requests, 100 files
-  and 20 blobs each, the bodies of 20 closing issues each, 100 of everyone's pull requests for two fields, 100 remote branches, lines cut at 500 characters
+  and 20 blobs each, the bodies of 20 closing issues each, 100 checks on each head commit, 100 of everyone's pull requests for two fields, 100 remote branches, lines cut at 500 characters
   before any pattern, every pattern anchored or bounded. A slow or hostile answer costs the session five seconds and the GitHub lines, never the hook.
 - **No gate reads it.** The read never starts under `CI`, a fixed test clock or `--refresh`, and the offline test of §9
   holds that, so nothing on GitHub can turn a gate green.
@@ -808,6 +809,13 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 
 - The merge line looks for `meta` and `verify` alone. Status does not say when another required check, `prose`, `pr-body` or a
   project's own, has not reported. With branch protection on, GitHub holds that merge.
+- The needed checks are matched by name. A project that renames the `verify` job sees "Do not merge" on every ready,
+  green pull request (AR-4 of the 0.16 review).
+- The "Do not merge" line is the owner's, though an agent can re-run CI (AR-5 of the 0.16 review).
+- A `gh` token that may not read checks fails the whole read, so status prints its not-read line and no other GitHub line.
+- 0.16's Acceptance cases take a repository that is no template, `meta` passed, and a pull request that closes no issue of the
+  milestone: one that does can have its line under In parallel (AR-3 of the 0.16 review). 0.16 does not take in the lesson
+  reviews of #741, which a later version still owes (AR-1).
 - Offline, status cannot name the next ticket, and an agent main step with unknown files offers no file-writing
   thing beside it. Offline picks carry a sentence saying open pull requests were not read. The Next line says GitHub
   was not read.
@@ -1263,3 +1271,6 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
   `**Then:**` line under it. The planner (§3) is unchanged, and status passes it that step with the owner busy.
 - 2026-12-25 · MODIFIED · 0.16 (#871): the merge line needs a successful `meta` and `verify` on the pull request's head commit
   (§5, §6), and two more `merge` rows say what to do without one, or when status could not read which checks ran.
+- 2026-12-25 · REVIEWED · 0.16 (`docs/reviews/2026-12-25-parallel-plan-0.16.md`): no change to the Contract, Acceptance or
+  Verify. The sentinel test plants a check name and Threat model names the 100 checks (AR-2), Fit names `head-checks.mjs`
+  (AR-6), and AR-1 and AR-3 to AR-5 are in Known limitations. AR-6's two wording points in the Contract wait for its next version.
