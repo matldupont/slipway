@@ -24,6 +24,7 @@ truth — no parallel schema in the prose.
     "projectPath": "owner/repo",
     "mergeStateStatus": "CLEAN",
     "mergeable": "MERGEABLE",
+    "reviewDecision": "",
     "draft": false
   },
   "ticket": {                                // null when not resolved
@@ -148,6 +149,11 @@ truth — no parallel schema in the prose.
   already resolves which checks are actually required via branch
   protection — non-required checks (a purely informational workflow, a
   third-party bot) are dropped, not just deprioritized.
+- **`readiness.blockers` can name a check `checks` does not.** On a slipway
+  project, a ready PR needs a successful `meta` and `verify` on its head
+  commit (`meta` alone on a template repository). One with no such run, or a
+  list GitHub did not give, is a `checks` blocker. `mergeable` carries
+  `mergeStateStatus=BLOCKED` when nothing else the review read explains it.
 
 ## `ticketLookupFailure` shape
 
