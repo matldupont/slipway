@@ -185,7 +185,16 @@ export function fromGitHub(data, { cur, itemOf = new Map(), owes = new Set(), aw
     const closesLeaf = p.closes.some((n) => openLeaf.has(n));
     const blocks = closesLeaf ? { rank: 1, words: CLOSING } : { rank: 5, words: NOTHING };
     if (p.closesMore) blocks.words = `${blocks.words}, and more`;
-    if (!p.draft && p.rollup === 'green' && p.mergeable && !p.changesRequested) things.push(owe('merge', { key: `merge:${p.n}`, ...blocks }, `Merge #${p.n} yourself. It is ready and its checks are green. An agent asks you and never merges it.`));
+    // Green covers only the checks that reported, so the merge line also needs each needed check passed on the head commit.
+    if (!p.draft && p.rollup === 'green' && p.mergeable && !p.changesRequested) {
+      const left = Array.isArray(p.notPassed) ? p.notPassed : null;
+      const text = left === null
+        ? `Check on GitHub that every required check passed on #${p.n} before you merge it. Status could not read which checks ran.`
+        : left.length
+          ? `Do not merge #${p.n} yet: ${left.map((c) => `\`${c}\``).join(' and ')} ${left.length > 1 ? 'have' : 'has'} not passed on its head commit. Re-run all jobs of its CI run, or push a commit.`
+          : `Merge #${p.n} yourself. It is ready and its checks are green. An agent asks you and never merges it.`;
+      things.push(owe('merge', { key: `merge:${p.n}`, ...blocks }, text));
+    }
     if (!p.draft && p.rollup === 'red') things.push({ ...owe('red-check', { key: `red-check:${p.n}`, files: p.held, ...blocks }, `Look at the red check on #${p.n}. It is marked ready and a check failed.`), self: `pr:${p.n}` });
     for (const o of p.owed) {
       const fid = typeof o.fid === 'string' && F_ID.test(o.fid) ? o.fid : 'the doc';
