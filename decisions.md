@@ -1970,6 +1970,15 @@ cost. One change could run it four times: on its draft, on its ready pull reques
 - **The 1-core runner stops a job at 15 minutes.** slipway's own `meta` runs its test suites and stays on
   `ubuntu-latest`, which is free for a public repository.
 
+## D-069 — The fast, standard and strongest tiers move to Haiku 5.5, Sonnet 5.6 and Opus 5.6 *(decided 2026-12-23)*
+
+Three rows of `process/designation.md` → Models change. The discovery row does not. The owner was asked whether #833
+should cover all three rows, so the table changes once, after prices and effort settings are confirmed on Anthropic's
+pages. The answer: "Yes, all three". Anthropic's pages were read on 2026-12-25, and #833's pull request links them.
+
+- **A row waits** when a page shows a price or an effort setting that does not fit its tier. None did.
+- **Issues already filed** keep the model named on the day they were filed.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,
