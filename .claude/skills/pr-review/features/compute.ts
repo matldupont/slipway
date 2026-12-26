@@ -45,7 +45,8 @@
  *   - `gh` (authenticated) and `git` on PATH
  *   - Node 22.18+ (it strips the types) OR bun
  *   - No npm/bun runtime dependencies: Node stdlib, and slipway's own
- *     ci/checks/lib/report.mjs (its escape), which ships beside this skill
+ *     ci/checks/lib/report.mjs (its escape) and ci/checks/lib/head-checks.mjs
+ *     (which checks passed on the head), which ship beside this skill
  */
 
 import { execFileSync } from "node:child_process";
@@ -63,6 +64,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { notPassed } from "../../../../ci/checks/lib/head-checks.mjs";
 import { escapeControl } from "../../../../ci/checks/lib/report.mjs";
 
 // ============================================================================
@@ -87,7 +89,26 @@ export interface PRMetadata {
   mergeStateStatus: string;
   /** GitHub's mergeable: MERGEABLE | CONFLICTING | UNKNOWN. */
   mergeable: string;
+  /** GitHub's reviewDecision: APPROVED | CHANGES_REQUESTED | REVIEW_REQUIRED, or "" when no review is asked for. */
+  reviewDecision: string;
   draft: boolean;
+}
+
+/** A check run on the PR's head commit, as `gh pr view --json statusCheckRollup` gives it. */
+export interface HeadCheck {
+  name?: string;
+  conclusion?: string | null;
+  startedAt?: string | null;
+}
+
+/** What decides whether slipway's own checks passed on the head commit. */
+export interface HeadChecks {
+  /** Whether the base commit is slipway's or a project's on it (`onSlipway`); only there are the checks known by name. */
+  slipway: boolean;
+  /** null when GitHub did not give them. */
+  contexts: HeadCheck[] | null;
+  /** The repository's isTemplate; null when GitHub did not say. */
+  template: boolean | null;
 }
 
 /**
@@ -687,6 +708,8 @@ interface RawPR {
   isDraft?: boolean;
   mergeable?: string;
   mergeStateStatus?: string;
+  reviewDecision?: string | null;
+  statusCheckRollup?: HeadCheck[] | null;
 }
 
 /**
@@ -707,18 +730,22 @@ function ghRepoArgs(prRef: string | null, projectPath: string | null): string[] 
 export function fetchPRMetadata(
   prRef: string | null,
   projectPath: string | null,
-): PRMetadata | null {
+): { meta: PRMetadata; headChecks: HeadCheck[] | null } | null {
   const args = ["pr", "view"];
   if (prRef !== null) args.push(prRef);
-  args.push(...ghRepoArgs(prRef, projectPath));
-  args.push(
-    "--json",
-    "number,url,title,body,headRefName,baseRefName,headRefOid,baseRefOid,author,isDraft,mergeable,mergeStateStatus",
-  );
+  args.push(...ghRepoArgs(prRef, projectPath), "--json");
+  const fields =
+    "number,url,title,body,headRefName,baseRefName,headRefOid,baseRefOid,author,isDraft,mergeable,mergeStateStatus,reviewDecision";
 
   let raw: string;
   try {
-    raw = runGh(args);
+    try {
+      raw = runGh([...args, `${fields},statusCheckRollup`]);
+    } catch (err) {
+      if (err instanceof GhNotFoundError) throw err;
+      // A token may read the PR and not its checks: ask again without them, so the review goes on with the checks unread.
+      raw = runGh([...args, fields]);
+    }
   } catch (err) {
     if (err instanceof GhNotFoundError) return null;
     throw new Error(
@@ -731,7 +758,7 @@ export function fetchPRMetadata(
   } catch {
     throw new Error("gh pr view returned non-JSON");
   }
-  return {
+  const meta: PRMetadata = {
     number: parsed.number,
     url: parsed.url,
     title: parsed.title,
@@ -744,8 +771,10 @@ export function fetchPRMetadata(
     projectPath: projectPath ?? projectPathFromUrl(parsed.url) ?? "unknown/unknown",
     mergeStateStatus: parsed.mergeStateStatus ?? "UNKNOWN",
     mergeable: parsed.mergeable ?? "UNKNOWN",
+    reviewDecision: parsed.reviewDecision ?? "",
     draft: parsed.isDraft ?? false,
   };
+  return { meta, headChecks: Array.isArray(parsed.statusCheckRollup) ? parsed.statusCheckRollup : null };
 }
 
 // ============================================================================
@@ -1486,11 +1515,25 @@ function descriptionHasSubstance(description: string): boolean {
   return DESCRIPTION_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
+/**
+ * Why slipway's own checks do not count as passed on the head commit, or null.
+ * `gh pr checks --required` lists only checks that reported, so one that never
+ * ran is read from the head's own list. A draft has its own blocker.
+ */
+function headChecksDetail(meta: PRMetadata, checks: RequiredChecksSummary, head: HeadChecks | null): string | null {
+  if (!head?.slipway || meta.draft) return null;
+  const left = notPassed(head.contexts, head.template);
+  if (left === null) return "could not read which checks ran on the head commit: look at the PR's checks on GitHub";
+  const missing = left.filter((name) => !checks.failing.includes(name) && !checks.pending.includes(name));
+  return missing.length > 0 ? `not passed on the head commit: ${missing.join(", ")}` : null;
+}
+
 export function computeReadiness(
   meta: PRMetadata,
   ticket: IssueTicket | null,
   unresolvedThreads: UnresolvedThread[],
   checks: RequiredChecksSummary,
+  head: HeadChecks | null = null,
 ): ReadinessSignals {
   const blockers: ReadinessBlocker[] = [];
 
@@ -1502,15 +1545,13 @@ export function computeReadiness(
     });
   }
 
-  if (checks.failing.length > 0 || checks.pending.length > 0) {
-    blockers.push({
-      check: "checks",
-      severity: "HIGH",
-      detail:
-        (checks.failing.length > 0 ? `failing: ${checks.failing.join(", ")}` : "") +
-        (checks.failing.length > 0 && checks.pending.length > 0 ? "; " : "") +
-        (checks.pending.length > 0 ? `pending: ${checks.pending.join(", ")}` : ""),
-    });
+  const checksDetail = [
+    checks.failing.length > 0 ? `failing: ${checks.failing.join(", ")}` : null,
+    checks.pending.length > 0 ? `pending: ${checks.pending.join(", ")}` : null,
+    headChecksDetail(meta, checks, head),
+  ].filter((d) => d !== null);
+  if (checksDetail.length > 0) {
+    blockers.push({ check: "checks", severity: "HIGH", detail: checksDetail.join("; ") });
   }
 
   if (meta.draft) {
@@ -1537,6 +1578,17 @@ export function computeReadiness(
       detail: `${unresolvedThreads.length} unresolved review thread(s): ${unresolvedThreads
         .map((t) => `@${t.author}`)
         .join(", ")}`,
+    });
+  }
+
+  // GitHub says the merge is blocked and nothing above, nor a review still owed, says why: name the state, never a cause.
+  const explained =
+    blockers.some((b) => b.check !== "description") || ["REVIEW_REQUIRED", "CHANGES_REQUESTED"].includes(meta.reviewDecision);
+  if (meta.mergeStateStatus === "BLOCKED" && !explained) {
+    blockers.push({
+      check: "mergeable",
+      severity: "HIGH",
+      detail: "mergeStateStatus=BLOCKED, and nothing this review read says why: look at the PR on GitHub",
     });
   }
 
@@ -1741,6 +1793,7 @@ export function detectHardHalt(
 const REVIEW_THREADS_QUERY = `
   query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
     repository(owner: $owner, name: $repo) {
+      isTemplate
       pullRequest(number: $number) {
         closingIssuesReferences(first: 10) {
           nodes { number repository { nameWithOwner } }
@@ -1763,6 +1816,7 @@ const REVIEW_THREADS_QUERY = `
 interface ReviewThreadsPage {
   data?: {
     repository?: {
+      isTemplate?: boolean;
       pullRequest?: {
         closingIssuesReferences?: { nodes: ClosingIssueRef[] };
         reviewThreads?: {
@@ -1775,15 +1829,16 @@ interface ReviewThreadsPage {
 }
 
 /**
- * Fetches review threads (paginated) and closing-issue references in one
- * GraphQL query per page. `gh pr view --json` doesn't expose thread
+ * Fetches review threads (paginated), closing-issue references and whether
+ * the repository is a template, in one GraphQL query per page. `gh pr view --json` doesn't expose thread
  * resolution state, so this goes straight at the API.
  */
 export function fetchReviewThreadsAndClosingIssues(
   owner: string,
   repo: string,
   number: number,
-): { threads: RawReviewThread[]; closingIssues: ClosingIssueRef[] } {
+): { threads: RawReviewThread[]; closingIssues: ClosingIssueRef[]; isTemplate: boolean | null } {
+  let isTemplate: boolean | null = null;
   const threads: RawReviewThread[] = [];
   let closingIssues: ClosingIssueRef[] = [];
   let cursor: string | null = null;
@@ -1815,14 +1870,17 @@ export function fetchReviewThreadsAndClosingIssues(
     }
     const pr = parsed.data?.repository?.pullRequest;
     if (!pr) break;
-    if (page === 0) closingIssues = pr.closingIssuesReferences?.nodes ?? [];
+    if (page === 0) {
+      closingIssues = pr.closingIssuesReferences?.nodes ?? [];
+      isTemplate = parsed.data?.repository?.isTemplate ?? null;
+    }
     threads.push(...(pr.reviewThreads?.nodes ?? []));
     const pageInfo = pr.reviewThreads?.pageInfo;
     cursor = pageInfo?.hasNextPage ? pageInfo.endCursor : null;
     page++;
   } while (cursor && page < MAX_PAGES);
 
-  return { threads, closingIssues };
+  return { threads, closingIssues, isTemplate };
 }
 
 interface RawRequiredCheck {
@@ -2002,6 +2060,15 @@ export function fetchCommit(repoRoot: string, sha: string): string | null {
 }
 
 /**
+ * Whether a commit is a project on slipway, or slipway itself: the files
+ * SKILL.md's Configuration tells them by. `present` below is wider, since any
+ * repository can hold a milestones folder, and must not ask for slipway's checks.
+ */
+export function onSlipway(reader: SlipwayReader | null): boolean {
+  return [".slipway/manifest.json", "dev/skill-configuration.md"].some((rel) => (reader?.read(rel) ?? null) !== null);
+}
+
+/**
  * Reads slipway-repo context through `source`: the PR's base commit in
  * normal use (`gitSlipwayReader`), a directory in tests. Every marker is
  * optional — a repo without them gets `present: false` and the skill
@@ -2062,10 +2129,11 @@ export async function compute(opts: CLIOptions, cwd?: string): Promise<FeatureOu
   const { prRef, projectPath } = resolvePRInput(opts.prInput, opts.projectPath, cwd);
   logVerbose(opts, `resolved ref=${prRef ?? "(current branch)"} in ${projectPath ?? "(cwd-detected)"}`);
 
-  const meta = fetchPRMetadata(prRef, projectPath);
-  if (meta === null) {
+  const fetched = fetchPRMetadata(prRef, projectPath);
+  if (fetched === null) {
     return prNotFoundOutput(prRef, projectPath, opts.tone);
   }
+  const { meta, headChecks } = fetched;
   logVerbose(opts, `fetched meta: ${meta.title} (${meta.sourceBranch} → ${meta.targetBranch})`);
 
   // Someone else's PR is never reviewed from its own checkout: there, the
@@ -2085,7 +2153,7 @@ export async function compute(opts: CLIOptions, cwd?: string): Promise<FeatureOu
   const inPrCheckout = isInPrCheckout(reviewMode, prRef, cwdHead, meta.headSha) || (comparison !== null && !comparison.matches);
 
   const [owner, repo] = meta.projectPath.split("/");
-  const { threads, closingIssues } = fetchReviewThreadsAndClosingIssues(owner, repo, meta.number);
+  const { threads, closingIssues, isTemplate } = fetchReviewThreadsAndClosingIssues(owner, repo, meta.number);
   const unresolved = extractUnresolvedThreads(threads);
 
   const { ticket, failure } = resolveIssueTicket(
@@ -2118,7 +2186,21 @@ export async function compute(opts: CLIOptions, cwd?: string): Promise<FeatureOu
   const requiredChecksRaw = fetchRequiredChecks(prRef ?? String(meta.number), meta.projectPath);
   const checks = summarizeRequiredChecks(requiredChecksRaw);
 
-  const readiness = computeReadiness(meta, ticket, unresolved, checks);
+  const baseReader = repoRoot && baseCommit ? gitSlipwayReader(repoRoot, baseCommit) : null;
+  const slipway = detectSlipwayContext(
+    baseReader,
+    meta.description,
+    diff,
+    opts.slipwayPaths,
+    baseCommit,
+  );
+  logVerbose(opts, `slipway: present=${slipway.present} lane=${slipway.lane ?? "none"}`);
+
+  const readiness = computeReadiness(meta, ticket, unresolved, checks, {
+    slipway: onSlipway(baseReader),
+    contexts: headChecks,
+    template: isTemplate,
+  });
   let hardHalt = detectHardHalt(meta, diff, diffFetchFailed, ticket);
 
   if (!hardHalt && inPrCheckout) {
@@ -2133,14 +2215,6 @@ export async function compute(opts: CLIOptions, cwd?: string): Promise<FeatureOu
     };
   }
   if (!hardHalt) hardHalt = commitHalt;
-  const slipway = detectSlipwayContext(
-    repoRoot && baseCommit ? gitSlipwayReader(repoRoot, baseCommit) : null,
-    meta.description,
-    diff,
-    opts.slipwayPaths,
-    baseCommit,
-  );
-  logVerbose(opts, `slipway: present=${slipway.present} lane=${slipway.lane ?? "none"}`);
 
   const headReviewed = resolveHeadReviewed(meta.headSha, headNow);
   if (headReviewed.moved) {

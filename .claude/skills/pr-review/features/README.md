@@ -48,10 +48,11 @@ failed"), and ties the skill to a specific host's MCP ecosystem. The script:
 
 ## Runtime
 
-No npm dependency: Node's stdlib, and the checks' escape in
-`ci/checks/lib/report.mjs`, which ships with the skill, so compute.ts runs
-from a checkout, never copied out on its own. No install step on a current
-Node — 22.18+ strips types natively:
+No npm dependency: Node's stdlib, the checks' escape in
+`ci/checks/lib/report.mjs`, and `ci/checks/lib/head-checks.mjs`, which says
+whether slipway's checks passed on the head. Both ship with the skill, so
+compute.ts runs from a checkout, never copied out on its own. No install step
+on a current Node — 22.18+ strips types natively:
 
 ```bash
 node /path/to/pr-review/features/compute.ts [<pr-url-or-number-or-branch>] [options]
@@ -231,6 +232,7 @@ there validates the shape.
     "projectPath": "owner/repo",
     "mergeStateStatus": "CLEAN",     // GitHub's mergeStateStatus
     "mergeable": "MERGEABLE",        // GitHub's mergeable
+    "reviewDecision": "",            // GitHub's reviewDecision; "" when no review is asked for
     "draft": false
   },
   "ticket": {

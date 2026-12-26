@@ -239,6 +239,15 @@ id. Most lessons are judgment, and saying so is the point. Each has a home L1 pr
 enforces. **Deferred work lives here too** (L-50 to L-60, L-64), so something fires when it has waited too
 long.
 
+### Lesson reviews
+
+A `prose` or `declined` lesson carries a review date. By then you, not an agent, say whether it still holds here.
+
+- **Notice:** `pnpm status` lists a review 30 days ahead, and once step 0 is done its **Next** line names it from 7 days ahead.
+- **Answer:** a `+<N>d` date takes an entry in `process/lesson-reviews.yaml`, as [the lessons'
+  README](process/lessons/README.md) shows. A fixed date takes a new date in the lesson. Slipway moves its own in a sync.
+- **No answer:** from that date every pull request fails `pnpm meta`, except on a fixed date that is slipway's.
+
 ### The check contract
 
 1. **Print the denominator.** "Nothing found" without saying what was examined is indistinguishable from
