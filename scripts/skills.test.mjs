@@ -479,6 +479,16 @@ test('/bootstrap says the Stop hook blocks the first stop while verify:fast is r
   assert.match(text, /blocks the first stop of a turn while `pnpm verify:fast` is red, and a second stop ends the turn red, with the agent asked to say what is failing/, 'bootstrap must say what the hook blocks and what a second stop does');
 });
 
+// #870: `verify` skips a draft (D-068), so probe 3 reads its result on a ready pull request, and only a `verify` that ran counts.
+test('/bootstrap probe 3 marks the pull request ready before it reads verify, and expects the conclusion failure', () => {
+  const rows = read(skillPath('bootstrap')).split('\n').filter((l) => l.startsWith('| 3 |'));
+  assert.equal(rows.length, 1, 'bootstrap must have one probe 3 row');
+  const [, , probe, expect] = rows[0].split('|').map((c) => c.trim());
+  assert.match(probe, /PR marked ready for review \(`verify` skips a draft\); read the result once `verify` has finished on its head commit$/, 'probe 3 must mark the pull request ready, then read verify on its head commit');
+  assert.doesNotMatch(probe, /draft PR/, 'probe 3 must not read its result on a draft');
+  assert.match(expect, /^`verify` with the conclusion `failure`, merge blocked\. No check named `verify`, or one still waiting, is a probe not run$/, 'a verify that did not run must not count as probe 3 passing');
+});
+
 // One stop rule (L-68): the round cap, the cluster signal and the bar live in /work-ticket; cold-review.md
 // points there, and neither file tells an agent to write a threat model the skill forbids.
 test('process/cold-review.md and work-ticket give one answer to "does another round run?"', () => {
