@@ -8,6 +8,9 @@ import { spawnSync } from 'node:child_process';
 const BOUND = 8;
 const ROUNDS = 3;
 const MOST_ROUNDS = 15;
+const SAMPLE_MS = 10;
+// The most reads in one sample, for a reader the timer can hardly see.
+const MOST_READS = 2_000;
 // No further round once the samples have taken this much CPU time: a quadratic reader goes red in seconds, not minutes.
 const MOST_MS = 20_000;
 
@@ -28,29 +31,42 @@ export function childMs(args, options = {}) {
   return { ...r, ms: Number(ms) };
 }
 
-// `small` and `large` each read their input once, at size n and 4n, and return the CPU time it took in ms. One
-// sample is 4 reads at n against 1 read at 4n, so both cost a linear reader the same time and a busy machine gets
-// the same chance to slow either. The samples alternate, and the lowest of each is kept: load only adds time.
-// Further rounds run only while the growth is still over the bound; a quadratic reader's lowest samples are 16
-// times apart, so more of them do not bring it under. A sample under a millisecond counts as one.
+// One sample: `read()` again and again until the reads have taken SAMPLE_MS of CPU time, as the mean time of one. A
+// reader that takes microseconds is so read well clear of the timer's noise, and one that takes longer than a sample
+// is read once.
+function sample(read) {
+  let total = 0;
+  let count = 0;
+  while (total < SAMPLE_MS && count < MOST_READS) {
+    total += read();
+    count++;
+  }
+  return { each: total / count, total };
+}
+
+// `small` and `large` each read their input once, at size n and 4n, and return the CPU time it took in ms. Both
+// samples cover the same CPU time, so a busy machine gets the same chance to slow either. The samples alternate, and
+// the lowest of each is kept: load only adds time. Further rounds run only while the growth is still over the bound; a
+// quadratic reader's lowest samples are 16 times apart, so more of them do not bring it under.
 function growth(small, large) {
-  let four = Infinity;
-  let one = Infinity;
+  const lowest = { small: Infinity, large: Infinity };
   let spent = 0;
-  const grew = () => (4 * one) / Math.max(1, four);
+  const grew = () => lowest.large / lowest.small;
   for (let round = 1; round <= MOST_ROUNDS; round++) {
-    const samples = [small() + small() + small() + small(), large()];
-    four = Math.min(four, samples[0]);
-    one = Math.min(one, samples[1]);
-    spent += samples[0] + samples[1];
+    for (const [size, read] of [['small', small], ['large', large]]) {
+      const { each, total } = sample(read);
+      lowest[size] = Math.min(lowest[size], each);
+      spent += total;
+    }
     if (round >= ROUNDS && (grew() < BOUND || spent > MOST_MS)) break;
   }
-  return grew();
+  return { times: grew(), ...lowest };
 }
 
 export function assertGrowth(what, small, large) {
   const g = growth(small, large);
-  assert.ok(g < BOUND, `${what}: grew ${g.toFixed(1)} times from n to 4n, at or over ${BOUND}`);
+  const ms = (x) => `${x.toPrecision(3)} ms`;
+  assert.ok(g.times < BOUND, `${what}: grew ${g.times.toFixed(1)} times from n to 4n (${ms(g.small)} to ${ms(g.large)} a read), at or over ${BOUND}`);
 }
 
 // The usual case: `make(n)` builds an input of size n, and `read(input)` is what is measured. Every read gets an input
