@@ -97,7 +97,7 @@ as not run, never as passed.
 
 | # | Probe | Expect | Clean up |
 |---|---|---|---|
-| 3 | a throwaway branch with a failing test, pushed, PR marked ready for review (`verify` skips a draft); read the result once `verify` has finished on its head commit | `verify` with the conclusion `failure` and the failing test named in its log, merge blocked. No check named `verify`, one still waiting, or one whose log does not name the test is a probe not run | close PR, delete branch |
+| 3 | a throwaway branch with a failing test, pushed, PR marked ready for review (`verify` skips a draft); read the result once `verify` has finished on its head commit | `verify` with the conclusion `failure` and that test reported as failed in its log, merge blocked. A green `verify` is a failed probe. Any other `verify`, a `failure` that does not report that test included, or none at all, is a probe not run | close PR, delete branch |
 | 4 | temporarily empty the bootstrap PR's `## Verification` | `pr-body` red | restore the body, re-run |
 | 7 | `gh issue create` with free prose (the intake hook will remind you — that is the probe too) | `needs-shape` label | close the issue |
 
