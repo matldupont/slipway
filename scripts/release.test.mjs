@@ -197,7 +197,7 @@ test('ci.yml keeps what W1 does not read: both triggers, main, ID2 first, N1 bef
   broken('      pull-requests: read\n', '      pull-requests: write\n', /exactly contents: read and pull-requests: read/);
   broken('permissions:\n  contents: read\n', 'permissions:\n  contents: read\n  pull-requests: read\n', /to every job/);
   broken('permissions:\n  contents: read\n', 'permissions: read-all\n', /to every job/);
-  broken('    name: verify\n', '    name: verify\n    permissions:\n      pull-requests: read\n', /verify job holds/);
+  broken('\n  verify:\n', '\n  verify:\n    permissions:\n      pull-requests: read\n', /verify job holds/);
   broken('  pull_request:\n', '', /does not run on pull requests/);
   broken('    branches: [main]', '    branches: [release]', /does not run on a push to main/);
 });

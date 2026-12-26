@@ -1961,12 +1961,19 @@ The design points under the two answers were settled by the orchestrator session
 `ubuntu-slim`. The owner decided it after a review of the Actions bill, where one project's `verify` was the largest
 cost. One change could run it four times: on its draft, on its ready pull request, on `main` and in the deploy.
 
-- **What still holds.** Marking a pull request ready starts `verify`, and a re-run of a draft-era run is judged as ready,
-  so a skipped job is never the last word on a commit that can merge. `meta` and `prose` run on both triggers. The
-  deploy runs `pnpm verify` on the tree it ships (L-53, D-013).
+- **What still holds.** Marking a pull request ready starts `verify`, and a re-run of a draft-era run is judged as ready.
+  `meta` and `prose` run on both triggers. The deploy runs `pnpm verify` on the tree it ships (L-53, D-013).
+- **Only a run reports `verify`** *(added 2026-12-24, #868)*. When the job is skipped, GitHub lists it under the text of its
+  name expression, never as `verify`. So the required check waits until `verify` has run on that commit. Branch
+  protection keeps the same name.
+- **Limit.** If nothing starts the ready run, `verify` keeps waiting. That happens when a workflow marks the pull request
+  ready with its own `GITHUB_TOKEN`. Re-run the draft's CI run or push a commit.
+- **Limit, for a draft open before this change.** A commit whose CI ran before it keeps its earlier `verify` result. Update
+  the draft's branch from `main` and push, so its head is a new commit, then mark it ready.
 - **Cost, accepted.** A project with no deploy workflow, or a push its deploy skips, has no `verify` on `main`. Without
   branch protection, a direct push to `main` is then not verified. Without "up to date before merging", two pull requests
-  green apart can be red together. The deploy is where that shows.
+  green apart can be red together. The deploy is where that shows. A draft and a push to `main` list the
+  skipped job under the text of its name expression.
 - **The 1-core runner stops a job at 15 minutes.** slipway's own `meta` runs its test suites and stays on
   `ubuntu-latest`, which is free for a public repository.
 

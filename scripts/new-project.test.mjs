@@ -370,11 +370,12 @@ test('main is protected with meta, verify, pr-body and prose, each a job a shipp
   assert.deepEqual(required, ['meta', 'verify', 'pr-body', 'prose']);
 
   // A required check no job reports would hold every merge as pending: each is a job, by its name or id, of a shipped
-  // workflow that runs on pull_request.
+  // workflow that runs on pull_request. A name written `${{ <runs> && 'x' || 'y' }}` is x when the job runs (D-068).
   const jobs = shippedPaths(SRC, rules).filter((p) => /^\.github\/workflows\/[^/]+\.yml$/.test(p))
     .map((p) => readWorkflow(readFileSync(join(SRC, p), 'utf8')).root)
     .filter((w) => w.entries.get('on')?.entries?.has('pull_request'))
-    .flatMap((w) => [...w.entries.get('jobs').entries].map(([id, job]) => job.entries.get('name')?.value ?? id));
+    .flatMap((w) => [...w.entries.get('jobs').entries].map(([id, job]) => job.entries.get('name')?.value ?? id))
+    .map((name) => /^\$\{\{ .* && '([^']+)' \|\| '[^']+' \}\}$/.exec(name)?.[1] ?? name);
   for (const c of required) assert.ok(jobs.includes(c), `no shipped workflow runs a job named ${c} on a pull request: ${jobs}`);
   const list = required.map((c) => `\`${c}\``).join(', ');
   assert.ok(readFileSync(join(SRC, 'BOOTSTRAP.md'), 'utf8').includes(`required checks ${list};`), `BOOTSTRAP.md names ${list}`);
