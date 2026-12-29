@@ -10,6 +10,7 @@
 //   node ci/status.mjs --hook [root]     SessionStart hook output: the same text as context, and STATE.md rewritten; reads GitHub
 //   node ci/status.mjs --online [root]   print, reading GitHub as the hook does (pnpm status)
 //   node ci/status.mjs --refresh [root]  the Stop hook's call: rewrite STATE.md, print nothing, cut off after 20 s
+//   node ci/status.mjs --plan [root]     the work-order page's call: plan from the read on stdin and print it as JSON
 //
 // Free text a document carries (a risk's assumption and a decision's title in a line, a Contents item, a [NEEDS CLARIFICATION] or
 // [PARKED] marker) is quoted through excerpt(): one line, cut at a word, unsafe characters dropped, in double
@@ -21,6 +22,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import { today as localToday } from './checks/lib/clock.mjs';
 import { unfilledRows } from './checks/lib/agent-rows.mjs';
@@ -33,11 +35,11 @@ import { openQuestions, questionDeadlines, readDocs } from './checks/lib/open-qu
 import { designBefore, hasAccessibilityLine } from './checks/lib/design.mjs';
 import { frontEnd } from './checks/lib/frame.mjs';
 import { frontmatter } from './checks/lib/frontmatter.mjs';
-import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
+import { fromGitHub, githubLine, holdsClaim, itemWaits, localBranches, notReadThing, parseRead, readOnline, shouldRead } from './checks/lib/github-lines.mjs';
 import { dueDate, latestReviews, readLessonReviews, RELATIVE, REVIEWS, slipwayLessons, slipwaysDate } from './checks/lib/lessons.mjs';
 import { isTemplate, MANIFEST, NOT_A_FILE, OVERRIDES, readManifest, readProjectFile, sha256 } from './checks/lib/manifest.mjs';
 import { section } from './checks/lib/markdown.mjs';
-import { appetiteClock, compareMilestones, contents, marker, MILESTONE_ID, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, moved, oddId, owing, parseAppetite, readMilestones, started } from './checks/lib/milestones.mjs';
+import { appetiteClock, compareMilestones, contents, marker, MILESTONE_ID, MILESTONE_KINDS, MILESTONE_STATUSES, milestoneId, moved, oddId, owing, parseAppetite, readableItems, readMilestones, started } from './checks/lib/milestones.mjs';
 import { KINDS, line as lineOf, RED, RED_RESULT, thing } from './checks/lib/owed.mjs';
 import { plan } from './checks/lib/plan.mjs';
 import { milestonesNamed, readRegister, readsPrior, untrackedSevere } from './checks/lib/register.mjs';
@@ -49,6 +51,29 @@ import { stepLines, STEPS, whoLine } from './checks/lib/steps.mjs';
 import { discoverWorkspace } from './checks/lib/workspace.mjs';
 
 const args = process.argv.slice(2);
+// --plan is the work-order page's mode (F-17 §5): the page pipes in the GitHub read it made, and status prints its plan
+// from it as one line of JSON. It never reads GitHub and never writes STATE.md. With another mode's flag it exits 2 and
+// prints nothing; without a read it can use it exits 1 with fixed words and no plan, never the offline one.
+const PLAN = args.includes('--plan');
+const noPlan = () => {
+  process.stderr.write('status: --plan found no GitHub read it can use on stdin\n');
+  process.exit(1);
+};
+let piped = null;
+// What a piped read must hold: these lists, `remote`, `branchesMore` and the four counts. Values inside them are taken as
+// the read's child wrote them. Stdin only: the session-start read is taken as it always was.
+const wholeRead = (d) => ['items', 'leaves', 'prs', 'shaped'].every((k) => Array.isArray(d[k]))
+  && d.remote !== null && typeof d.remote === 'object' && !Array.isArray(d.remote)
+  && typeof d.branchesMore === 'boolean'
+  && ['mine', 'others', 'shapeMine', 'shapeOthers'].every((k) => Number.isSafeInteger(d.counts?.[k]));
+if (PLAN) {
+  if (['--hook', '--online', '--write', '--refresh', '--refresh-run'].some((a) => args.includes(a))) process.exit(2);
+  // A read of the wrong shape throws somewhere below: it ends the same way, ahead of report.mjs's handler, so no error
+  // text is printed.
+  process.prependListener('uncaughtException', noPlan);
+  piped = isatty(0) ? null : parseRead(readFileSync(0, 'utf8'));
+  if (piped?.state !== 'read' || !wholeRead(piped.data)) noPlan();
+}
 // The turn-end refresh runs before the gate inside the Stop hook's budget (#397): a read that never returns (a pipe left
 // where a file is read) is cut off after 20 s, and the hook goes on.
 const REFRESH_LIMIT_MS = 20_000;
@@ -429,8 +454,8 @@ const owingIssues = new Set(checkItems.map((c) => marker(c.item.text)).filter((m
 // The GitHub read (F-17 §5, D-050): once, on --hook and --online, for the plan only; never under CI, a fixed test clock or
 // the turn-end refresh. Its model holds numbers, validated ids and paths, and nothing it holds is printed but those.
 const ghWhen = shouldRead(args);
-const curItems = curContents.map((i) => ({ i, m: marker(i.text) })).filter(({ i, m }) => m && !m.repo && !i.text.trim().startsWith('<'));
-const gh = ghWhen.read && cur ? readOnline(root, curItems.map(({ m }) => m.issue)) : ghWhen.read ? readOnline(root, []) : { state: 'offline' };
+const curItems = readableItems(curContents);
+const gh = piped ?? (ghWhen.read && cur ? readOnline(root, curItems.map(({ m }) => m.issue)) : ghWhen.read ? readOnline(root, []) : { state: 'offline' });
 const online = gh.state === 'read'
   ? fromGitHub(gh.data, {
     cur: cur && MID.test(String(cur.id)) ? { id: cur.id } : null,
@@ -841,6 +866,11 @@ if (args.includes('--hook')) {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } }) + '\n');
 } else if (args.includes('--refresh-run')) {
   refresh();
+} else if (PLAN) {
+  // What the page renders: the Next line's step, the picks beside it in order, and the leaves as the planner took them.
+  const { text: step, who, issue, kind } = mainStep;
+  const picks = parallel.map((t) => ({ kind: t.kind, n: t.n, line: lineOf(t) }));
+  process.stdout.write(JSON.stringify({ reviews: reviewsFirst, main: { text: step, who, issue, kind }, shape: shapeItem, picks, leaves: online?.leaves ?? [] }) + '\n');
 } else {
   process.stdout.write(text + '\n');
   if (args.includes('--write')) writeState();

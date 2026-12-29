@@ -8,12 +8,13 @@
 // GitHub holds other people's text. Nothing of a title, a label, a branch name, a check or a body leaves this file: the
 // model holds numbers, booleans, validated ids and versions, and changed paths and the `Touches:` entries of the issues
 // a pull request closes, which status uses only for the overlap test and never prints (§7). Every line of text is cut at 500 characters before a pattern reads it, bar readCut(), which compares a Links part with and without the cut. Of a pull request
-// by anyone but the owner, two fields are read, for a count (#535's), and nothing else.
+// by anyone but the owner, two fields are read, for a count (#535's), and nothing else. The one exception is `text`, which
+// the work-order page asks for in its own process: each read issue's title and body, which the child never asks for.
 
 import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockerOf, realGh, settings, statusOf } from '../../work-order.mjs';
+import { blockerOf, realGh, settings, statusOf } from './gh.mjs';
 import { notPassed } from './head-checks.mjs';
 import { blockers, LINE_CAP as CAP_LINE, readCut, touches } from './issue-body.mjs';
 import { WHOLE } from './plan.mjs';
@@ -91,12 +92,13 @@ function graphql(gh, query, vars) {
 const LEAF = 'number state stateReason body closedByPullRequestsReferences(includeClosedPrs:false){totalCount}';
 const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number body repository{nameWithOwner}}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){totalCount nodes{... on CheckRun{name conclusion startedAt}}}}}}}}`;
 
-function call1(gh, repo, items) {
+function call1(gh, repo, items, text) {
   const [owner, name] = repo.split('/');
   const vars = { owner, name, mine: `repo:${repo} is:pr is:open author:@me`, shape: `repo:${repo} is:issue is:open label:needs-shape author:@me` };
   items.forEach((n) => (vars[`i${n}`] = n));
   const decl = ['$owner:String!', '$name:String!', '$mine:String!', '$shape:String!', ...items.map((n) => `$i${n}:Int!`)].join(',');
-  const aliases = items.map((n) => `i${n}:issue(number:$i${n}){${LEAF} subIssues(first:50){totalCount nodes{${LEAF} repository{nameWithOwner}}}}`).join(' ');
+  const leaf = text ? `title ${LEAF}` : LEAF;
+  const aliases = items.map((n) => `i${n}:issue(number:$i${n}){${leaf} subIssues(first:50){totalCount nodes{${leaf} repository{nameWithOwner}}}}`).join(' ');
   const q = `query(${decl}){viewer{login} mine:search(query:$mine,type:ISSUE,first:100){issueCount nodes{${PR}}} shaped:search(query:$shape,type:ISSUE,first:100){issueCount nodes{... on Issue{number}}} repository(owner:$owner,name:$name){isTemplate pullRequests(states:OPEN,first:100){totalCount nodes{isCrossRepository author{login}}} issues(states:OPEN,labels:["needs-shape"]){totalCount} refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){totalCount nodes{name target{... on Commit{committedDate}}}} ${aliases}}}`;
   return graphql(gh, q, vars);
 }
@@ -207,8 +209,9 @@ function reviews(gh, repo, prs, local) {
 }
 
 // The read. `items` are the active milestone's item issue numbers from this repository; `local` the reviews in this
-// checkout. Throws Fail on any failure; returns the model on success.
-export function readGitHub(root, gh, items = [], local = []) {
+// checkout. Throws Fail on any failure; returns the model on success. With `text`, the model also holds `text`: the
+// title and body of each read issue, by number.
+export function readGitHub(root, gh, items = [], local = [], { text = false } = {}) {
   let repo;
   try {
     repo = settings(root).repo;
@@ -216,7 +219,7 @@ export function readGitHub(root, gh, items = [], local = []) {
     throw new Fail('no-repo');
   }
   const asked = [...new Set(items)].filter(WHOLE);
-  const d = call1(gh, repo, asked);
+  const d = call1(gh, repo, asked, text);
   const viewer = d.viewer?.login;
   const mine = d.mine;
   const r = d.repository;
@@ -278,6 +281,7 @@ export function readGitHub(root, gh, items = [], local = []) {
     leaves,
     remote,
     branchesMore,
+    ...(text ? { text: new Map([...known].map(([n, x]) => [n, { title: String(x.title ?? ''), body: String(x.body ?? '') }])) } : {}),
   };
 }
 

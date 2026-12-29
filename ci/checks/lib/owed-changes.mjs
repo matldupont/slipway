@@ -21,7 +21,7 @@
 
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { realGh, settings } from '../../work-order.mjs';
+import { realGh, settings } from './gh.mjs';
 import { readFeatureFiles, visible } from './feature-docs.mjs';
 import { escapeControl, excerpt, EXIT } from './report.mjs';
 

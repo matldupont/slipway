@@ -11,6 +11,7 @@ import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { escapeHtml, escapeShown } from '../ci/checks/lib/html.mjs';
 import { collect, DEFAULT_PORT, keepFresh, parseArgs, realGh, render, serve } from '../ci/work-order.mjs';
+import { answer } from './fixtures/github-state/gh-stub.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = join(SRC, 'scripts', 'fixtures', 'work-order');
@@ -26,6 +27,10 @@ const tmp = () => {
   return d;
 };
 after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+// The full fixture outside any checkout, so the plan never reads this repository's branches as claims on its issues.
+const FULL = tmp();
+cpSync(join(FIX, 'full'), FULL, { recursive: true });
 
 // An issue body as the form renders it: every section holds a sentinel except the designation.
 const body = ({ blockedBy = 'none', touches, designation = 'mode: `regular` · model: `Sonnet 5` · effort: `medium`', place = 'x' } = {}) =>
@@ -53,36 +58,22 @@ const world = () => ({
     }),
     issue(16, { body: body({ touches: 'ci/b.mjs' }) }),
   ],
-  prs: [{ number: 20, isDraft: true, body: 'Closes #13\n\nSENTINEL-pr' }],
+  prs: [{ number: 20, isDraft: true, body: 'Closes #13\n\nSENTINEL-pr', closes: [13] }],
 });
 
-// `gh` from a world: the three calls of the contract, counted.
+// `gh` from a world, answered by the stub the status tests use (F-17 §5's calls), counted.
+const shared = (w) => ({ viewer: 'owner', issues: w.issues.map((i) => ({ ...i, subIssues: i.subIssues?.nodes })), mine: w.prs, others: w.others, pulls: w.pulls, refs: w.refs });
 function stub(w) {
   const calls = [];
   const gh = (args) => {
     calls.push(args);
-    if (args[0] === 'pr') return JSON.stringify(w.prs);
-    const q = args.find((a) => a.startsWith('query='));
-    const all = [...w.issues, ...w.issues.flatMap((i) => i.subIssues?.nodes ?? [])];
-    const repository = {};
-    for (const m of q.matchAll(/i(\d+):issue\(/g)) {
-      const i = all.find((x) => x.number === Number(m[1]));
-      repository[`i${m[1]}`] = i ? (q.includes('subIssues') ? i : { number: i.number, state: i.state, stateReason: i.stateReason }) : null;
-    }
-    // Blocked by numbers (#607): an issue, a pull request from w.pulls, or nothing.
-    for (const m of q.matchAll(/p(\d+):issueOrPullRequest/g)) {
-      const n = Number(m[1]);
-      const i = all.find((x) => x.number === n);
-      const pr = (w.pulls ?? []).find((x) => x.number === n);
-      repository[`p${n}`] = i ? { __typename: 'Issue', state: i.state, stateReason: i.stateReason } : pr ? { __typename: 'PullRequest', state: pr.state } : null;
-    }
-    return JSON.stringify({ data: { repository } });
+    return answer(shared(w), args).stdout;
   };
   gh.calls = calls;
   return gh;
 }
 
-const page = (w = world(), root = join(FIX, 'full')) => render(collect(root, stub(w)));
+const page = (w = world(), root = FULL) => render(collect(root, stub(w)));
 const between = (html, from, to) => html.split(from)[1]?.split(to)[0] ?? '';
 const nextOf = (html) => between(html, '<h2>Next</h2>', '<h2>Items</h2>');
 const text = (html) => html.replace(/<[^>]*>/g, '');
@@ -95,6 +86,7 @@ test('ready issues not overlapping work in progress are Next, in order; blocked 
   assert.doesNotMatch(next, /#14/);
   assert.match(next, /Shape item 4/);
   assert.match(next, /<code>\/log-feature M1#4<\/code>/);
+  assert.match(items(html), /<code>\/log-feature M1#4<\/code>/);
   assert.match(next, /<code>\/work-ticket 15<\/code>/);
   assert.ok(next.indexOf('#15') < next.indexOf('#16') && next.indexOf('#16') < next.indexOf('Shape item 4'));
   assert.match(text(html), /#13 Issue 13 · PR #20 \(draft\)/);
@@ -107,23 +99,22 @@ test('ready issues not overlapping work in progress are Next, in order; blocked 
   assert.match(html, /<h1>Harbour · <span class="id">M1<\/span> Booking<\/h1>/);
 });
 
-test('at most three calls: issues, open PRs, blockers not already fetched', () => {
+test('at most two calls here: the read status makes, and the blockers not already fetched; never a pull request list', () => {
   const gh = stub(world());
-  collect(join(FIX, 'full'), gh);
-  assert.equal(gh.calls.length, 2, 'every blocker was already fetched');
+  collect(FULL, gh);
+  assert.equal(gh.calls.length, 1, 'every blocker was already fetched');
   const w = world();
   w.issues[2].body = body({ blockedBy: '#99', touches: 'ci/b.mjs' });
   w.issues.push(issue(99, { state: 'CLOSED', stateReason: 'NOT_PLANNED' }));
   const gh3 = stub(w);
-  const model = collect(join(FIX, 'full'), gh3);
-  assert.equal(gh3.calls.length, 3);
-  assert.deepEqual(gh3.calls.map((c) => c[0]), ['api', 'pr', 'api']);
+  const model = collect(FULL, gh3);
+  assert.deepEqual(gh3.calls.map((c) => c[0]), ['api', 'api']);
   assert.ok(model.next.some((l) => l.n === 16), 'a dropped blocker is closed');
 });
 
 test('an issue in progress with an overlapping Touches keeps a ready issue out of Next', () => {
   const w = world();
-  w.issues[1].subIssues.nodes[2] = issue(13, { body: body({ touches: 'ci/a/x.mjs' }) });
+  w.issues[1].subIssues.nodes[1] = issue(13, { body: body({ touches: 'ci/a/x.mjs' }) });
   const next = nextOf(page(w));
   assert.doesNotMatch(next, /#15/);
   assert.match(next, /#16/);
@@ -137,6 +128,7 @@ test('an unknown Touches overlaps everything: the first ready issue alone, "Touc
   const next = nextOf(page(w));
   assert.match(next, /#10/);
   assert.doesNotMatch(next, /#11|#16/);
+  assert.doesNotMatch(next, /Shape item/);
   assert.match(next, /Touches: not listed/);
 });
 
@@ -159,13 +151,13 @@ test('hostile text: markup and bidi in titles and designations are escaped, and 
 test('a designation is cut at 600 characters, and a Touches entry that breaks the rules makes the whole line unknown', () => {
   const w = world();
   w.issues[2] = issue(16, { body: body({ designation: 'd'.repeat(700), touches: 'ci/b.mjs, ../etc/passwd' }) });
-  const model = collect(join(FIX, 'full'), stub(w));
+  const model = collect(FULL, stub(w));
   const l = model.milestone.items[2].leaves[0];
   assert.equal(l.designation, `${'d'.repeat(600)}…`);
   assert.equal(l.touches, null);
   for (const bad of ['/abs', 'a b', 'a;b', 'ci/<x>', 'a,,b']) {
     w.issues[2] = issue(16, { body: body({ touches: bad }) });
-    assert.equal(collect(join(FIX, 'full'), stub(w)).milestone.items[2].leaves[0].touches, null, bad);
+    assert.equal(collect(FULL, stub(w)).milestone.items[2].leaves[0].touches, null, bad);
   }
 });
 
@@ -178,16 +170,55 @@ test('a PR names a leaf only as a whole reference: #1 never matches #10; the low
     { number: 22, isDraft: true, body: 'FIXES #16' },
     { number: 21, isDraft: false, body: 'See #16' },
   ];
-  const leaf = collect(join(FIX, 'full'), stub(w)).milestone.items[2].leaves[0];
+  const leaf = collect(FULL, stub(w)).milestone.items[2].leaves[0];
   assert.deepEqual(leaf.pr, { n: 22, draft: true });
   assert.equal(leaf.status, 'pr');
   w.prs = [{ number: 30, isDraft: false, body: 'Closes #160' }];
-  assert.equal(collect(join(FIX, 'full'), stub(w)).milestone.items[2].leaves[0].status, 'open');
+  assert.equal(collect(FULL, stub(w)).milestone.items[2].leaves[0].status, 'open');
+});
+
+test('only your own open pull requests mark a leaf in progress; other people\'s are counted in the header (F-17 §10)', () => {
+  const w = world();
+  w.others = [{ number: 21, isDraft: false, body: 'Closes #15', login: 'someone', isCrossRepository: true }];
+  const html = page(w);
+  assert.match(text(html), /#15 Issue 15 · open/);
+  assert.match(nextOf(html), /<code>\/work-ticket 15<\/code>/);
+  assert.doesNotMatch(html, /PR #21/);
+  assert.match(text(html), /1 open pull request by other people, not read/);
+});
+
+test('a ticket a branch claims reads so, with no command, no branch name and no place in Next (F-17 §5)', () => {
+  const w = world();
+  w.refs = [{ name: 'SENTINEL/i15-x', date: '2026-03-11T09:00:00Z' }];
+  const html = page(w);
+  assert.match(text(html), /#15 Issue 15 · claimed by a branch/);
+  assert.doesNotMatch(html, /work-ticket 15/);
+  assert.doesNotMatch(html, /SENTINEL/);
+  assert.match(nextOf(html), /work-ticket 16/);
+  assert.equal(collect(FULL, stub(w)).milestone.items[1].leaves[3].ready, false);
+});
+
+test('a sub-issue in another repository and an item over 50 sub-issues are said, and neither item reads as finished', () => {
+  const done = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  const w = { issues: [issue(10, done), issue(11, { ...done, subIssues: { nodes: [issue(12, done), issue(7, { repo: 'other/repo' })] } }), issue(16, { ...done, subTotal: 51 })], prs: [] };
+  const html = page(w);
+  const shown = text(between(html, '<h2>Items</h2>', '<h2>Finished</h2>'));
+  assert.match(shown, /A sub-issue of #11 is in another repository, which is not read\./);
+  assert.match(shown, /Split M1 item 3\. Its issue has more than 50 sub-issues, so status cannot plan it\./);
+  assert.match(between(html, '<h2>Finished</h2>', '</main>'), /1 finished/);
+});
+
+test('a step that is neither a ticket nor a shaping item is one escaped line with no command', () => {
+  const shut = { state: 'CLOSED', stateReason: 'COMPLETED' };
+  const w = { issues: [issue(10, shut), issue(11, { body: body({ touches: 'ci/a/**' }) }), issue(16, shut)], prs: [] };
+  const lines = nextOf(page(w)).split('<article>').filter((a) => a.includes('/review-doc'));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^<p>\(fresh session\) Run \/review-doc docs\/PRD\.md [^<]*PRD&#39;s[^<]*<\/p><\/article>\s*$/);
 });
 
 test('a started item in another repository is shown, not read; a missing issue says so', () => {
   const root = tmp();
-  cpSync(join(FIX, 'full'), root, { recursive: true });
+  cpSync(FULL, root, { recursive: true });
   const p = join(root, 'docs', 'milestones', 'M1-booking.md');
   writeFileSync(p, readFileSync(p, 'utf8').replace('· #16', '· other/repo#7').replace('· #10', '· #77'));
   const gh = stub(world());
@@ -214,7 +245,7 @@ test('an item whose sub-issues are all closed is not finished until its own issu
 const OWED = '   Owed: staging journey "book a walk" — staging';
 function owing(n, ...lines) {
   const root = tmp();
-  cpSync(join(FIX, 'full'), root, { recursive: true });
+  cpSync(FULL, root, { recursive: true });
   const p = join(root, 'docs', 'milestones', 'M1-booking.md');
   const md = readFileSync(p, 'utf8').split('\n');
   md.splice(md.findIndex((l) => l.startsWith(`${n}. `)) + 1, 0, ...lines);
@@ -242,9 +273,71 @@ test('an item with sub-issues that owes a check: its open rows are read as befor
   assert.match(between(page(w), '<h2>Finished</h2>', '</main>'), /<summary>2 finished/, 'without the Owed: line it is finished');
 });
 
+// A copy of the fixture with its milestone file changed by `edit`.
+function edited(edit) {
+  const root = tmp();
+  cpSync(FULL, root, { recursive: true });
+  const p = join(root, 'docs', 'milestones', 'M1-booking.md');
+  writeFileSync(p, edit(readFileSync(p, 'utf8')));
+  return root;
+}
+
+test('a Contents line that starts with < is no item', () => {
+  const root = edited((md) => `${md.trimEnd()}\n5. <what this slice is> · #99\n`);
+  // #99 is open and ready: were its line read, Next would offer it.
+  const w = world();
+  w.issues.push(issue(99, { body: body({ touches: 'ci/z.mjs' }) }));
+  assert.deepEqual(collect(root, stub(w)).milestone.items.map((i) => i.n), [1, 2, 3, 4]);
+  assert.doesNotMatch(page(w, root), /work-ticket 99/);
+});
+
+test('a marker that names this repository is not read either', () => {
+  const html = page(world(), edited((md) => md.replace('· #16', '· acme/harbour#16')));
+  assert.match(text(html), /in acme\/harbour; not read/);
+  assert.doesNotMatch(html, /work-ticket 16/);
+});
+
+test('an issue that owes a check has no command under any item that shows it', () => {
+  const root = owing(3, OWED);
+  const p = join(root, 'docs', 'milestones', 'M1-booking.md');
+  writeFileSync(p, `${readFileSync(p, 'utf8').trimEnd()}\n5. The same issue again (F-05) · #16\n`);
+  const w = world();
+  w.issues[1].subIssues.nodes.push(issue(16, { body: body({ touches: 'ci/b.mjs' }) }));
+  const html = page(w, root);
+  assert.equal(shown(items(html)).match(/#16 Issue 16 · owes staging journey/g)?.length, 3);
+  assert.doesNotMatch(html, /work-ticket 16/);
+});
+
+test('a milestone id that is not an id is in no command', () => {
+  const html = page(world(), edited((md) => md.replace('id: M1', 'id: M1 SENTINEL words')));
+  assert.match(html, /Slice not shaped yet/);
+  assert.doesNotMatch(html, /log-feature M1 SENTINEL/);
+});
+
+test('a Blocked by line hidden past 500 characters is said on its ticket, not read as unfiled work', () => {
+  const w = world();
+  // The cut falls just after the `#`, which alone reads as work not filed.
+  const head = 'Part of: #11 · Touches: ci/a/** · Lane: ';
+  const tail = ' · Blocked by: #';
+  w.issues[1].subIssues.nodes[3].body = `### Links\n\n${head}${'x'.repeat(500 - head.length - tail.length)}${tail}13`;
+  const html = page(w);
+  assert.match(shown(items(html)), /Shorten the line over 500 characters in #15's issue/);
+  assert.doesNotMatch(text(html), /waits on work not filed yet/i);
+  assert.doesNotMatch(nextOf(html), /work-ticket 15/);
+});
+
+test('only an open ticket shows a pull request', () => {
+  const w = world();
+  w.issues[1].subIssues.nodes[0] = { ...w.issues[1].subIssues.nodes[0], state: 'CLOSED', stateReason: 'COMPLETED' };
+  w.prs = [...w.prs, { number: 30, isDraft: false, body: 'Closes #12' }];
+  const html = page(w);
+  assert.match(text(html), /#12 Issue 12 · done/);
+  assert.doesNotMatch(html, /PR #30/);
+});
+
 test('a single-issue item that owes a check: not in Next, its row reads "owes …" with no /work-ticket command, not finished', () => {
   const html = page(world(), owing(3, OWED));
-  assert.doesNotMatch(nextOf(html), /#16/);
+  assert.doesNotMatch(nextOf(html), /work-ticket 16/);
   assert.match(nextOf(page()), /#16/, 'without the Owed: line it is ready');
   assert.match(shown(items(html)), /#16 Issue 16 · owes staging journey 'book a walk'/);
   assert.doesNotMatch(text(html), /#16 Issue 16 · open/);
@@ -267,7 +360,7 @@ test('a single-issue item with an open PR that owes a check: the row reads "PR #
   w.prs.push({ number: 21, isDraft: false, body: 'Part of #16' });
   const html = page(w, owing(3, OWED));
   assert.match(shown(items(html)), /#16 Issue 16 · PR #21 · owes staging journey 'book a walk'/);
-  assert.doesNotMatch(nextOf(html), /#16/);
+  assert.doesNotMatch(nextOf(html), /work-ticket 16/);
 });
 
 test('an unresolved fail reads "failed …", an unreadable line "owes" the line itself; a recorded pass owes nothing; project text is escaped', () => {
@@ -278,7 +371,7 @@ test('an unresolved fail reads "failed …", an unreadable line "owes" the line 
   assert.doesNotMatch(failed, /issuecomment/, 'a URL is never on the page');
   const unreadable = page(world(), owing(3, '- owed: x — staging'));
   assert.match(shown(items(unreadable)), /3\. Single slice \(F-03\) · owes - owed: x — staging/);
-  assert.doesNotMatch(nextOf(unreadable), /#16/);
+  assert.doesNotMatch(nextOf(unreadable), /work-ticket 16/);
   const passed = page(world(), owing(3, `   Ran: x — staging 2026-03-09 fail ${url(1)}`, `   Ran: x — staging 2026-03-10 pass ${url(2)}`));
   assert.equal(passed, page(), 'the page reads as it does with no check lines');
 });
@@ -302,32 +395,32 @@ function fakeGh(dir, script) {
 test('an Issue repo that is not set, or a gh that fails, exits 1 naming the cause and leaves an existing file as it was', () => {
   const out = join(tmp(), 'page.html');
   writeFileSync(out, 'LAST GOOD PAGE');
-  const bin = fakeGh(join(tmp(), 'bin'), 'echo "not logged in\ninto anything" >&2; exit 1');
+  const bin = fakeGh(join(tmp(), 'bin'), 'echo "HTTP 401: SENTINEL-stderr" >&2; exit 1');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
   const bad = spawnSync(process.execPath, [SCRIPT, join(FIX, 'bad-repo'), '--out', out], { encoding: 'utf8', env });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /work-order: set Issue repo in AGENT\.md \(owner\/name\)/);
-  const failing = spawnSync(process.execPath, [SCRIPT, join(FIX, 'full'), '--out', out], { encoding: 'utf8', env });
+  const failing = spawnSync(process.execPath, [SCRIPT, FULL, '--out', out], { encoding: 'utf8', env });
   assert.equal(failing.status, 1);
-  assert.match(failing.stderr, /gh auth status.*not logged in/);
-  assert.doesNotMatch(failing.stderr, /into anything/, 'first line of stderr only');
+  assert.equal(failing.stderr, 'work-order: gh failed (see gh auth status): gh is not signed in\n', 'the reason words, never gh\'s own');
   assert.equal(readFileSync(out, 'utf8'), 'LAST GOOD PAGE');
   assert.equal(existsSync(`${out}.tmp`), false);
 });
 
 test('gh is found outside the repository and node_modules: a planted gh never runs', () => {
   const root = tmp();
-  cpSync(join(FIX, 'full'), root, { recursive: true });
+  cpSync(FULL, root, { recursive: true });
   mkdirSync(join(root, '.git'));
   const marker = join(tmp(), 'ran');
   const planted = fakeGh(join(root, 'node_modules', '.bin'), `touch ${marker}; exit 1`);
   const inRepo = fakeGh(join(root, 'tools'), `touch ${marker}; exit 1`);
-  const outside = fakeGh(join(tmp(), 'bin'), 'echo "real gh missing" >&2; exit 1');
+  const real = join(tmp(), 'ran-real');
+  const outside = fakeGh(join(tmp(), 'bin'), `touch ${real}; exit 1`);
   const elsewhere = fakeGh(join(tmp(), 'node_modules', '.bin'), `touch ${marker}; exit 1`);
   const env = { ...process.env, PATH: [planted, inRepo, elsewhere, outside, process.env.PATH].join(':') };
   const r = spawnSync(process.execPath, [SCRIPT, root, '--out', join(tmp(), 'p.html')], { encoding: 'utf8', env });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /real gh missing/);
+  assert.equal(existsSync(real), true, 'the gh outside the repository did not run');
   assert.equal(existsSync(marker), false, 'the planted gh ran');
 });
 
@@ -360,19 +453,23 @@ test('a root given without --out is the one read, and the page lands in the temp
 });
 
 test('real gh answers a missing issue with data, a NOT_FOUND error and exit 1: the page says "not found", any other error stops it', () => {
-  const answer = (errors) => `if [ "$1" = pr ]; then echo '[]'; exit 0; fi\necho '${JSON.stringify({ data: { repository: { i10: null, i11: null, i16: null } }, errors })}'; exit 1`;
-  const run = (errors) => {
-    const bin = fakeGh(join(tmp(), 'bin'), answer(errors));
+  const run = (extra) => {
+    const dir = tmp();
+    const w = world();
+    w.issues = w.issues.filter((i) => i.number !== 10);
+    writeFileSync(join(dir, 'world.json'), JSON.stringify({ ...shared(w), extraErrors: { 1: extra } }));
+    writeFileSync(join(dir, 'gh.mjs'), `import { main } from ${JSON.stringify(join(SRC, 'scripts', 'fixtures', 'github-state', 'gh-stub.mjs'))};\nmain();\n`);
+    const bin = fakeGh(join(dir, 'bin'), `GH_WORLD='${join(dir, 'world.json')}' exec '${process.execPath}' '${join(dir, 'gh.mjs')}' "$@"`);
     const saved = process.env.PATH;
     process.env.PATH = `${bin}:${saved}`;
     try {
-      return render(collect(join(FIX, 'full'), realGh(join(FIX, 'full'))));
+      return render(collect(FULL, realGh(FULL)));
     } finally {
       process.env.PATH = saved;
     }
   };
-  assert.match(text(run([{ type: 'NOT_FOUND', path: ['repository', 'i10'] }])), /#10 not found/);
-  assert.throws(() => run([{ type: 'NOT_FOUND', path: ['repository', 'i10'] }, { type: 'FORBIDDEN' }]), /gh failed/);
+  assert.match(text(run([])), /#10 not found/);
+  assert.throws(() => run([{ type: 'FORBIDDEN' }]), /gh failed/);
 });
 
 // Blocked by numbers that are not issues (F-07 0.3, #607): #16 is open, owes nothing and is ready but for its blocker.
@@ -380,7 +477,7 @@ const heldBy = (blockedBy, pulls = []) => {
   const w = world();
   w.issues[2] = issue(16, { body: body({ blockedBy, touches: 'ci/b.mjs' }) });
   w.pulls = pulls;
-  return collect(join(FIX, 'full'), stub(w));
+  return collect(FULL, stub(w));
 };
 const leaf16 = (model) => model.milestone.items.flatMap((i) => i.leaves).find((l) => l.n === 16);
 
@@ -409,14 +506,19 @@ test('through real gh, a Blocked by number GitHub holds as neither is unknown wi
   w.issues[2] = issue(16, { body: body({ blockedBy: '#77', touches: 'ci/b.mjs' }) });
   w.issues[1].subIssues.nodes[0] = issue(12, { state: 'CLOSED', stateReason: 'COMPLETED', body: body({ blockedBy: '#77' }) });
   const dir = tmp();
-  writeFileSync(join(dir, 'i.json'), JSON.stringify({ data: { repository: Object.fromEntries(w.issues.map((i) => [`i${i.number}`, i])) } }));
+  const answered = stub(w);
+  collect(FULL, (args) => {
+    const out = answered(args);
+    if (args.some((x) => x.includes('viewer{'))) writeFileSync(join(dir, 'i.json'), out);
+    return out;
+  });
   const run = (answer, code) => {
     writeFileSync(join(dir, 'p.json'), JSON.stringify(answer));
-    const bin = fakeGh(join(dir, 'bin'), `case "$*" in pr*) echo '[]'; exit 0;; *issueOrPullRequest*) cat '${dir}/p.json'; exit ${code};; *) cat '${dir}/i.json'; exit 0;; esac`);
+    const bin = fakeGh(join(dir, 'bin'), `case "$*" in *issueOrPullRequest*) cat '${dir}/p.json'; exit ${code};; *) cat '${dir}/i.json'; exit 0;; esac`);
     const saved = process.env.PATH;
     process.env.PATH = `${bin}:${saved}`;
     try {
-      return collect(join(FIX, 'full'), realGh(join(FIX, 'full')));
+      return collect(FULL, realGh(FULL));
     } finally {
       process.env.PATH = saved;
     }
@@ -452,7 +554,7 @@ test('an issue number too large to be one, or a Touches line too long, never rea
   const w = world();
   w.issues[2] = issue(16, { body: body({ blockedBy: `#${'9'.repeat(30)}, #13`, touches: Array.from({ length: 31 }, (_, i) => `ci/${i}/**`).join(', ') }) });
   const gh = stub(w);
-  const leaf = collect(join(FIX, 'full'), gh).milestone.items[2].leaves[0];
+  const leaf = collect(FULL, gh).milestone.items[2].leaves[0];
   assert.deepEqual(leaf.blockers.map((b) => b.n), [13]);
   assert.equal(leaf.touches, null);
   assert.ok(gh.calls.every((c) => !c.join(' ').includes('999999999')));
@@ -460,7 +562,7 @@ test('an issue number too large to be one, or a Touches line too long, never rea
 
 // --watch (#177): the refresh tag, the interval, the zone of the stamp, and a failed refresh keeping the last page.
 test('the refresh tag is on the page only with --watch, carries the interval, and the page still has no script', () => {
-  const model = collect(join(FIX, 'full'), stub(world()));
+  const model = collect(FULL, stub(world()));
   assert.doesNotMatch(render(model), /http-equiv/i);
   const html = render(model, { refresh: 45 });
   assert.match(html, /<meta http-equiv="refresh" content="45">/);
@@ -484,7 +586,7 @@ test('--every below 15 seconds, not a whole number, or without --watch is refuse
 test('the page says when it was updated, in the project zone', () => {
   assert.match(text(page()), /Updated 2026-03-11 12:00 UTC from acme\/harbour/);
   const root = tmp();
-  cpSync(join(FIX, 'full'), root, { recursive: true });
+  cpSync(FULL, root, { recursive: true });
   const agent = join(root, 'AGENT.md');
   writeFileSync(agent, readFileSync(agent, 'utf8').replace('| Timezone | `UTC` |', '| Timezone | `America/Toronto` |'));
   assert.match(text(render(collect(root, stub(world())))), /Updated 2026-03-11 08:00 EDT from acme\/harbour/);
@@ -499,13 +601,13 @@ test('a refresh that fails keeps the last good page, says why and when it was la
     if (broken) throw Object.assign(new Error('x'), { stderr: 'HTTP 502: bad gateway\nsecond line' });
     return good(args);
   };
-  const model = collect(join(FIX, 'full'), gh);
+  const model = collect(FULL, gh);
   const first = render(model, { refresh: 15 });
   writeFileSync(out, first);
   const said = [];
   let round = 0;
   const seen = [];
-  await keepFresh(join(FIX, 'full'), gh, out, 15, {
+  await keepFresh(FULL, gh, out, 15, {
     model,
     rounds: 3,
     say: (t) => said.push(t),
@@ -519,8 +621,8 @@ test('a refresh that fails keeps the last good page, says why and when it was la
   assert.equal(seen.length, 3);
   // seen: after a good refresh, after the failed one, after the next good one.
   const failed = seen[1];
-  assert.match(text(failed), /Last updated 2026-03-11 12:00 UTC; the latest refresh failed: gh failed \(see gh auth status\): HTTP 502: bad gateway from acme\/harbour/);
-  assert.doesNotMatch(failed, /second line/);
+  assert.match(text(failed), /Last updated 2026-03-11 12:00 UTC; the latest refresh failed: gh failed \(see gh auth status\): GitHub answered with an error from acme\/harbour/);
+  assert.doesNotMatch(failed, /bad gateway|second line/);
   assert.match(failed, /content="15"/);
   assert.equal(failed.replace(/<p class="meta">[^<]*<\/p>/, ''), first.replace(/<p class="meta">[^<]*<\/p>/, ''), 'the rest of the page is the last good one');
   assert.match(text(seen[2]), /Updated 2026-03-11 12:00 UTC/, 'the next refresh that works clears the line');
@@ -532,11 +634,11 @@ test('a refresh that fails keeps the last good page, says why and when it was la
 
 test('--watch: the first render that fails exits 1; one that works prints the path once, writes a refreshing page and keeps running', async () => {
   const out = join(tmp(), 'page.html');
-  const bin = fakeGh(join(tmp(), 'bin'), 'echo "not logged in" >&2; exit 1');
+  const bin = fakeGh(join(tmp(), 'bin'), 'exit 4');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-  const bad = spawnSync(process.execPath, [SCRIPT, join(FIX, 'full'), '--out', out, '--watch'], { encoding: 'utf8', env });
+  const bad = spawnSync(process.execPath, [SCRIPT, FULL, '--out', out, '--watch'], { encoding: 'utf8', env });
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /gh auth status.*not logged in/);
+  assert.match(bad.stderr, /gh auth status.*gh is not signed in/);
   assert.equal(existsSync(out), false);
 
   const child = spawn(process.execPath, [SCRIPT, join(FIX, 'none'), '--out', out, '--watch', '--every', '15'], { stdio: ['ignore', 'pipe', 'pipe'] });

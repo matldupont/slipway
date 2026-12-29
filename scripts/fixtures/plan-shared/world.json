@@ -1,0 +1,19 @@
+{
+  "viewer": "owner",
+  "issues": [
+    { "number": 10, "title": "Issue 10", "state": "CLOSED", "stateReason": "COMPLETED", "body": "" },
+    {
+      "number": 11,
+      "title": "Issue 11",
+      "body": "",
+      "subIssues": [
+        { "number": 13, "title": "Issue 13", "body": "### Links\n\nPart of: #11 · Blocked by: none · Touches: ci/c/** · Lane: bounded" },
+        { "number": 14, "title": "Issue 14", "body": "### Links\n\nPart of: #11 · Blocked by: #13 · Touches: ci/d/** · Lane: bounded" },
+        { "number": 15, "title": "Issue 15", "body": "### Links\n\nPart of: #11 · Blocked by: none · Touches: ci/a/** · Lane: bounded" }
+      ]
+    },
+    { "number": 16, "title": "Issue 16", "body": "### Links\n\nPart of: #9 · Blocked by: none · Touches: ci/b.mjs · Lane: bounded" }
+  ],
+  "mine": [{ "number": 20, "isDraft": true, "body": "Closes #13", "closes": [13], "files": ["ci/c/a.mjs"] }],
+  "others": [{ "number": 21, "isDraft": false, "body": "Closes #15", "login": "someone", "isCrossRepository": true }]
+}

@@ -48,6 +48,7 @@ const issue = (number, f = {}) => ({ number, state: 'OPEN', body: body(f), ...f.
 // The base world: M2 holds #10 (done), #11 with sub-issues #12 (done), #13, #14 (blocked by #13) and #15, and #16.
 const world = (w = {}) => ({
   viewer: 'owner',
+  titlesAlways: true,
   issues: [
     issue(10, { issue: { state: 'CLOSED', stateReason: 'COMPLETED' } }),
     { ...issue(11), subIssues: [issue(12, { issue: { state: 'CLOSED', stateReason: 'COMPLETED' } }), issue(13, { touches: 'ci/c/**' }), issue(14, { blockedBy: '#13', touches: 'ci/d/**' }), issue(15, { touches: 'ci/a/**' })] },
@@ -341,6 +342,8 @@ test("claims: a fresh remote claim and a stale local one hold their issues, and 
   assert.doesNotMatch(r.stdout, /stale branch holds #15/);
   assert.ok(r.lines.includes('- (you) A stale branch holds #16: resume it or delete it. It has had no commit for 2 days, and no open pull request is linked to #16. It blocks #16 being offered. It waits on nothing.'), r.stdout);
   assert.doesNotMatch(r.stdout, /feat\/i16-y|i15-x/);
+  // A longer number, or `i` inside a word, names no claim.
+  assert.match(run(world({ refs: [{ name: 'i150-z', date: iso(Date.now()) }, { name: 'xi15-', date: iso(Date.now()) }] })).stdout, /Start #15/);
 });
 
 test("a collaborator's linked pull request, or an offline run, keeps a quiet claim from being called stale", () => {

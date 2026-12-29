@@ -20,8 +20,10 @@ const vars = (args) => {
   return v;
 };
 
-// Every field the world gives, a title included, whatever the query asks: a read that took more would show it.
-const leaf = (i) => ({ number: i.number, title: i.title ?? '', state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null, body: i.body ?? '', closedByPullRequestsReferences: { totalCount: i.linked ?? 0 }, repository: { nameWithOwner: i.repo ?? 'acme/harbour' } });
+// Every field the world gives, whatever the query asks: a read that took more would show it. A leaf's title is the one
+// field given only when asked, so a read that stops asking for it shows none; a world with `titlesAlways` gives it anyway,
+// for the cases that prove status prints no title.
+const leaf = (i, titled) => ({ number: i.number, ...(titled ? { title: i.title ?? '' } : {}), state: i.state ?? 'OPEN', stateReason: i.stateReason ?? null, body: i.body ?? '', closedByPullRequestsReferences: { totalCount: i.linked ?? 0 }, repository: { nameWithOwner: i.repo ?? 'acme/harbour' } });
 // A closing issue's body is the world's issue's (or the entry's own), and only when the query asks for it.
 const closingNode = (c, all, asked) => {
   const n = typeof c === 'number' ? c : c.number;
@@ -55,6 +57,7 @@ export function answer(w, args) {
   const repository = {};
   const errors = [...(w.extraErrors?.[call] ?? [])];
   const asked = q.includes('nodes{number body repository');
+  const titled = Boolean(w.titlesAlways) || /\btitle\b/.test(q);
   const named = q.includes('contexts(first:100){totalCount nodes{... on CheckRun{name conclusion startedAt}}}');
   if (call === 1) {
     if (q.includes('{isTemplate ') && w.isTemplate !== null) repository.isTemplate = w.isTemplate ?? false;
@@ -69,7 +72,7 @@ export function answer(w, args) {
     });
     for (const [k, n] of Object.entries(v).filter(([k]) => /^i\d+$/.test(k))) {
       const i = all.find((x) => x.number === n);
-      repository[k] = i ? { ...leaf(i), subIssues: { totalCount: i.subTotal ?? (i.subIssues ?? []).length, nodes: (i.subIssues ?? []).map(leaf) } } : null;
+      repository[k] = i ? { ...leaf(i, titled), subIssues: { totalCount: i.subTotal ?? (i.subIssues ?? []).length, nodes: (i.subIssues ?? []).map((s) => leaf(s, titled)) } } : null;
       if (!i) errors.push({ type: 'NOT_FOUND', path: ['repository', k], message: `Could not resolve to an Issue with the number of ${n}.` });
     }
     const data = {
