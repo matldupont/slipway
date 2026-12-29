@@ -63,8 +63,8 @@ test('a limit that ends in the compare names each file not compared and what pic
   assert.match(findings(record)[1].detail, /with 1 of 2 test files compared and 1 left, picked by `pkgs\/app\/src\/routes\.ts`, so this is not a pass/);
 });
 
-// The copy holds the base's files at that point, so nothing of the pull request's own code is there to judge on.
-test('a limit that ends in a base run marks the test of an added source file, and of one that had no code on the base, out-of-time (#847)', async (t) => {
+// In the run on the base the copy holds the base's files, so nothing of the pull request's own code is there to judge on.
+test('a limit that ends in a compared file\'s run, on the base or on the head, marks the test of an added source file, and of one that had no code on the base, out-of-time (#847)', async (t) => {
   const [FRESH, TYPES] = ['fresh', 'types'].map((n) => `${SRC}${n}.ts`);
   const testOf = (n) => testFile([n], { imports: `import { add } from './${n}';` });
   for (const nth of [1, 2]) {
@@ -106,6 +106,23 @@ test('a limit that ends in the first base run names every picked file, by what p
   assert.deepEqual([record.compared, record.tests], [[], []]);
   assert.deepEqual(record.uncompared.map((u) => [u.file, u.why, u.by]).sort(), [[X, 'imports', [ROUTES]], [Y, 'unseen', [lone, ROUTES]], [Z, 'package', [lone]]]);
   assert.deepEqual(ids(record), ['run#not-compared']);
+});
+
+test('a changed file that is not source, in a package compared whole, is named as what picked each file left (#847)', async (t) => {
+  const data = 'pkgs/app/data.json';
+  const record = await endsAt(t, { base: { [CART_TS]: CART, [X]: testFile(['x']), [Y]: testFile(['y']) }, change: { [data]: '{}\n' }, file: X, nth: 1 });
+  assert.deepEqual(record.uncompared.map((u) => [u.file, u.why, u.by]), [[X, 'package', [data]], [Y, 'package', [data]]]);
+  assert.match(findings(record)[0].detail, /with 0 of 2 test files compared and 2 left, 2 of them picked by `pkgs\/app\/data\.json`, so/);
+});
+
+test('a source file no test file reaches picks the test files of its own package only (#847)', async (t) => {
+  const [lone, other, Z] = [`${SRC}lone.ts`, 'pkgs/zed/src/other.ts', 'pkgs/zed/src/z.test.ts'];
+  const zed = { name: 'zed', private: true, scripts: { test: 'vitest run' }, devDependencies: { vitest: 'link:../../standin' } };
+  const record = await endsAt(t, {
+    base: { [CART_TS]: CART, [X]: testFile(['x']), 'pkgs/zed/package.json': JSON.stringify(zed), 'pkgs/zed/src/cart.ts': CART, [Z]: testFile(['z']) },
+    change: { [lone]: 'export const lone = 1;\n', [other]: 'export const other = 1;\n' }, file: X, nth: 1,
+  });
+  assert.deepEqual(record.uncompared.map((u) => [u.file, u.package, u.by]).sort(), [[X, 'app', [lone]], [Z, 'zed', [other]]]);
 });
 
 test('a new test the compare found before time ran out is out-of-time, never dropped (#847)', async (t) => {

@@ -139,6 +139,7 @@ test('no text of the record prints raw: C0, C1 and bidi characters in every fiel
     neverRun: [{ file: f }], notJudged: REASONS.map((why) => ({ file: f, name: bad(why), why, detail: bad('d') })),
     unreadable: [{ file: f, reason: 'already \\u001b escaped' }], capped: [{ file: f, untriedBody: 1, untriedOther: 2 }],
     notTests: [{ file: f }], whitespaceOnly: [{ file: f }], support: [{ file: f }], noChange: [{ file: f }],
+    uncompared: [{ file: f, package: bad('app'), why: 'unseen', by: [bad('s.ts')] }],
   });
   // The verdict escapes each string itself, before report() does it again: none of its text holds one raw.
   const v = judge(r, { head: null, registry: [entry('tests-can-fail#mechanical', '2026-01-01')] });
@@ -238,16 +239,18 @@ test('test files not compared are one finding with the counts and the changed fi
   assert.ok(v.notes.includes('3 test files were not compared before time ran out: `pkgs/app/src/a.test.ts`, `pkgs/app/src/b.test.ts`, `pkgs/app/src/c.test.ts`.'));
 });
 
-test('with a test file not compared, each test and held call time ran out for says to set a higher limit, never to run again (#847)', () => {
+test('with a test file not compared, every finding and the budget warning say to set a higher limit, never to run again (#847)', () => {
   const uncompared = [{ file: 'pkgs/app/src/b.test.ts', package: 'app', why: 'imports', by: ['src/a.ts'] }];
   const slow = judged({ name: 'slow', tried: 0, failedOn: null, state: 'out-of-time' });
   const call = nj('narrowed', { name: null, detail: 'the runner reports no test in the call at line 8, and time ran out before the runs on the base branch ended' });
-  const v = judge(rec({ changedTestFiles: [FILE], outOfTime: true, tests: [slow], notJudged: [call], uncompared }));
-  assert.equal(v.findings.length, 3);
-  for (const f of v.findings) assert.match(f.fix, /^Set a higher `time-limit-seconds` in `ci\/tests-can-fail\.yaml`, or read "Out of time" in `BOOTSTRAP\.md`/, f.where);
+  const v = judge(rec({ changedTestFiles: [FILE], seconds: 600, outOfTime: true, tests: [slow], notJudged: [call], uncompared }));
+  assert.deepEqual([v.findings.length, v.warned], [3, ['run#over-budget']]);
+  assert.match(v.warnings[0].detail, /took 600 seconds, over its budget of 120\.$/);
+  for (const f of [...v.findings, ...v.warnings]) assert.match(f.fix, /^Set a higher `time-limit-seconds` in `ci\/tests-can-fail\.yaml`, or read "Out of time" in `BOOTSTRAP\.md`/, f.where);
   // Time that ran out while judging keeps its own advice, and so does a call left out for another reason.
-  const other = judge(rec({ changedTestFiles: [FILE], outOfTime: true, tests: [slow], notJudged: [nj('narrowed', { name: null, detail: 'the runner reports no test in the call at line 8' })] }));
+  const other = judge(rec({ changedTestFiles: [FILE], seconds: 600, outOfTime: true, tests: [slow], notJudged: [nj('narrowed', { name: null, detail: 'the runner reports no test in the call at line 8' })] }));
   assert.match(other.findings.find((f) => f.where.endsWith('#out-of-time')).fix, /^Run `pnpm tests-can-fail` again/);
+  assert.match(other.warnings[0].fix, /^Run `pnpm tests-can-fail` again/);
   assert.match(other.findings.find((f) => f.where.includes('#left-out')).fix, /^Set the env value it needs/);
 });
 

@@ -252,10 +252,10 @@ export const unreadable = (u) => (u.reason === IN_NO_CALL
     fix: 'Rename or move the code under test into a file this step can read.',
   });
 
-export const overBudget = (seconds, budget) => ({
+export const overBudget = (seconds, budget, comparing = false) => ({
   where: 'run#over-budget',
   detail: `The check that new tests can fail took ${e(seconds)} seconds, over its budget of ${e(budget)}.`,
-  fix: 'Run `pnpm tests-can-fail` again, and if it is slow every time read "Tests can fail" in `BOOTSTRAP.md`.',
+  fix: comparing ? HIGHER_LIMIT : 'Run `pnpm tests-can-fail` again, and if it is slow every time read "Tests can fail" in `BOOTSTRAP.md`.',
 });
 
 // The count lines after the shares (§4), in the words of §3; each names what the record holds, escaped. They are
