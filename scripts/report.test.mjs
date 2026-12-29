@@ -206,7 +206,7 @@ const KEY = (name) => new RegExp(`[{,]\\s*${name}\\s*[:,}]`, 'g');
 // where `m` is a message module in BUILDERS, is not owed: that module's own keys are counted.
 const count = (src) => {
   const code = blank(src);
-  const built = [...src.matchAll(/^import \* as (\w+) from '\.\.\/lib\/([\w-]+\.mjs)';/gm)].filter((m) => BUILDERS.includes(m[2])).map((m) => m[1]);
+  const built = [...src.matchAll(/^import \* as (\w+) from '\.\.\/lib\/([\w-]+\.mjs)';/gm)].filter((m) => BUILDERS.includes(m[2]) && SOURCES.includes(`ci/checks/lib/${m[2]}`)).map((m) => m[1]);
   const fixed = (t) => KEY('fix').test(t) || built.some((n) => new RegExp(`^\\(\\s*${n}\\.\\w+\\(`).test(t));
   const pushes = [...code.matchAll(CALL)].map((m) => callAt(code, m.index + m[0].length - 1));
   const unfixedPush = pushes.filter((t) => !fixed(t)).length;
