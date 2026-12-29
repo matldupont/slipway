@@ -79,11 +79,11 @@ export function assertGrowth(what, small, large) {
 // A string input is joined before the time. `repeat` and `+` build a tree of pieces that the first read joins, and
 // that join steps up in cost once the result passes 128 KiB (V8's large-object space), so a linear reader read as
 // quadratic on CI. Joining is part of building the input, not of reading it. `indexOf` of a character no input holds
-// reads all of it; `charCodeAt` left the step in the measure.
+// joins it. `charCodeAt` in its place still measured higher in this helper; why is not established.
 export function assertLinear(what, n, make, read) {
   const ms = (size) => () => {
     const input = make(size);
-    if (typeof input === 'string') assert.equal(input.indexOf('\uffff'), -1, `${what}: the input is read whole before the time`);
+    if (typeof input === 'string') assert.equal(input.indexOf('\uffff'), -1, `${what}: the input is joined before the time, and holds no U+FFFF`);
     return cpuMs(() => read(input));
   };
   assertGrowth(what, ms(n), ms(4 * n));
