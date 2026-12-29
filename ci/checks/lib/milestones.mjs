@@ -193,6 +193,12 @@ export function marker(text) {
   return m && m[2].length <= 9 && Number(m[2]) > 0 ? { repo: m[1] ?? null, issue: Number(m[2]), before: line.slice(0, line.length - m[0].length) } : null;
 }
 
+// The Contents items whose issue the GitHub read covers, `{ i, m }` with `m` the item's marker: one of this repository,
+// on a line that is not a template's placeholder. status and the work-order page read the same ones.
+export const readableItems = (items) => items
+  .map((i) => ({ i, m: marker(i.text) }))
+  .filter(({ i, m }) => m && !m.repo && !i.text.trim().startsWith('<'));
+
 // Bullets under `## No-gos`: a line starting `-` or `*` opens one; indented lines continue it. Read from the prose
 // only, and the heading must start its line, so a `## No-gos` in a code fence, a comment or indented under another
 // section's list is never taken for the section. It ends at the next `#` or `##` heading that starts a line.

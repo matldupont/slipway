@@ -42,9 +42,14 @@ const SPAWN_MS = 100;
 export function readOnline(root, items) {
   const r = spawnSync(process.execPath, [CHILD, root, items.filter(WHOLE).join(',')], { encoding: 'utf8', timeout: BUDGET_MS - SPAWN_MS, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 << 20 });
   if (r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGKILL') return unread('timeout');
+  return parseRead(r.stdout);
+}
+
+// The read a child printed, from its last line: what readOnline() makes of it, and status --plan of the line piped to it.
+export function parseRead(stdout) {
   let out;
   try {
-    out = JSON.parse(String(r.stdout ?? '').trim().split('\n').at(-1));
+    out = JSON.parse(String(stdout ?? '').trim().split('\n').at(-1));
   } catch {
     return unread('error');
   }

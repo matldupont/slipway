@@ -1,6 +1,6 @@
 // The planner (F-17 §3, dev/features/parallel-plan.md): given the main step and what is owed, which owed things and ready
 // issues can run beside it without colliding. Status (step 2 of #445) and the work-order page (step 5) call plan(), so they
-// name the same main step and the same picks in the same order; nothing calls it yet. Pure: no I/O, no process.exit, no clock.
+// name the same main step and the same picks in the same order: the page asks status for its plan. Pure: no I/O, no process.exit, no clock.
 //
 //   plan({ main, owed, leaves, inProgress, shape, online, milestones }) → { main, parallel: [...picks], rest: [...owed], later: [...owed] }
 //

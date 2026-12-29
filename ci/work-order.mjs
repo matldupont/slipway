@@ -6,10 +6,11 @@
 //   ... --watch [--every <seconds>]                   then rewrite it every 60 s (15 at least); an open tab reloads itself
 //   ... --serve [--port <n>]                          --watch, and print http://127.0.0.1:<port>/ to click (#183)
 //
-// collect(root, gh) reads the settings, the milestone and GitHub into a model; render(model) makes the page.
+// collect(root, gh) reads the settings, the milestone and GitHub into a model; render(model) makes the page. It reads
+// GitHub as status does, and its Next section is status's own plan from that read (F-17 §10): `status.mjs --plan`.
 // `gh` is a function (args) -> stdout, so a test answers from fixtures. Zero dependencies (D-004).
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -18,16 +19,18 @@ import { fileURLToPath } from 'node:url';
 import { agentRow, today as localToday, zone } from './checks/lib/clock.mjs';
 import { hasPlaceholder } from './checks/lib/frontmatter.mjs';
 import { escapeShown } from './checks/lib/html.mjs';
-import { designation, overlap } from './checks/lib/issue-body.mjs';
+import { designation } from './checks/lib/issue-body.mjs';
 import { readGitHub, REASONS } from './checks/lib/github-state.mjs';
 import { trustedEnvAt } from './checks/lib/manifest.mjs';
 import { plain } from './checks/lib/markdown.mjs';
-import { contents, marker, owing, readMilestoneModel, readMilestones } from './checks/lib/milestones.mjs';
+import { contents, marker, owing, readableItems, readMilestoneModel, readMilestones } from './checks/lib/milestones.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
 import { readReviews } from './checks/lib/spec-review.mjs';
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const PICKS = 3;
+// status, from this file's folder and never the project's, and how long it may take over a plan.
+const STATUS = join(dirname(fileURLToPath(import.meta.url)), 'status.mjs');
+const PLAN_MS = 60_000;
 
 class Stop extends Error {}
 
@@ -109,58 +112,76 @@ function readShared(root, gh, items) {
   }
 }
 
-export function collect(root, gh) {
+// status's plan from the read the page made, so the two name the same main step and the same picks in the same order. The
+// read is piped in as the read's child prints it, without the titles and bodies; status reads GitHub no second time.
+// Anything but a whole plan is a failure with fixed words: never a plan of the page's own, and never status's offline one.
+const isText = (v) => typeof v === 'string';
+function statusPlan(root, data, { status, timeout }) {
+  const r = spawnSync(process.execPath, [status, '--plan', resolve(root)], { input: `${JSON.stringify({ ok: true, ...data })}\n`, encoding: 'utf8', timeout, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'ignore'], maxBuffer: 16 << 20 });
+  let p = null;
+  try {
+    if (r.status === 0) p = JSON.parse(r.stdout);
+  } catch {}
+  if (!(p && (p.reviews === null || isText(p.reviews)) && isText(p.main?.text) && Array.isArray(p.picks) && p.picks.every((x) => isText(x?.line)) && Array.isArray(p.leaves))) throw new Stop('pnpm status gave no plan; run pnpm status');
+  return p;
+}
+
+export function collect(root, gh, { status = STATUS, timeout = PLAN_MS } = {}) {
   const { repo, product } = settings(root);
   const now = process.env.CHECK_NOW ? new Date(process.env.CHECK_NOW) : new Date();
   const updatedAt = stamp(now, zone(root));
-  const base = { product, repo, updatedAt, milestone: null, next: [], shape: null };
+  const base = { product, repo, updatedAt, milestone: null, next: [] };
   const m = readMilestoneModel(root, localToday(root)).find((x) => x.status === 'active');
   if (!m) return base;
   const md = readMilestones(root).milestones.find((x) => x.file === m.file).md;
-  const items = contents(md)
-    .filter((i) => !hasPlaceholder(i.text))
+  const all = contents(md);
+  const items = all
+    .filter((i) => !hasPlaceholder(i.text) && !i.text.trim().startsWith('<'))
     .map((i) => {
       const at = marker(i.text);
       // What the item still owes (F-09): a check moved to after merge, an unreadable check line, a failed run.
       const owes = owing(i).map((c) => (c.kind === 'ran' ? `failed ${excerpt(c.check)}` : `owes ${excerpt(c.kind === 'owed' ? c.check : c.line)}`));
-      return { n: i.n, text: plain((at ? at.before : i.text.trimEnd()).replace(/\s+/g, ' ')), issue: at ? at.issue : null, foreign: at?.repo && at.repo.toLowerCase() !== repo.toLowerCase() ? at.repo : null, owes };
+      return { n: i.n, text: plain((at ? at.before : i.text.trimEnd()).replace(/\s+/g, ' ')), issue: at ? at.issue : null, foreign: at?.repo ?? null, owes };
     });
-  const read = items.filter((i) => i.issue !== null && !i.foreign).map((i) => i.issue);
-  const seen = readShared(root, gh, read);
+  const seen = readShared(root, gh, readableItems(all).map(({ m: at }) => at.issue));
+  const { text, ...data } = seen;
+  const plan = statusPlan(root, data, { status, timeout });
+  const planned = new Map(plan.leaves.map((x) => [x.n, x]));
   const byIssue = new Map(seen.items.map((x) => [x.issue, x]));
   const byNumber = new Map(seen.leaves.map((x) => [x.n, x]));
   const leaf = (n) => {
     const x = byNumber.get(n);
-    const { title, body } = seen.text.get(n);
+    const { title, body } = text.get(n);
     // Only the owner's open pull requests are read (F-17 §5): anyone else's holds nothing.
     const pr = x.status === 'open' ? seen.prs.filter((p) => p.names.includes(n)).sort((a, b) => a.n - b.n)[0] : null;
-    return { n, title, status: pr ? 'pr' : x.status, pr: pr ? { n: pr.n, draft: pr.draft } : null, unfiled: x.unfiled && !x.cut, cut: x.cut, touches: x.touches, designation: designation(body), blockers: x.blockers };
+    const taken = planned.get(n);
+    // Claimed and no pull request to show: a branch holds it (status's claim rule, F-17 §5).
+    return { n, title, status: pr ? 'pr' : x.status, pr: pr ? { n: pr.n, draft: pr.draft } : null, claimed: !pr && x.status === 'open' && Boolean(taken?.claimed), ready: Boolean(taken?.ready && !taken.claimed), unfiled: x.unfiled && !x.cut, cut: x.cut, touches: x.touches, designation: designation(body), blockers: x.blockers };
   };
+  const built = new Map(seen.leaves.map((x) => [x.n, leaf(x.n)]));
   for (const i of items) {
     if (i.issue === null || i.foreign) continue;
     const top = byIssue.get(i.issue);
     // Closed sub-issues do not finish an item whose own issue is still open (#775).
     i.open = top.found && top.status === 'open';
-    i.leaves = !top.found ? [{ n: i.issue, missing: true }] : top.leaves.map(leaf);
+    i.unplannable = Boolean(top.unplannable);
+    i.elsewhere = top.elsewhere > 0;
+    i.leaves = !top.found ? [{ n: i.issue, missing: true }] : top.leaves.map((n) => built.get(n));
     // The item's issue is its only row: the row says what is owed, whatever the issue's state.
     if (i.leaves.length === 1 && i.leaves[0].n === i.issue && !i.leaves[0].missing && i.owes.length) i.leaves[0].owes = i.owes;
   }
-  const leaves = items.flatMap((i) => i.leaves ?? []).filter((l) => !l.missing);
-  for (const l of leaves) {
-    l.findings = findings(l);
-    l.ready = l.status === 'open' && !l.owes && !l.unfiled && !l.cut && l.blockers.every((b) => CLEARS.has(b.status));
-  }
-  const busy = leaves.filter((l) => l.status === 'pr').map((l) => l.touches);
-  const next = [];
-  for (const l of leaves) {
-    if (next.length === PICKS) break;
-    if (l.ready && ![...busy, ...next.map((x) => x.touches)].some((t) => overlap(l.touches, t))) next.push(l);
-  }
-  const unstarted = items.find((i) => i.issue === null && !i.foreign);
-  const shape = next.length < PICKS && unstarted ? unstarted.n : null;
+  for (const l of built.values()) l.findings = findings(l);
+  // The lesson reviews' line first when it takes status's Next, then the main step, then the picks beside it. A ticket is a
+  // card with its command, a shaping step a card with /log-feature, and every other step status's own line.
+  const entry = (kind, n, line) => (kind === 'leaf' && built.has(n) ? built.get(n) : kind === 'shape' && plan.shape ? { shape: plan.shape.n } : { line });
+  const next = [
+    ...(plan.reviews ? [{ line: plan.reviews }] : []),
+    entry(plan.main.issue ? 'leaf' : plan.main.kind, plan.main.issue, plan.main.text),
+    ...plan.picks.map((x) => entry(x.kind, x.n, x.line)),
+  ];
   const c = m.clock;
   const clock = !c ? null : c.overrun ? 'Past its time budget' : c.day < 1 ? `Starts ${m.appetite.start}` : `day ${c.day} of ${c.of}`;
-  return { ...base, others: seen.counts.others, milestone: { id: m.id, title: m.title, summary: m.summary, clock, items }, next, shape };
+  return { ...base, others: seen.counts.others, milestone: { id: m.id, title: m.title, summary: m.summary, clock, items }, next };
 }
 
 const e = escapeShown;
@@ -172,13 +193,14 @@ const words = { open: 'open', done: 'done', dropped: 'dropped', unknown: 'unknow
 function leafHtml(repo, l) {
   if (l.missing) return `<li>#${Number(l.n)} not found</li>`;
   const pr = l.status === 'pr' ? `PR #${Number(l.pr.n)}${l.pr.draft ? ' (draft)' : ''}` : null;
-  const status = l.owes ? [pr, ...l.owes].filter(Boolean).join(' · ') : pr ?? words[l.status];
+  const state = pr ?? (l.claimed ? 'claimed by a branch' : words[l.status]);
+  const status = l.owes ? [pr ?? (l.claimed ? state : null), ...l.owes].filter(Boolean).join(' · ') : state;
   const wait = l.blockers.map((b) => `${link(repo, b.n, b.status.startsWith('pr-') ? 'pull' : 'issues')} (${words[b.status]})`);
   return [
     `<li><p>${link(repo, l.n)} ${e(l.title)} · <b>${e(status)}</b></p>`,
     wait.length || l.unfiled ? `<p class="meta">${[wait.length && `Blocked by ${wait.join(', ')}`, l.unfiled && 'Waits on work not filed yet'].filter(Boolean).join(' · ')}</p>` : '',
     ...l.findings.map((f) => `<p>${e(f)}</p>`),
-    l.status === 'open' && !l.owes ? `<p>${code(`/work-ticket ${Number(l.n)}`)}</p>` : '',
+    l.status === 'open' && !l.owes && !l.claimed ? `<p>${code(`/work-ticket ${Number(l.n)}`)}</p>` : '',
     l.designation ? `<details><summary>Model and effort</summary><p>${e(l.designation)}</p></details>` : '',
     '</li>',
   ].join('');
@@ -192,13 +214,15 @@ function itemHtml(repo, milestone, i) {
   const shut = i.leaves.filter((l) => !open.includes(l));
   return [
     `<article>${head}`,
+    i.unplannable ? `<p>Split ${e(milestone.id)} item ${i.n}. Its issue has more than 50 sub-issues, so status cannot plan it.</p>` : '',
+    i.elsewhere ? `<p>A sub-issue of ${link(repo, i.issue)} is in another repository, which is not read.</p>` : '',
     `<ul>${open.map((l) => leafHtml(repo, l)).join('')}</ul>`,
     shut.length ? `<details><summary>${shut.length} done or dropped</summary><ul>${shut.map((l) => leafHtml(repo, l)).join('')}</ul></details>` : '',
     '</article>',
   ].join('\n');
 }
 
-const finished = (i) => i.issue !== null && !i.foreign && !i.open && !i.owes.length && i.leaves.every((l) => !l.missing && (l.status === 'done' || l.status === 'dropped'));
+const finished = (i) => i.issue !== null && !i.foreign && !i.open && !i.owes.length && !i.unplannable && !i.elsewhere && i.leaves.every((l) => !l.missing && (l.status === 'done' || l.status === 'dropped'));
 
 // `refresh` (seconds) asks an open tab to reload itself, with a tag and no script; `failed` is why the last
 // refresh did not happen, shown above a page whose content is the last good one.
@@ -212,9 +236,11 @@ export function render(model, { refresh, failed } = {}) {
     const others = model.others ? `${Number(model.others)} open pull request${model.others === 1 ? '' : 's'} by other people, not read` : '';
     body.push(`<p class="meta">${[m.clock && e(m.clock), `${updated} from ${e(repo)}`, others].filter(Boolean).join(' · ')}</p>`);
     body.push(`<h2>Next</h2>`);
-    const picks = model.next.map((l) => `<article><p>${link(repo, l.n)} ${e(l.title)}</p><p class="meta">${touchText(l)}</p><p>${code(`/work-ticket ${l.n}`)}</p>${l.designation ? `<p class="meta">${e(l.designation)}</p>` : ''}</article>`);
-    if (model.shape !== null) picks.push(`<article><p>Shape item ${model.shape}</p><p>${code(`/log-feature ${m.id}#${model.shape}`)}</p></article>`);
-    body.push(picks.length ? picks.join('\n') : '<p>Nothing is ready to start.</p>');
+    body.push(model.next.map((l) => {
+      if (l.line !== undefined) return `<article><p>${e(l.line)}</p></article>`;
+      if (l.shape !== undefined) return `<article><p>Shape item ${l.shape}</p><p>${code(`/log-feature ${m.id}#${l.shape}`)}</p></article>`;
+      return `<article><p>${link(repo, l.n)} ${e(l.title)}</p><p class="meta">${touchText(l)}</p><p>${code(`/work-ticket ${l.n}`)}</p>${l.designation ? `<p class="meta">${e(l.designation)}</p>` : ''}</article>`;
+    }).join('\n'));
     body.push('<h2>Items</h2>');
     body.push(...m.items.filter((i) => !finished(i)).map((i) => itemHtml(repo, m, i)));
     const done = m.items.filter(finished);
