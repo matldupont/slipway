@@ -5,7 +5,7 @@ status: draft
 
 # F-07 — Work order: which sessions the owner can start now, rendered locally from the repo and GitHub
 
-Version: 0.3 (2026-11-04)
+Version: 0.4 (2026-12-29)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -55,7 +55,7 @@ not the machinery behind it. Decision: D-022 (new, below). Related: F-02 (#41, #
 
 ## Fit
 
-What this feature takes from the product it joins, as built and as amended by 0.2 and 0.3 (#607); paths and lines at 899795a, the commit that built 0.3.
+What this feature takes from the product it joins, as built and as amended by 0.2, 0.3 (#607) and 0.4 (#542); 0.4's symbols are named without line numbers.
 
 Reuses:
 - `readMilestones()`, `readMilestoneModel()`, `contents()`, `marker()` and `owing()` in `ci/checks/lib/milestones.mjs`
@@ -63,6 +63,9 @@ Reuses:
   `appetiteClock()` (`:44`, #68) for "day N of M".
 - `blockers()`, `touches()`, `overlap()` and `designation()` in `ci/checks/lib/issue-body.mjs` (`:36`, `:51`, `:69`,
   `:27`): the three things read from an issue body, and the overlap rule.
+- `readGitHub()` and `REASONS` in `ci/checks/lib/github-state.mjs`: the GitHub read status makes, and the reason
+  words a failed one has (D-050, 0.4). `readReviews()` in `ci/checks/lib/spec-review.mjs`, which that read takes.
+- `ci/status.mjs --plan`: the main step and picks, from status's own planner (`ci/checks/lib/plan.mjs`, 0.4).
 - `trustedEnvAt()` in `ci/checks/lib/manifest.mjs:86`: the PATH without the repository's or `node_modules`' entries,
   shared with the git lookup, for every `gh` call.
 - `agentRow()`, `zone()` and `today()` in `ci/checks/lib/clock.mjs` (`:33`, `:40`, `:45`): the `Issue repo` and
@@ -72,17 +75,16 @@ Reuses:
   `ci/checks/lib/frontmatter.mjs:75`: how each value is cleaned before the page shows it.
 
 Numbers:
-- The picks cap, 3, is `PICKS` in `ci/work-order.mjs:29`.
+- The places in Next, 3, are `CAP` in `ci/checks/lib/plan.mjs`.
 - The designation is cut at `DESIGNATION_MAX`, 600, and a `Blocked by:` line keeps at most `BLOCKERS_MAX`, 50,
   numbers, both in `ci/checks/lib/issue-body.mjs:10`–`11`.
-- The open pull requests read, 200 at most, is the `--limit` in `ci/work-order.mjs:137`.
+- The owner's open pull requests read, 100 at most, is F-17 §5's limit; the page waits 60 seconds at most for the plan.
 - `--watch`'s 15-second floor and `--serve`'s default port 4747 are `MIN_EVERY` and `DEFAULT_PORT` in
   `ci/work-order.mjs:274`–`275`.
 - A blocker's status (issue, pull request or unknown, 0.2) is decided once, in `collect()`; the page only prints it.
 
-New: `ci/work-order.mjs`, the page. Nothing else reads the active milestone's issues from GitHub, judges which ready
-issues can run side by side, or renders them for the owner: `pnpm status` stays offline (D-020) and the roadmap page
-is published, so it shows no issue (D-017).
+New: `ci/work-order.mjs`, the page. Nothing else renders the active milestone's issues for the owner: `pnpm status`
+prints steps and not every issue, and the roadmap page is published, so it shows none (D-017).
 
 ## Contract
 
@@ -102,9 +104,18 @@ answer whose every error is `NOT_FOUND`, on any alias), `:70`–`75` (`issues()`
 of type `NOT_FOUND` whose `path` is `["repository", alias]`, exit 1. A deleted or moved issue, and a discussion
 number (discussions are off in this repository), were not asked: they are expected to answer as a typo does.
 
+Verified against: a9aa578f 2026-12-29 — for 0.4 (#542): `ci/checks/lib/github-state.mjs` (`readGitHub()`: the
+owner's open pull requests by `author:@me`, items, leaves, blockers, remote branches), `ci/checks/lib/github-lines.mjs`
+(claims, the pick, the line a child's answer is read from), `ci/status.mjs` (the main step, the lesson reviews' line,
+the call to `plan()`), `ci/checks/lib/plan.mjs` (`CAP`, `leafThing`, `shapeThing`).
+
+0.4 is D-050's: the page and `pnpm status` name the same work, from one plan (F-17 §10,
+`dev/features/parallel-plan.md`).
+
 Decisions this rests on, in words: the page is local, owner-only and never published, and it may show issue
-numbers, titles and commands, which the published roadmap page may not [D-022, D-017]. `pnpm status` stays
-offline, so the live view is a separate command [D-020]. `ci/` scripts take no npm dependency [D-004]. A
+numbers, titles and commands, which the published roadmap page may not [D-022, D-017]. The page and `pnpm status`
+read the owner's GitHub work alike and take their picks from one plan; the page stays the view of every issue
+[D-020, D-050]. `ci/` scripts take no npm dependency [D-004]. A
 started Contents item ends with ` · #n` [D-020].
 
 ### The `Touches:` line (step 1)
@@ -143,37 +154,37 @@ Zero-dependency (D-004).
 missing, `<owner/repo>` or anything else: exit 1, `work-order: set Issue repo in AGENT.md (owner/name)`, write
 nothing.
 
-**GitHub.** Through `gh`, with `execFileSync` and a fixed argument array, never a shell. PATH is the one
-`manifest.mjs` builds for git: entries inside the repository and under any `node_modules` dropped, run from
-outside the repository. Step 2 exports that PATH filter from `manifest.mjs` (one place for both lookups)
-instead of copying it. At most three calls per run:
+**GitHub.** The page reads through status's read, `readGitHub()` (F-17 §5): at most three `gh api graphql` calls,
+with no time limit, since the page is run by hand, and with the titles and bodies the page shows. `gh` runs with
+`execFileSync` and a fixed argument array, never a shell, on the PATH `manifest.mjs` builds for git, from outside the
+repository. Only the owner's open pull requests are read, 100 at most; everyone else's are counted, never read.
 
-1. `gh api graphql` — for each started item's issue: `number title state stateReason body` and its
-   `subIssues(first: 50)` with the same fields, in GitHub's sub-issue order.
-2. `gh pr list --repo {repo} --state open --limit 200 --json number,isDraft,body`.
-3. `gh api graphql` — every `Blocked by` number not already fetched, as `issueOrPullRequest(number: n)` under the
-   alias `p{n}`: `__typename`, `... on Issue { state stateReason }` and `... on PullRequest { state }` (skipped when
-   none). `__typename` alone tells an issue from a pull request. A `Blocked by:` line may name a pull request on
-   purpose, to hold a ticket until it merges (#607).
+A failed read exits 1 with `work-order: gh failed (see gh auth status): {reason}` and writes nothing. `{reason}` is
+F-17 §5's words, never `gh`'s own. The `NOT_FOUND` rule of 0.3 holds (#607): an answer whose every error is
+`NOT_FOUND` on an alias it gives as `null` is used.
 
-`gh` missing, signed out, or exiting non-zero: exit 1, naming `gh auth status` and the first line of its
-stderr (through `escapeControl`, cut to 200 characters), and write nothing. One answer is kept despite the exit
-(#607): when every error has type `NOT_FOUND` and a `path` of `["repository", alias]` naming an alias the answer
-gives as `null`. Any other error, beside it or alone, fails the run as above.
+**The plan.** The page runs `status.mjs --plan <root>` from its own folder, never the project's, with fixed arguments
+and no shell, and writes to its stdin the read as the read's child prints it, without titles and bodies. Status reads
+GitHub no second time and writes nothing. No plan (a non-zero exit, 60 seconds passed, or an answer that is not a
+whole plan): exit 1, `work-order: pnpm status gave no plan; run pnpm status`, and nothing written. Status's stderr is
+never printed. The page never picks by a rule of its own.
 
 **The model.**
 
 - **Milestone:** the one `status: active` doc from `readMilestones`. None: the page says "No milestone is
   active. Run `pnpm status` for the next step." and nothing else, exit 0.
 - **Items:** `contents(md)`, placeholders (`<…>`) skipped. An item is **started** when `started(text)`; its
-  issue is the marker's number. A marker naming another repository shows "in {owner/repo}; not read" and no
-  status. The marker is removed from the text shown.
+  issue is the marker's number. A marker that names a repository, this one included, shows "in {owner/repo}; not
+  read" and no status, as status reads none. The marker is removed from the text shown.
 - **Leaves:** a started item's issue, or, when it has sub-issues, those sub-issues in order (one level; a
-  sub-issue's own sub-issues are not read). An issue number GitHub does not return shows "#n not found".
+  sub-issue's own sub-issues are not read). An issue number GitHub does not return shows "#n not found". A sub-issue
+  in another repository is not read, and the item says so. An item issue with more than 50 sub-issues shows `Split
+  {id} item {k}. Its issue has more than 50 sub-issues, so status cannot plan it.` Neither item reads as finished.
 - **Leaf status:** `done` (closed as completed) · `dropped` (closed as not planned or duplicate) ·
-  `PR #x` or `PR #x (draft)` (an open PR whose body names the leaf as `Closes #n`, `Fixes #n`, `Resolves #n`
-  or `Part of #n`, case-insensitive, `#n` as a whole reference so `#4` never matches `#43`; the lowest PR
-  number when several) · `open`.
+  `PR #x` or `PR #x (draft)` (an open PR of the owner's that closes the leaf, or whose body names it as `Closes
+  #n`, `Fixes #n`, `Resolves #n` or `Part of #n`, case-insensitive, `#n` as a whole reference so `#4` never matches
+  `#43`; the lowest PR number when several) · `claimed by a branch` (F-17 §5's claim, with no such PR; no start
+  command, and no branch name is shown) · `open`.
 - **From an issue body, only three things are read,** and nothing else of it reaches the page:
   - the designation: the `## Recommended Mode / Model / Effort` section (`section(body, …, 2)`), through
     `plain()`, cut to 600 characters with `…`;
@@ -188,30 +199,28 @@ gives as `null`. Any other error, beside it or alone, fails the run as above.
   or moved issue) is `unknown`. An unknown blocker never fails the read: every other leaf and blocker reads as it
   would if that number were an open issue.
 - **Findings on a leaf** (#607), shown only on an `open` leaf, where a blocker holds something:
+  - a line over 500 characters that hides the `Blocked by:` part: `Shorten the line over 500 characters in #{m}'s
+    issue, its Links line or one with a long HTML comment. What blocks #{m} cannot be read until then.`;
   - its unknown blockers, in one finding: `Correct or remove {list} on #{m}'s Blocked by line. GitHub holds no issue
     or pull request by that number in this repository.` `{list}` is the first three as `#a, #b, #c`, then `and {k}
     more`; "that number" reads "those numbers" for two or more;
   - each pull request blocker closed unmerged: `PR #{n} closed unmerged; check the wait.` (F-18's words, the owner,
     2026-11-04). It holds until the `Blocked by:` line is edited; nothing releases it by age.
-- **Ready:** status `open`, nothing owed (F-09), every blocker cleared, and the `Blocked by:` line filed (no unfiled
-  blocker). An issue clears when closed, as completed, not planned or duplicate; a pull request clears when merged.
-  An open pull request, one closed unmerged and an unknown blocker hold the leaf.
-- **In progress:** status `PR`.
-- **Overlap:** an entry's key is its text up to the first `*`. Two entries overlap when one key is a string
-  prefix of the other (`ci/checks/` overlaps `ci/checks/lib/milestones.mjs`; `ci/check` overlaps
-  `ci/checks-old`: a false overlap is the safe mistake). Unknown overlaps everything, and anything overlaps it.
-- **Next:** walk leaves in Contents order, then sub-issue order. Take a ready leaf when it overlaps nothing in
-  progress and nothing already taken. Stop at three. Then, when fewer than three were taken and an item is not
-  started, add the first such item as "Shape item {k}" with `/log-feature {id}#{k}`: one at most, since
-  shaping edits the milestone doc.
+- **Ready,** as status judges it: status `open`, nothing owed (F-09), every blocker cleared, the `Blocked by:`
+  line filed and readable, and no claim. An issue clears when closed, as completed, not planned or duplicate; a pull
+  request clears when merged. An open pull request, one closed unmerged and an unknown blocker hold the leaf.
+- **Next** is `plan()`'s answer through status (F-17 §3, §4): the lesson reviews' line when status gives it the Next
+  line, then the main step, then the picks beside it, in status's order, 3 places at most besides that line. A
+  ticket renders as its card; a step that shapes an item as "Shape item {k}" with `/log-feature {id}#{k}`; anything
+  else as status's own line, plain and escaped, with no command.
 
 **The page**, top to bottom:
 
 1. **Header:** product name (omitted while `<Product>`), the milestone's id, title and summary; "day N of M"
    from `appetiteClock` (#68), or "Past its time budget"; "Updated {CHECK_NOW-aware time, in AGENT.md Timezone} from {repo}". With `--watch` (#177) the page also carries
    `<meta http-equiv="refresh">`, and a refresh that failed adds "Last updated {time}; the latest refresh failed: {why}".
-2. **Next:** each pick with its `#n` link, title, "Touches {entries}" or "Touches: not listed", its start
-   command and its designation.
+2. **Next:** as above. A ticket's card holds its `#n` link, title, "Touches {entries}" or "Touches: not listed",
+   its start command and its designation. The header counts other people's open pull requests as "not read".
 3. **Items**, in Contents order: the item's number and text; for each leaf, `#n` linked to
    `https://github.com/{repo}/issues/{n}`, its title, status, "Blocked by #a (open), #b (done), #c (pull request,
    open), #d (unknown)" (a pull request blocker linked to `https://github.com/{repo}/pull/{n}`), the leaf's findings, its start command `/work-ticket {n}` when `open`, and its designation in a closed `<details>`. An unstarted item shows
@@ -230,7 +239,8 @@ This is that use: step 2 moves it to `ci/checks/lib/html.mjs` (`escapeHtml`, app
 and switches `ci/roadmap.mjs` to it. `appetiteClock` is #68's, reused as is.
 
 **Code shape.** `ci/work-order.mjs` exports `collect(root, gh)` (settings, milestone, GitHub → a model) and
-`render(model)` (model → HTML string), and runs them when invoked directly. `gh` is a function
+`render(model)` (model → HTML string), and runs them when invoked directly; `collect()` runs `status.mjs --plan`
+(0.4). `gh` is a function
 `(args) → stdout`; tests pass a stub that answers from fixture JSON, so no test calls GitHub.
 
 **Ownership.** `ci/work-order.mjs` and `ci/checks/lib/html.mjs` are `managed` (the `ci/**` glob). The
@@ -287,12 +297,15 @@ account, like any other file of theirs.
 
 - A pull request closed unmerged holds its leaf until the `Blocked by:` line is edited, even when a reopened or
   replacement pull request now carries the work (the owner, 2026-11-04).
-- A session working an issue with no PR yet looks ready, so Next can offer it twice. `/work-ticket` opens a
-  draft PR early; until then, the owner knows what they started.
+- A session working an issue with no claim commit on a local branch, no `i{n}-` branch on GitHub and no PR yet
+  looks ready, so Next can offer it twice.
+- With no active milestone the page names no work, though `pnpm status` may: a lesson review's line reaches the page
+  only on an active milestone.
+- Over 100 branches on GitHub, every open issue reads `claimed by a branch` (F-17 §5).
 - `Touches:` is what intake expected, not what the PR changed. Comparing the two is a later check.
 - Issues filed before step 1 have no `Touches:` line, so each overlaps everything until one is added by hand.
-- One level of sub-issues; a marker in another repository is shown, not read.
-- More than 200 open PRs: a PR beyond the first 200 is not seen.
+- One level of sub-issues; a marker that names a repository, this one included, is shown, not read.
+- More than 100 open pull requests of the owner's: the read fails (F-17 §5).
 - `--serve`: another user account on the same machine can reach a loopback port. That is the owner's own machine,
   on the trusted side of D-023's line.
 
@@ -334,7 +347,7 @@ Then  #15 is not in Next
 ```
 Given the first ready issue has no Touches line, a later ready issue has one, and nothing is in progress
 When  the page is rendered
-Then  Next holds the first issue and no other issue, with "Touches: not listed"
+Then  Next holds the first issue and no other issue and no shaping item, with "Touches: not listed"
 ```
 
 Blocked by numbers that are not issues (#607):
@@ -367,7 +380,7 @@ And   a done leaf naming the same number carries no finding
 Given the same answer with a NOT_FOUND error beside an error of another type, or a NOT_FOUND on an alias the answer
       gives data for
 When  `node ci/work-order.mjs <root>` runs
-Then  it exits 1 naming gh auth status, and writes nothing
+Then  it exits 1 naming gh auth status and F-17 §5's reason words, without gh's stderr, and writes nothing
 ```
 
 ```
@@ -394,6 +407,50 @@ When  the page is rendered twice
 Then  both outputs are byte-identical
 ```
 
+Step 5 of F-17 (0.4):
+
+```
+Given one fixture root and one GitHub world, with and without a lesson review due, and with an item not yet shaped
+When  `node scripts/plan-shared.test.mjs` runs the page's model and `pnpm status --online` on them
+Then  both name the same main step and picks, in the same order
+```
+
+```
+Given a pick that is not an issue (an owed thing)
+When  the page is rendered
+Then  it is one plain escaped line with no command
+```
+
+```
+Given an open leaf that a branch on GitHub claims, with no pull request
+When  the page is rendered
+Then  its row reads "claimed by a branch", with no /work-ticket command and no branch name, and Next does not offer it
+```
+
+```
+Given another person's open pull request that names a ready leaf
+When  the page is rendered
+Then  the leaf is offered, and the header counts 1 pull request by other people, not read
+```
+
+```
+Given an item with a sub-issue in another repository, and an item issue with more than 50 sub-issues
+When  the page is rendered
+Then  each item says so, and neither is under Finished
+```
+
+```
+Given a status that exits non-zero, gives no whole plan, or takes longer than the page waits
+When  the page is rendered
+Then  it fails with "pnpm status gave no plan; run pnpm status", and shows no pick of its own
+```
+
+```
+Given `status.mjs --plan` with --hook, --online, --write, --refresh or --refresh-run, or with no usable read on stdin
+When  it runs
+Then  it exits 2 printing nothing, or 1 with fixed words and no plan; it calls no gh and writes no STATE.md
+```
+
 ```
 Given ci/roadmap.mjs after the move to ci/checks/lib/html.mjs
 When  scripts/roadmap.test.mjs runs
@@ -405,6 +462,7 @@ Then  it passes unchanged
 ```
 node scripts/skills.test.mjs                 # step 1: the Touches rule in intake.md and the three skills
 node scripts/work-order.test.mjs             # step 2: one case per Acceptance line, fixtures in scripts/fixtures/work-order/
+node scripts/plan-shared.test.mjs            # 0.4: the page and status name the same work; --plan
 node scripts/roadmap.test.mjs                # step 2: unchanged after the escape move
 pnpm meta                                    # both steps: I1, O1, W1 see the new test wired in
 pnpm work-order                              # step 2, real run on a project with an active milestone
@@ -438,18 +496,12 @@ Reload stays the `--watch` refresh tag: no websockets, no HTTPS, no opening the 
   sub-issue order is its order of work.
 - Terminal output (`--text`): only if asked.
 - A check that compares a PR's changed files with its issue's `Touches:` line: a later feature.
-- Detecting work started with no PR (branches, worktrees): accepted as a known limitation.
+- Detecting work started with no claim and no PR (worktrees): accepted as a known limitation.
 - Publishing, hosting or sharing the page: never (D-022). The roadmap page is the shared view.
 - Deeper sub-issue trees, and markers in another repository: when a real milestone needs them.
 
 ## Open questions
 
-- D-050 (2026-10-23) amends this page: its Next comes from the plan `pnpm status` uses (F-17,
-  `dev/features/parallel-plan.md` §10), with ready builds first, shaping only when fewer than three are ready, and only
-  the owner's pull requests and branches marking a leaf in progress. D-050's all or nothing excepts a not-found item
-  issue and a not-found `Blocked by` number (its 2026-11-04 note, #607), so this page's read keeps its 0.3 rule when
-  step 5 moves it onto F-17's. F-17's Build map step 5 edits this Contract,
-  Acceptance and Verify to match, and this doc's review covers only those sections, in one round. Owner: F-17's step 5.
 - D-055 (2026-11-02) replaces this page with the milestone board, `pnpm board` (F-18,
   `dev/features/milestone-board.md`): the page gains one pinned script under a content policy in place of "no script",
   and `pnpm work-order` runs the board. F-18's Build map step 2 renames `ci/work-order.mjs` and records it here under
@@ -473,3 +525,6 @@ Reload stays the `--watch` refresh tag: no websockets, no HTTPS, no opening the 
 - 2026-11-04 · FIXED · the hostile-text Acceptance block was deleted by mistake in 0.3 and restored unchanged (the
   owner, 2026-11-04); the 0.3 review's AR-1. No version move. #607
 - 2026-12-14 · FIXED · 0.3: Finished also needs the item's own issue closed (the owner, 2026-12-14). No version move. #775
+- 2026-12-29 · MODIFIED · 0.4: the page reads GitHub as status does and its Next is status's plan (D-050, F-17 §10).
+  Only the owner's pull requests and claiming branches mark a leaf in progress; a failed read names F-17 §5's words;
+  `status.mjs --plan` is new. Fit amended to match. #542

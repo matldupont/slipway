@@ -5,7 +5,7 @@ status: draft
 
 # F-17 — Parallel plan: `pnpm status` names the work that can start now, who does it, and what waits on you
 
-Version: 0.16 (2026-12-25)
+Version: 1.0 (2026-12-29)
 
 The line above is the one a `/review-doc` review quotes. Any edit inside the Contract, Acceptance or Verify
 below moves it, in the same commit, bar the sha and date of a `Verified against:` line; a single acceptance block the owner
@@ -94,14 +94,19 @@ Numbers:
   `ci/checks/lib/github-state.mjs`.
 
 New: `ci/checks/lib/plan.mjs`, the planner. Nothing today ranks what status owes, judges whether two pieces of
-work collide, or tells the owner's work from an agent's: work-order judges collision for milestone issues only, and
-status not at all. `ci/checks/lib/github-state.mjs`, the read of the owner's open pull requests and branches,
+work collide, or tells the owner's work from an agent's: before step 5 work-order judged collision for milestone issues
+only, and status not at all. `ci/checks/lib/github-state.mjs`, the read of the owner's open pull requests and branches,
 `ci/checks/lib/github-lines.mjs`, which turns that read into status's lines and the plan's inputs, and
 `ci/checks/lib/head-checks.mjs`, which says whether the needed checks passed on a head commit:
 work-order reads the issues of milestone items and which pull request names each, never a pull request's
 readiness, checks or changed files, nor a branch.
 
 ## Contract
+
+Verified against: a9aa578f 2026-12-29 — 1.0's code claims (step 5, #542), with step 5's own changes: `ci/status.mjs`
+(the owed list, the main step, the lesson reviews' line, `--plan`), `ci/work-order.mjs`, `ci/checks/lib/plan.mjs`,
+`ci/checks/lib/github-state.mjs`, `ci/checks/lib/github-lines.mjs` and `.github/workflows/ci.yml` (the `meta` and
+`verify` jobs of §6). 1.0 is "as built" (the owner, 2026-10-26): where this text and the code disagree, the code wins.
 
 Verified against: 29fb3504 2026-12-25 — 0.16's code claims, read in `ci/checks/lib/github-state.mjs` and
 `github-lines.mjs`. The needed checks 0.16 adds are new in the pull request that carries it.
@@ -224,7 +229,7 @@ in this table are the files the thing writes.
 | `open-question` | Open question: {file}:{line} | you | by file: the frame (2) for `docs/product/FRAME.md`; the PRD's approval (2) for `docs/PRD.md`; that milestone going active (2) for a milestone's file; the feature's review (3) for a feature doc; the checks, once a milestone closes (2), for any other; nothing status tracks (5) for a review or a killed milestone's file. Once K1 `question/open` fails on it, red (1) | nothing | that file | K1 `placeholder/present` for FRAME.md; F1 `placeholder/present` for the PRD; K1 `question/open` once the milestone event its document waits for has happened, for any other but a review |
 | `owed-check`, `failed-check`, `unreadable-check` | Owed checks / Failed checks / Unreadable check lines (a header, then `#n · item k` lines, ending `result on #m` where the check line has `→ #m`) | you or an agent; you for an owed check in staging or production (#682), and for a check whose line says `by: you` | the active milestone closing (1) | the check line's `after #m` (`#m`) or `after deploy` (`a deploy`); else, for an owed check, the item issue's open `Blocked by` numbers, or `an unknown issue` with why when status cannot read them; else nothing (#706). Status never clears an `after` part: its row waits until the part is removed | the active milestone's file | MS1 `checks/owed` on a closed milestone, a failed `Ran:` line with no bug named included; MS1 `checks/unreadable` in any milestone |
 | `parked` | Parked: | nobody | nothing status tracks (5) | its tracker | none | K1 `parked/deadline` once a milestone has closed (#612) |
-| `lesson` | Review the lesson | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing status tracks (5) | nothing | that lesson's file, or the reviews file | L1 `review/due` |
+| `lesson` | Answer {n} lesson reviews (one line for every review due within 30 days; #741) | you | its date (4); slipway's own lesson past its date, and an unreadable reviews file: nothing status tracks (5) | nothing | the reviews file and each due lesson's file; the reviews file alone when it cannot be read | L1 `review/due` |
 | `shape` | (§3) Shape item {k} of {id} with /log-feature {id}#{k} | you and an agent | the milestone's next builds (1, sorted as §3 says) | nothing | `docs/milestones/**`, `docs/features/**`, `dev/features/**`, `docs/PRD.md`, `decisions.md` | none needed: the Next line's own step |
 | `github-unread`, `stale-claim`, `review-unchecked`, `branches-unread` | (§5) | you | nothing status tracks (5), or §5's words | GitHub, or nothing | none | none needed: status reads them from GitHub on every online run |
 | `unplannable` | (§5) Split {id} item {k} | you or an agent | nothing status tracks (5) | nothing | none | none needed: status reads it from GitHub on every online run |
@@ -290,14 +295,15 @@ from GitHub feed the overlap test and are never printed (§7).
 
 ### §3 The planner — `ci/checks/lib/plan.mjs`
 
-One zero-dependency module with no `process.exit`. Status and `ci/work-order.mjs` both call it, so the page and
-status name the same main step and picks in the same order (the owner, Q2 and AR-2):
+One zero-dependency module with no `process.exit`. Status calls it, and `ci/work-order.mjs` asks status for the answer
+(§10), so the page and status name the same main step and picks in the same order (the owner, Q2 and AR-2):
 
 ```js
 plan({ main, owed, leaves, inProgress, shape, online, milestones }) → { main, parallel: [...picks], rest: [...owed], later: [...owed] }
 ```
 
-A pick is an owed thing or a ready leaf. `main`: the main step as §4 gives it, `{ who, files, issue? }`. `owed`: §1's
+A pick is an owed thing, a ready leaf or the shaping thing. `main`: the main step as §4 gives it, `{ who, files, issue?, kind? }`,
+`kind: 'shape'` when it shapes an item. `owed`: §1's
 things. `leaves`: the active milestone's leaves (ready or not, each with `touches` and whether it is claimed), empty
 offline. `inProgress`: one `{ key, files }` for each piece of work in progress (§2), empty offline. `shape`: the first unstarted
 Contents item, or null. `online`: whether GitHub was read. `milestones`: every milestone's `{ id, status }`.
@@ -327,7 +333,7 @@ ranks 1 (it blocks the active milestone closing) and sorts after the rank-1 owed
 order. Shaping (§2's `shape` row) sorts directly after the ready leaves and ahead of every rank-2 owed thing, so it
 takes the owner's one place before a risk test or an open question does (AR-4 of the 0.2 review): work-order's
 shaping pick, which this plan replaces, came straight after its builds. **At most 3 in all, the main step included** (the owner, Q2): In
-parallel holds at most 2. `PICKS` in `ci/work-order.mjs` becomes this module's `CAP = 3`.
+parallel holds at most 2. The cap is this module's `CAP = 3`.
 
 **Offline,** work in progress is not known. A pick offered while `online` is false ends with `Status did not read open
 pull requests, so check them for the same files first.` before `It blocks`.
@@ -349,6 +355,7 @@ thing is counted by §4's fold line instead.
 
 ```
 **Next:** {main step: 2 to 4 sentences, held to the form}
+**Then:** {the step the lesson reviews displace, only when they take Next}
 
 **In parallel:**
 - (agent) Start #15 in a fresh session with /work-ticket 15. It is ready, and it shares no file with work in progress. It blocks the active milestone closing. It waits on nothing.
@@ -389,6 +396,12 @@ the place of `nothing`.
 
 `{ and its wait is over}` is printed when a line has `after`, and `where its row says` when a line has `→ #m` (#706).
 
+**Lesson reviews take the Next line** (#741) while one is due within 7 days, or overdue, ahead of every case bar step 0,
+which keeps `/bootstrap`. The line is `Answer {n} lesson review(s){ before {date}} ({ids}). {what fails, and from when}
+{where the answers go} You, not an agent.` The step it displaces prints whole under it on a `**Then:**` line. The planner
+is given that step with the owner busy, and with the files the reviews are answered in (the reviews file and each due
+lesson's file) added to its own, so nothing that writes them is offered beside it.
+
 **Which row, on an active milestone:** online, a ready leaf that can be offered; else shaping the first unstarted item; else the owed checks; else, online, closing an item issue, close the milestone, Clear, Finish, Wait, in that order; else GitHub not read.
 
 **What holds the close row, in words** (#787). Online, with no leaf open, each live item that keeps the milestone from closing gets one `item-held` line in Needs attention, whatever row Next is, so the list is whole when another row leads. An item whose issue is in another repository: `Check item {k} of {id}: its issue is in another repository, which status does not read. Close it there if it is still open. Once every item of {id} is done and {id}'s gate is green, run /close-milestone by hand.` An item issue, open or closed, with a sub-issue in another repository: `Check #{n} (item {k} of {id}): it has a sub-issue in another repository, which status does not read. Close that one if it is still open, then close #{n}. Once every item of {id} is done and {id}'s gate is green, run /close-milestone by hand.` (a closed one reads `Close that one if it is still open. Once every item of {id} is done and {id}'s gate is green, run /close-milestone by hand.`) Status never sees a close in another repository, so these lines stay after it, and all of them say how the milestone closes in the same words (#796). An item issue an open pull request of yours names: `Finish #{p}, which names #{n} (item {k} of {id}). Then close #{n}, or file what is left on it as a sub-issue.`, naming up to three. Any other open item issue, the one the Close row names included: `Close #{n} (item {k} of {id}), or file what is left on it as a sub-issue. Every sub-issue of it is closed`, with `; do it once the owed checks have run` when one is owed. An item issue with more than 50 sub-issues keeps its `unplannable` line, which says it blocks nothing status tracks, and one that owes a check keeps the owed-check line: neither gets a second. The lines hold numbers and fixed words only (§7).
@@ -426,7 +439,8 @@ asked: they are expected to answer as a typo does.
 the clock with one of the last two), whatever the flags, and never under `--refresh` (the Stop hook's turn-end
 rewrite): no gate and no test reads the network. A run that skips the read for these reasons prints `- GitHub: not read
 (offline run)` and no Needs attention line for it. STATE.md written by `--refresh` says `GitHub: not read (turn-end
-refresh)`.
+refresh)`. `--plan` is the page's mode (§10): status reads nothing itself, plans from the read piped to it, and writes
+nothing.
 
 **How.** Status runs `node ci/checks/lib/github-state.mjs <root>` as a child with `spawnSync`, and `github-lines.mjs`
 turns its answer into lines and the plan's inputs. One budget of 5 seconds covers every call together. The child gets
@@ -450,7 +464,7 @@ fails the read when a field the read needs is `null` (`pullRequests`, `refs`, `i
 **A not-found item issue** (call 1, #607) shows as F-07 shows it, `#n not found`: it is never offered, as Next or In
 parallel, and Needs attention gains one `item-not-found` line: `(you) Check item {k} of {id}: its issue #{n} is not
 in this repository, as GitHub reads it. Correct the item's marker in the milestone file. It blocks the active milestone
-closing. It waits on nothing.` Every other line reads as it would if that issue were open with no sub-issues. A failure never fails the hook and never changes status's exit
+closing. It waits on nothing.` It is held: it is no leaf, no ticket and no finished item, so the close row is not offered while it is listed. A failure never fails the hook and never changes status's exit
 code. The reason is one of fixed words, never `gh`'s own message:
 
 | reason | when | action |
@@ -521,7 +535,7 @@ A pull request with more than 100 changed files, or any changed path outside `^[
 files; either also gives a `review-unchecked` line, whether or not it changes a feature doc (#784): `(you) Check by hand
 whether #{n} changes a feature doc and, if it does, that the doc has a current review. Status cannot read all of its
 changed paths. It blocks nothing status tracks. It waits on nothing.` A pull
-request with more than 100 checks on its head commit gets the third `merge` row (§6). A pull
+request with more than 100 checks on its head commit that would otherwise get a `merge` row gets the third one (§6). A pull
 request with more than 20 closing issues blocks what its first 20 block, and its line says `and more`; a closing issue
 in another repository says `and more` too. A pull request needing more than 20 blobs is not checked
 for `review-owed`, and its `review-unchecked` line says so instead: `(you) Check by hand that #{n}'s feature doc has a current
@@ -710,7 +724,7 @@ beside ready leaves is the first pick.
 repository (so the trusted PATH keeps it) and runs `--refresh`, S1 over its fixtures, `--hook` under `CI=1`, and
 `--hook` with `CHECK_TODAY` set: the stub records zero calls each time.
 
-**One plan for both** (the owner, AR-2). `scripts/plan-shared.test.mjs` runs work-order's model and status's plan on
+**One plan for both** (the owner, AR-2). `scripts/plan-shared.test.mjs` runs the page's model and `status --online` on
 one recorded answer and one fixture root, through the same `github-state.mjs` reader: they name the same main step and
 picks in the same order.
 
@@ -734,27 +748,32 @@ each sentence and the cap.
 
 ### §10 F-07 changes — the page reads the same plan
 
-The owner chose full sharing (AR-2). At Build map step 5:
+The owner chose full sharing (AR-2). As built at Build map step 5 (#542):
 
-- **The read.** `collect()` reads GitHub through `github-state.mjs`'s calls instead of its own three, with no 5-second
-  limit (the page is run by hand) and the same rule: only the owner's pull requests and any claiming branch (§5)
-  mark a leaf in progress. It reads the owed list from `ci/checks/lib/owed.mjs`.
-- **The pull request limit.** The owner's open pull requests, 100 at most, by §5's rule; everyone else's are counted
-  on the page's header, never read. Today's `gh pr list --limit 200` is removed.
-- **The failure rule.** The page keeps its own: exit 1 naming `gh auth status`, now with §5's reason words instead of
-  `gh`'s first stderr line; nothing is written.
-- **Next.** The page's Next shows `plan()`'s main step and picks, in its order. The page passes `plan()` the inputs
-  status passes, `milestones` included, so the two fold the same things (#612). An issue pick renders as today. A pick
-  that is not an issue (an owed thing) renders as one plain line, its text through `escapeHtml()`, with no command.
-  Status's output rules do not govern the page: it keeps titles, `Touches` and designations as F-07 shows them.
-- **F-07's Fit first.** F-07 had no `## Fit`, so `/review-doc` could not review it (AR-9 of the 0.2 review); #607
-  filled it in F-07 0.2, so this line of step 5's ticket is met. Step 5's
-  ticket carries, as an Acceptance line, the owner's words: "F-07's Fit is filled, describing F-07 as amended, before
-  its review runs". "If the Fit needs my own judgment, the ticket says the session asks me rather than writing it"
-  (the owner, 2026-10-25). A Fit edit moves no `Version:`.
-- **F-07's doc.** Its Contract, Acceptance and Verify are edited to the above, its `Version:` moves, and it names
-  D-050 there. Its review covers only those amended sections, in one round; anything else it finds goes to a
-  follow-up issue, not a new version (the owner, AR-2). Until step 5, F-07's Open questions name D-050 and this list.
+- **The read.** `collect()` reads GitHub through `github-state.mjs`'s `readGitHub()` in place of its own three calls, with
+  no 5-second limit (the page is run by hand), and asks for the titles and bodies it shows. The same rule marks a leaf
+  in progress: only the owner's pull requests and any claiming branch (§5).
+- **The pull request limit.** The owner's open pull requests, 100 at most, by §5's rule; everyone else's are counted on
+  the page's header, never read.
+- **The failure rule.** The page keeps its own: exit 1 naming `gh auth status`, with §5's reason words; nothing is
+  written.
+- **The plan.** The page runs `status.mjs --plan <root>` from its own folder, with fixed arguments and no shell, and
+  writes to its stdin the read as the read's child prints it, without titles and bodies. Status takes it as it takes its
+  own child's answer, and prints one line of JSON: the lesson reviews' line or null, the main step, the shaping item, the
+  picks in order, and the leaves. The main step and the owed list are built in `ci/status.mjs`, so the page asks status
+  for them and calls `plan()` through it alone, with every input status passes, `milestones` included (#612).
+- **`--plan` fails closed.** With `--hook`, `--online`, `--write`, `--refresh` or `--refresh-run` it exits 2 and prints
+  nothing. With no read it can use on stdin it exits 1 with fixed words and no plan: never its own read, never the offline
+  plan. It checks that the read says `ok`; a read of the wrong shape ends the run the same way.
+- **No plan, no page.** When status gives no whole plan within 60 seconds, the page exits 1 with `pnpm status gave no
+  plan; run pnpm status` and writes nothing. Status's stderr is never printed.
+- **Next.** The lesson reviews' line when there is one, then the main step, then the picks, in status's order. A ticket
+  renders as F-07's card, a shaping step as "Shape item {k}" with `/log-feature`, and anything else as status's own line,
+  plain and escaped, with no command. Status's output rules do not govern the page: it keeps titles, `Touches` and
+  designations as F-07 shows them.
+- **F-07's doc.** Its Contract, Acceptance and Verify say the above, its `Version:` is 0.4, and it names D-050 there. Its
+  review covers only those amended sections, in one round; anything else it finds goes to a follow-up issue, not a new
+  version (the owner, AR-2).
 
 ### Order and overlap
 
@@ -814,8 +833,9 @@ lies about its changed files (GitHub reports them; status trusts GitHub).
 - The "Do not merge" line is the owner's, though an agent can re-run CI (AR-5 of the 0.16 review).
 - A `gh` token that may not read checks fails the whole read, so status prints its not-read line and no other GitHub line.
 - 0.16's Acceptance cases take a repository that is no template, `meta` passed, and a pull request that closes no issue of the
-  milestone: one that does can have its line under In parallel (AR-3 of the 0.16 review). 0.16 does not take in the lesson
-  reviews of #741, which a later version still owes (AR-1).
+  milestone: one that does can have its line under In parallel (AR-3 of the 0.16 review).
+- With no active milestone the page names no work, though status may: the lesson reviews' line reaches the page only on
+  an active milestone.
 - Offline, status cannot name the next ticket, and an agent main step with unknown files offers no file-writing
   thing beside it. Offline picks carry a sentence saying open pull requests were not read. The Next line says GitHub
   was not read.
@@ -1056,8 +1076,28 @@ Given --refresh, S1, --hook under CI=1 and --hook with CHECK_TODAY set, and a re
 Then  the stub records no call
 
 Given one recorded answer and one fixture root
-When  scripts/plan-shared.test.mjs runs work-order's model and status's plan on them
-Then  both name the same main step and picks, in the same order
+When  scripts/plan-shared.test.mjs runs the page's model and `status --online` on them
+Then  both name the same main step and picks, in the same order, with and without a lesson review taking the Next line
+
+Given `status --plan` with --hook, --online, --write, --refresh or --refresh-run
+Then  it exits 2 and prints nothing, and STATE.md is untouched
+
+Given `status --plan` with no usable read on stdin
+Then  it exits 1 with fixed words and no plan, and calls no gh
+
+Given a status that gives the page no whole plan
+When  `pnpm work-order` runs
+Then  it fails with "pnpm status gave no plan; run pnpm status" and writes nothing
+
+Given two lesson reviews due more than 7 and at most 30 days ahead
+When  node ci/status.mjs <root> runs
+Then  one line counts them, names the earliest date, says every pull request fails `pnpm meta` from it, and says where
+      the answers go
+
+Given a lesson review due within 7 days, or overdue
+When  node ci/status.mjs <root> runs past step 0
+Then  Next names the reviews, and a Then: line prints the step they displace
+And   at step 0 Next keeps /bootstrap
 
 Given an issue body whose Touches: line holds a note in words
 When  node scripts/skills.test.mjs runs I1 on it
@@ -1150,8 +1190,9 @@ nothing), and Verify's timed run is worded as above (AR-13).
 ## Out of scope
 
 - Starting anything in parallel automatically: status says what is safe; the owner or an agent starts it.
-- A JSON output, or a file a pane reads: the plan is data exported from `ci/checks/lib/plan.mjs`, which a pane
-  imports (the orchestrator session, Q5; as #385 left it).
+- A JSON output for a pane or another tool, or a file it reads: the plan is data exported from
+  `ci/checks/lib/plan.mjs`, which a pane imports (the orchestrator session, Q5; as #385 left it). `status --plan` prints
+  JSON for the work-order page alone (§10).
 - A cache of GitHub's answer (the owner, Q3).
 - An epic as a source of tickets for a repository with no active milestone (F-07's deferral stands).
 - Trusting pull requests by collaborators or by a bot account (the owner, AR-8; Known limitations). Saying when there
@@ -1274,3 +1315,13 @@ an expired token) are in 0.3, and its four wording points ride steps 1 and 4.
 - 2026-12-25 · REVIEWED · 0.16 (`docs/reviews/2026-12-25-parallel-plan-0.16.md`): no change to the Contract, Acceptance or
   Verify. The sentinel test plants a check name and Threat model names the 100 checks (AR-2), Fit names `head-checks.mjs`
   (AR-6), and AR-1 and AR-3 to AR-5 are in Known limitations. AR-6's two wording points in the Contract wait for its next version.
+- 2026-12-29 · MODIFIED · 1.0, as built (#542). The text now says what the code does; the record of what changed during the
+  build is the step tickets' acceptance lines. #538: the planner and owed things as data, no printed line changed. #539:
+  In parallel replaces Also unblocked, five status fixtures, every changed expected line listed in its pull request. #540:
+  I1's `Touches:` warning, the claim commit, `/log-feature #n`. #541: the GitHub read, its failure lines, claims, the
+  stale-branch line, the offline rule, and a not-found item shown `#n not found` and held, not read as open (#607). #741:
+  lesson reviews are one line listed 30 days ahead; within 7 days they take the Next line, the displaced step prints on a
+  `**Then:**` line, and status gives the planner the files the reviews are answered in.
+- 2026-12-29 · MODIFIED · 1.0, a design change at step 5 (#542): status gains `--plan`, a mode that plans from a read
+  piped to it, and the page asks status for its main step and picks instead of building the planner's inputs itself (§10).
+  The 0.16 review's AR-6 wording is taken.
