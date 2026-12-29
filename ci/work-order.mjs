@@ -18,14 +18,15 @@ import { fileURLToPath } from 'node:url';
 import { agentRow, today as localToday, zone } from './checks/lib/clock.mjs';
 import { hasPlaceholder } from './checks/lib/frontmatter.mjs';
 import { escapeShown } from './checks/lib/html.mjs';
-import { blockers, designation, overlap, touches } from './checks/lib/issue-body.mjs';
+import { designation, overlap } from './checks/lib/issue-body.mjs';
+import { readGitHub, REASONS } from './checks/lib/github-state.mjs';
 import { trustedEnvAt } from './checks/lib/manifest.mjs';
 import { plain } from './checks/lib/markdown.mjs';
 import { contents, marker, owing, readMilestoneModel, readMilestones } from './checks/lib/milestones.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
+import { readReviews } from './checks/lib/spec-review.mjs';
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const FIELDS = 'number title state stateReason body';
 const PICKS = 3;
 
 class Stop extends Error {}
@@ -62,26 +63,6 @@ export function realGh(root) {
   };
 }
 
-function call(gh, args) {
-  try {
-    return gh(args);
-  } catch (e) {
-    const why = escapeControl(String(e.stderr || e.message || e).split('\n')[0]).slice(0, 200);
-    throw new Stop(`gh failed (see gh auth status): ${why}`);
-  }
-}
-
-// One field per number under the alias <prefix><n>. `numbers` are digits from a marker or a Blocked by line, never text.
-function byAlias(gh, repo, numbers, prefix, field) {
-  const [owner, name] = repo.split('/');
-  const q = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${numbers.map((n) => `${prefix}${n}:${field(n)}`).join(' ')}}}`;
-  const r = JSON.parse(call(gh, ['api', 'graphql', '-f', `query=${q}`, '-f', `owner=${owner}`, '-f', `name=${name}`]));
-  return new Map(numbers.map((n) => [n, r.data?.repository?.[`${prefix}${n}`] ?? null]));
-}
-const issues = (gh, repo, numbers, shape) => byAlias(gh, repo, numbers, 'i', (n) => `issue(number:${n}){${shape}}`);
-// A Blocked by line may name a pull request on purpose, to hold a ticket until it merges (#607).
-const issuesOrPulls = (gh, repo, numbers) => byAlias(gh, repo, numbers, 'p', (n) => `issueOrPullRequest(number:${n}){__typename ... on Issue{state stateReason} ... on PullRequest{state}}`);
-
 export const statusOf = (i) => (i.state === 'CLOSED' ? (i.stateReason === 'NOT_PLANNED' || i.stateReason === 'DUPLICATE' ? 'dropped' : 'done') : 'open');
 // A blocker read by issuesOrPulls: an issue as statusOf has it, a pull request by its state, nothing as unknown.
 export const blockerOf = (x) => {
@@ -99,6 +80,7 @@ function findings(l) {
   const unknown = l.blockers.filter((b) => b.status === 'unknown').map((b) => b.n);
   const closed = l.blockers.filter((b) => b.status === 'pr-closed').map((b) => b.n);
   return [
+    ...(l.cut ? [`Shorten the line over 500 characters in #${l.n}'s issue, its Links line or one with a long HTML comment. What blocks #${l.n} cannot be read until then.`] : []),
     ...(unknown.length ? [`Correct or remove ${numberList(unknown)} on #${l.n}'s Blocked by line. GitHub holds no issue or pull request by ${unknown.length > 1 ? 'those numbers' : 'that number'} in this repository.`] : []),
     ...closed.map((n) => `PR #${n} closed unmerged; check the wait.`),
   ];
@@ -114,6 +96,17 @@ function stamp(now, tz) {
   }
   const get = (type) => parts.find((p) => p.type === type).value;
   return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} ${get('timeZoneName')}`;
+}
+
+// The GitHub read status makes (F-17 §5, lib/github-state.mjs), with no time limit, since the page is run by hand, and with
+// the titles and bodies the page shows. A failure names §5's reason words, never `gh`'s own.
+function readShared(root, gh, items) {
+  try {
+    return readGitHub(root, gh, items, readReviews(root), { text: true });
+  } catch (e) {
+    if (!Object.hasOwn(REASONS, e.key)) throw e;
+    throw new Stop(`gh failed (see gh auth status): ${REASONS[e.key][0]}`);
+  }
 }
 
 export function collect(root, gh) {
@@ -133,37 +126,29 @@ export function collect(root, gh) {
       return { n: i.n, text: plain((at ? at.before : i.text.trimEnd()).replace(/\s+/g, ' ')), issue: at ? at.issue : null, foreign: at?.repo && at.repo.toLowerCase() !== repo.toLowerCase() ? at.repo : null, owes };
     });
   const read = items.filter((i) => i.issue !== null && !i.foreign).map((i) => i.issue);
-  const byNumber = read.length ? issues(gh, repo, [...new Set(read)], `${FIELDS} subIssues(first:50){nodes{${FIELDS}}}`) : new Map();
-  const prs = read.length ? JSON.parse(call(gh, ['pr', 'list', '--repo', repo, '--state', 'open', '--limit', '200', '--json', 'number,isDraft,body'])) : [];
-  const known = new Map();
-  for (const i of byNumber.values()) for (const x of i ? [i, ...(i.subIssues?.nodes ?? [])] : []) known.set(x.number, x);
-  const parsed = new Map();
-  const leaf = (x) => {
-    const c = statusOf(x);
-    const ref = new RegExp(`\\b(?:closes|fixes|resolves|part of)\\s+#${x.number}(?!\\d)`, 'i');
-    const pr = c === 'open' ? prs.filter((p) => ref.test(p.body ?? '')).sort((a, b) => a.number - b.number)[0] : null;
-    const b = blockers(x.body ?? '');
-    parsed.set(x.number, b.numbers);
-    return { n: x.number, title: x.title, status: pr ? 'pr' : c, pr: pr ? { n: pr.number, draft: pr.isDraft } : null, unfiled: b.unfiled, touches: touches(x.body ?? ''), designation: designation(x.body ?? '') };
+  const seen = readShared(root, gh, read);
+  const byIssue = new Map(seen.items.map((x) => [x.issue, x]));
+  const byNumber = new Map(seen.leaves.map((x) => [x.n, x]));
+  const leaf = (n) => {
+    const x = byNumber.get(n);
+    const { title, body } = seen.text.get(n);
+    // Only the owner's open pull requests are read (F-17 §5): anyone else's holds nothing.
+    const pr = x.status === 'open' ? seen.prs.filter((p) => p.names.includes(n)).sort((a, b) => a.n - b.n)[0] : null;
+    return { n, title, status: pr ? 'pr' : x.status, pr: pr ? { n: pr.n, draft: pr.draft } : null, unfiled: x.unfiled && !x.cut, cut: x.cut, touches: x.touches, designation: designation(body), blockers: x.blockers };
   };
   for (const i of items) {
     if (i.issue === null || i.foreign) continue;
-    const top = byNumber.get(i.issue);
-    const subs = top?.subIssues?.nodes ?? [];
+    const top = byIssue.get(i.issue);
     // Closed sub-issues do not finish an item whose own issue is still open (#775).
-    i.open = Boolean(top) && statusOf(top) === 'open';
-    i.leaves = !top ? [{ n: i.issue, missing: true }] : (subs.length ? subs : [top]).map(leaf);
+    i.open = top.found && top.status === 'open';
+    i.leaves = !top.found ? [{ n: i.issue, missing: true }] : top.leaves.map(leaf);
     // The item's issue is its only row: the row says what is owed, whatever the issue's state.
-    if (top && !subs.length && i.owes.length) i.leaves[0].owes = i.owes;
+    if (i.leaves.length === 1 && i.leaves[0].n === i.issue && !i.leaves[0].missing && i.owes.length) i.leaves[0].owes = i.owes;
   }
   const leaves = items.flatMap((i) => i.leaves ?? []).filter((l) => !l.missing);
-  const need = [...new Set([...parsed.values()].flat())].filter((n) => !known.has(n));
-  const later = need.length ? issuesOrPulls(gh, repo, need) : new Map();
-  const state = (n) => (known.has(n) ? statusOf(known.get(n)) : blockerOf(later.get(n)));
   for (const l of leaves) {
-    l.blockers = parsed.get(l.n).map((n) => ({ n, status: state(n) }));
     l.findings = findings(l);
-    l.ready = l.status === 'open' && !l.owes && !l.unfiled && l.blockers.every((b) => CLEARS.has(b.status));
+    l.ready = l.status === 'open' && !l.owes && !l.unfiled && !l.cut && l.blockers.every((b) => CLEARS.has(b.status));
   }
   const busy = leaves.filter((l) => l.status === 'pr').map((l) => l.touches);
   const next = [];
@@ -175,7 +160,7 @@ export function collect(root, gh) {
   const shape = next.length < PICKS && unstarted ? unstarted.n : null;
   const c = m.clock;
   const clock = !c ? null : c.overrun ? 'Past its time budget' : c.day < 1 ? `Starts ${m.appetite.start}` : `day ${c.day} of ${c.of}`;
-  return { ...base, milestone: { id: m.id, title: m.title, summary: m.summary, clock, items }, next, shape };
+  return { ...base, others: seen.counts.others, milestone: { id: m.id, title: m.title, summary: m.summary, clock, items }, next, shape };
 }
 
 const e = escapeShown;
@@ -224,7 +209,8 @@ export function render(model, { refresh, failed } = {}) {
   const updated = failed === undefined ? `Updated ${e(model.updatedAt)}` : `Last updated ${e(model.updatedAt)}; the latest refresh failed: ${e(failed)}`;
   if (!m) body.push(`<p class="meta">${updated}</p>`, '<p>No milestone is active. Run <code>pnpm status</code> for the next step.</p>');
   else {
-    body.push(`<p class="meta">${[m.clock && e(m.clock), `${updated} from ${e(repo)}`].filter(Boolean).join(' · ')}</p>`);
+    const others = model.others ? `${Number(model.others)} open pull request${model.others === 1 ? '' : 's'} by other people, not read` : '';
+    body.push(`<p class="meta">${[m.clock && e(m.clock), `${updated} from ${e(repo)}`, others].filter(Boolean).join(' · ')}</p>`);
     body.push(`<h2>Next</h2>`);
     const picks = model.next.map((l) => `<article><p>${link(repo, l.n)} ${e(l.title)}</p><p class="meta">${touchText(l)}</p><p>${code(`/work-ticket ${l.n}`)}</p>${l.designation ? `<p class="meta">${e(l.designation)}</p>` : ''}</article>`);
     if (model.shape !== null) picks.push(`<article><p>Shape item ${model.shape}</p><p>${code(`/log-feature ${m.id}#${model.shape}`)}</p></article>`);

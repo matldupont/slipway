@@ -11,6 +11,7 @@ import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { escapeHtml, escapeShown } from '../ci/checks/lib/html.mjs';
 import { collect, DEFAULT_PORT, keepFresh, parseArgs, realGh, render, serve } from '../ci/work-order.mjs';
+import { answer } from './fixtures/github-state/gh-stub.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = join(SRC, 'scripts', 'fixtures', 'work-order');
@@ -56,27 +57,13 @@ const world = () => ({
   prs: [{ number: 20, isDraft: true, body: 'Closes #13\n\nSENTINEL-pr' }],
 });
 
-// `gh` from a world: the three calls of the contract, counted.
+// `gh` from a world, answered by the stub the status tests use (F-17 §5's calls), counted.
+const shared = (w) => ({ viewer: 'owner', issues: w.issues.map((i) => ({ ...i, subIssues: i.subIssues?.nodes })), mine: w.prs, others: w.others, pulls: w.pulls });
 function stub(w) {
   const calls = [];
   const gh = (args) => {
     calls.push(args);
-    if (args[0] === 'pr') return JSON.stringify(w.prs);
-    const q = args.find((a) => a.startsWith('query='));
-    const all = [...w.issues, ...w.issues.flatMap((i) => i.subIssues?.nodes ?? [])];
-    const repository = {};
-    for (const m of q.matchAll(/i(\d+):issue\(/g)) {
-      const i = all.find((x) => x.number === Number(m[1]));
-      repository[`i${m[1]}`] = i ? (q.includes('subIssues') ? i : { number: i.number, state: i.state, stateReason: i.stateReason }) : null;
-    }
-    // Blocked by numbers (#607): an issue, a pull request from w.pulls, or nothing.
-    for (const m of q.matchAll(/p(\d+):issueOrPullRequest/g)) {
-      const n = Number(m[1]);
-      const i = all.find((x) => x.number === n);
-      const pr = (w.pulls ?? []).find((x) => x.number === n);
-      repository[`p${n}`] = i ? { __typename: 'Issue', state: i.state, stateReason: i.stateReason } : pr ? { __typename: 'PullRequest', state: pr.state } : null;
-    }
-    return JSON.stringify({ data: { repository } });
+    return answer(shared(w), args).stdout;
   };
   gh.calls = calls;
   return gh;
@@ -107,17 +94,16 @@ test('ready issues not overlapping work in progress are Next, in order; blocked 
   assert.match(html, /<h1>Harbour · <span class="id">M1<\/span> Booking<\/h1>/);
 });
 
-test('at most three calls: issues, open PRs, blockers not already fetched', () => {
+test('at most two calls here: the read status makes, and the blockers not already fetched; never a pull request list', () => {
   const gh = stub(world());
   collect(join(FIX, 'full'), gh);
-  assert.equal(gh.calls.length, 2, 'every blocker was already fetched');
+  assert.equal(gh.calls.length, 1, 'every blocker was already fetched');
   const w = world();
   w.issues[2].body = body({ blockedBy: '#99', touches: 'ci/b.mjs' });
   w.issues.push(issue(99, { state: 'CLOSED', stateReason: 'NOT_PLANNED' }));
   const gh3 = stub(w);
   const model = collect(join(FIX, 'full'), gh3);
-  assert.equal(gh3.calls.length, 3);
-  assert.deepEqual(gh3.calls.map((c) => c[0]), ['api', 'pr', 'api']);
+  assert.deepEqual(gh3.calls.map((c) => c[0]), ['api', 'api']);
   assert.ok(model.next.some((l) => l.n === 16), 'a dropped blocker is closed');
 });
 
@@ -183,6 +169,16 @@ test('a PR names a leaf only as a whole reference: #1 never matches #10; the low
   assert.equal(leaf.status, 'pr');
   w.prs = [{ number: 30, isDraft: false, body: 'Closes #160' }];
   assert.equal(collect(join(FIX, 'full'), stub(w)).milestone.items[2].leaves[0].status, 'open');
+});
+
+test('only your own open pull requests mark a leaf in progress; other people\'s are counted in the header (F-17 §10)', () => {
+  const w = world();
+  w.others = [{ number: 21, isDraft: false, body: 'Closes #15', login: 'someone', isCrossRepository: true }];
+  const html = page(w);
+  assert.match(text(html), /#15 Issue 15 · open/);
+  assert.match(nextOf(html), /<code>\/work-ticket 15<\/code>/);
+  assert.doesNotMatch(html, /PR #21/);
+  assert.match(text(html), /1 open pull request by other people, not read/);
 });
 
 test('a started item in another repository is shown, not read; a missing issue says so', () => {
@@ -302,15 +298,14 @@ function fakeGh(dir, script) {
 test('an Issue repo that is not set, or a gh that fails, exits 1 naming the cause and leaves an existing file as it was', () => {
   const out = join(tmp(), 'page.html');
   writeFileSync(out, 'LAST GOOD PAGE');
-  const bin = fakeGh(join(tmp(), 'bin'), 'echo "not logged in\ninto anything" >&2; exit 1');
+  const bin = fakeGh(join(tmp(), 'bin'), 'echo "HTTP 401: SENTINEL-stderr" >&2; exit 1');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
   const bad = spawnSync(process.execPath, [SCRIPT, join(FIX, 'bad-repo'), '--out', out], { encoding: 'utf8', env });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /work-order: set Issue repo in AGENT\.md \(owner\/name\)/);
   const failing = spawnSync(process.execPath, [SCRIPT, join(FIX, 'full'), '--out', out], { encoding: 'utf8', env });
   assert.equal(failing.status, 1);
-  assert.match(failing.stderr, /gh auth status.*not logged in/);
-  assert.doesNotMatch(failing.stderr, /into anything/, 'first line of stderr only');
+  assert.equal(failing.stderr, 'work-order: gh failed (see gh auth status): gh is not signed in\n', 'the reason words, never gh\'s own');
   assert.equal(readFileSync(out, 'utf8'), 'LAST GOOD PAGE');
   assert.equal(existsSync(`${out}.tmp`), false);
 });
@@ -322,12 +317,13 @@ test('gh is found outside the repository and node_modules: a planted gh never ru
   const marker = join(tmp(), 'ran');
   const planted = fakeGh(join(root, 'node_modules', '.bin'), `touch ${marker}; exit 1`);
   const inRepo = fakeGh(join(root, 'tools'), `touch ${marker}; exit 1`);
-  const outside = fakeGh(join(tmp(), 'bin'), 'echo "real gh missing" >&2; exit 1');
+  const real = join(tmp(), 'ran-real');
+  const outside = fakeGh(join(tmp(), 'bin'), `touch ${real}; exit 1`);
   const elsewhere = fakeGh(join(tmp(), 'node_modules', '.bin'), `touch ${marker}; exit 1`);
   const env = { ...process.env, PATH: [planted, inRepo, elsewhere, outside, process.env.PATH].join(':') };
   const r = spawnSync(process.execPath, [SCRIPT, root, '--out', join(tmp(), 'p.html')], { encoding: 'utf8', env });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /real gh missing/);
+  assert.equal(existsSync(real), true, 'the gh outside the repository did not run');
   assert.equal(existsSync(marker), false, 'the planted gh ran');
 });
 
@@ -360,9 +356,13 @@ test('a root given without --out is the one read, and the page lands in the temp
 });
 
 test('real gh answers a missing issue with data, a NOT_FOUND error and exit 1: the page says "not found", any other error stops it', () => {
-  const answer = (errors) => `if [ "$1" = pr ]; then echo '[]'; exit 0; fi\necho '${JSON.stringify({ data: { repository: { i10: null, i11: null, i16: null } }, errors })}'; exit 1`;
-  const run = (errors) => {
-    const bin = fakeGh(join(tmp(), 'bin'), answer(errors));
+  const run = (extra) => {
+    const dir = tmp();
+    const w = world();
+    w.issues = w.issues.filter((i) => i.number !== 10);
+    writeFileSync(join(dir, 'world.json'), JSON.stringify({ ...shared(w), extraErrors: { 1: extra } }));
+    writeFileSync(join(dir, 'gh.mjs'), `import { main } from ${JSON.stringify(join(SRC, 'scripts', 'fixtures', 'github-state', 'gh-stub.mjs'))};\nmain();\n`);
+    const bin = fakeGh(join(dir, 'bin'), `GH_WORLD='${join(dir, 'world.json')}' exec '${process.execPath}' '${join(dir, 'gh.mjs')}' "$@"`);
     const saved = process.env.PATH;
     process.env.PATH = `${bin}:${saved}`;
     try {
@@ -371,8 +371,8 @@ test('real gh answers a missing issue with data, a NOT_FOUND error and exit 1: t
       process.env.PATH = saved;
     }
   };
-  assert.match(text(run([{ type: 'NOT_FOUND', path: ['repository', 'i10'] }])), /#10 not found/);
-  assert.throws(() => run([{ type: 'NOT_FOUND', path: ['repository', 'i10'] }, { type: 'FORBIDDEN' }]), /gh failed/);
+  assert.match(text(run([])), /#10 not found/);
+  assert.throws(() => run([{ type: 'FORBIDDEN' }]), /gh failed/);
 });
 
 // Blocked by numbers that are not issues (F-07 0.3, #607): #16 is open, owes nothing and is ready but for its blocker.
@@ -409,10 +409,15 @@ test('through real gh, a Blocked by number GitHub holds as neither is unknown wi
   w.issues[2] = issue(16, { body: body({ blockedBy: '#77', touches: 'ci/b.mjs' }) });
   w.issues[1].subIssues.nodes[0] = issue(12, { state: 'CLOSED', stateReason: 'COMPLETED', body: body({ blockedBy: '#77' }) });
   const dir = tmp();
-  writeFileSync(join(dir, 'i.json'), JSON.stringify({ data: { repository: Object.fromEntries(w.issues.map((i) => [`i${i.number}`, i])) } }));
+  const answered = stub(w);
+  collect(join(FIX, 'full'), (args) => {
+    const out = answered(args);
+    if (args.some((x) => x.includes('viewer{'))) writeFileSync(join(dir, 'i.json'), out);
+    return out;
+  });
   const run = (answer, code) => {
     writeFileSync(join(dir, 'p.json'), JSON.stringify(answer));
-    const bin = fakeGh(join(dir, 'bin'), `case "$*" in pr*) echo '[]'; exit 0;; *issueOrPullRequest*) cat '${dir}/p.json'; exit ${code};; *) cat '${dir}/i.json'; exit 0;; esac`);
+    const bin = fakeGh(join(dir, 'bin'), `case "$*" in *issueOrPullRequest*) cat '${dir}/p.json'; exit ${code};; *) cat '${dir}/i.json'; exit 0;; esac`);
     const saved = process.env.PATH;
     process.env.PATH = `${bin}:${saved}`;
     try {
@@ -519,8 +524,8 @@ test('a refresh that fails keeps the last good page, says why and when it was la
   assert.equal(seen.length, 3);
   // seen: after a good refresh, after the failed one, after the next good one.
   const failed = seen[1];
-  assert.match(text(failed), /Last updated 2026-03-11 12:00 UTC; the latest refresh failed: gh failed \(see gh auth status\): HTTP 502: bad gateway from acme\/harbour/);
-  assert.doesNotMatch(failed, /second line/);
+  assert.match(text(failed), /Last updated 2026-03-11 12:00 UTC; the latest refresh failed: gh failed \(see gh auth status\): GitHub answered with an error from acme\/harbour/);
+  assert.doesNotMatch(failed, /bad gateway|second line/);
   assert.match(failed, /content="15"/);
   assert.equal(failed.replace(/<p class="meta">[^<]*<\/p>/, ''), first.replace(/<p class="meta">[^<]*<\/p>/, ''), 'the rest of the page is the last good one');
   assert.match(text(seen[2]), /Updated 2026-03-11 12:00 UTC/, 'the next refresh that works clears the line');
@@ -532,11 +537,11 @@ test('a refresh that fails keeps the last good page, says why and when it was la
 
 test('--watch: the first render that fails exits 1; one that works prints the path once, writes a refreshing page and keeps running', async () => {
   const out = join(tmp(), 'page.html');
-  const bin = fakeGh(join(tmp(), 'bin'), 'echo "not logged in" >&2; exit 1');
+  const bin = fakeGh(join(tmp(), 'bin'), 'exit 4');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
   const bad = spawnSync(process.execPath, [SCRIPT, join(FIX, 'full'), '--out', out, '--watch'], { encoding: 'utf8', env });
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /gh auth status.*not logged in/);
+  assert.match(bad.stderr, /gh auth status.*gh is not signed in/);
   assert.equal(existsSync(out), false);
 
   const child = spawn(process.execPath, [SCRIPT, join(FIX, 'none'), '--out', out, '--watch', '--every', '15'], { stdio: ['ignore', 'pipe', 'pipe'] });
