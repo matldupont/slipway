@@ -65,17 +65,17 @@ findings below. No S0 or S1 finding, and no security finding.
 
 | ID | Finding | Sev | Owner | Blocks | Tracker |
 |---|---|---|---|---|---|
-| AR-1 | Text wrong: the `other-account` line is described as built, and nothing prints it | S2 | author | none | |
-| AR-2 | Code wrong: `status --plan` gives a plan from some reads of the wrong shape, where §10 says it refuses | S2 | author | none | |
-| AR-3 | Text wrong: a line cut at 500 characters gets a status line and an I1 warning, and the document says neither exists | S2 | author | none | |
-| AR-4 | Text wrong: not every lesson review due within 30 days is in the one line | S3 | author | none | |
-| AR-5 | Text wrong: shaping takes a place by how many builds are offered, not by how many are ready | S3 | author | none | |
-| AR-6 | Text wrong: "It can start now" is also printed on things left out for their files | S3 | author | none | |
-| AR-7 | Text wrong: a pull request that changes only a review has no file read | S3 | author | none | |
-| AR-8 | Text wrong: claiming is the last step of `/work-ticket`'s Phase 1, not its first act | S3 | author | none | |
-| AR-9 | Text wrong: §9 lists two claim cases that no test of status holds | S3 | author | none | |
-| AR-10 | Text wrong: status never shows `#n not found`; only the page does | S3 | author | none | |
-| AR-11 | Text wrong: names, line numbers and small facts the build left behind | S3 | author | none | |
+| AR-1 | Text wrong: the `other-account` line is described as built, and nothing prints it | S2 | author | none | #885 |
+| AR-2 | Code wrong: `status --plan` gives a plan from some reads of the wrong shape, where §10 says it refuses | S2 | author | none | #885 |
+| AR-3 | Text wrong: a line cut at 500 characters gets a status line and an I1 warning, and the document says neither exists | S2 | author | none | #885 |
+| AR-4 | Text wrong: not every lesson review due within 30 days is in the one line | S3 | author | none | #885 |
+| AR-5 | Text wrong: shaping takes a place by how many builds are offered, not by how many are ready | S3 | author | none | #885 |
+| AR-6 | Text wrong: "It can start now" is also printed on things left out for their files | S3 | author | none | #885 |
+| AR-7 | Text wrong: a pull request that changes only a review has no file read | S3 | author | none | #885 |
+| AR-8 | Text wrong: claiming is the last step of `/work-ticket`'s Phase 1, not its first act | S3 | author | none | #885 |
+| AR-9 | Text wrong: §9 lists two claim cases that no test of status holds | S3 | author | none | #885 |
+| AR-10 | Text wrong: status never shows `#n not found`; only the page does | S3 | author | none | #885 |
+| AR-11 | Text wrong: names, line numbers and small facts the build left behind | S3 | author | none | #885 |
 
 Tracker is the issue (`#n`), `OD-` or `D-` id a finding became, filled when the owner files it — so the
 finding and the work that resolves it point at each other.

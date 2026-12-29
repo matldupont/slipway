@@ -48,6 +48,7 @@ const issue = (number, f = {}) => ({ number, state: 'OPEN', body: body(f), ...f.
 // The base world: M2 holds #10 (done), #11 with sub-issues #12 (done), #13, #14 (blocked by #13) and #15, and #16.
 const world = (w = {}) => ({
   viewer: 'owner',
+  titlesAlways: true,
   issues: [
     issue(10, { issue: { state: 'CLOSED', stateReason: 'COMPLETED' } }),
     { ...issue(11), subIssues: [issue(12, { issue: { state: 'CLOSED', stateReason: 'COMPLETED' } }), issue(13, { touches: 'ci/c/**' }), issue(14, { blockedBy: '#13', touches: 'ci/d/**' }), issue(15, { touches: 'ci/a/**' })] },

@@ -17,16 +17,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today as localToday, zone } from './checks/lib/clock.mjs';
-import { blockerOf, CLEARS, numberList, realGh, settings, statusOf, Stop } from './checks/lib/gh.mjs';
+import { numberList, realGh, settings, Stop } from './checks/lib/gh.mjs';
 import { escapeShown } from './checks/lib/html.mjs';
 import { designation } from './checks/lib/issue-body.mjs';
 import { readGitHub, REASONS } from './checks/lib/github-state.mjs';
 import { plain } from './checks/lib/markdown.mjs';
-import { contents, marker, owing, readableItems, readMilestoneModel, readMilestones } from './checks/lib/milestones.mjs';
+import { contents, marker, MILESTONE_ID, owing, readableItems, readMilestoneModel, readMilestones } from './checks/lib/milestones.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
 import { readReviews } from './checks/lib/spec-review.mjs';
 
-export { blockerOf, CLEARS, numberList, realGh, settings, statusOf };
+export { realGh };
 
 // status, from this file's folder and never the project's, and how long it may take over a plan.
 const STATUS = join(dirname(fileURLToPath(import.meta.url)), 'status.mjs');
@@ -72,13 +72,15 @@ function readShared(root, gh, items) {
 // read is piped in as the read's child prints it, without the titles and bodies; status reads GitHub no second time.
 // Anything but a whole plan is a failure with fixed words: never a plan of the page's own, and never status's offline one.
 const isText = (v) => typeof v === 'string';
+// An id a command may carry (process/intake.md → Milestone item): status builds none from any other.
+const COMMAND_ID = new RegExp(`^${MILESTONE_ID}$`);
 function statusPlan(root, data, { status, timeout }) {
   const r = spawnSync(process.execPath, [status, '--plan', resolve(root)], { input: `${JSON.stringify({ ok: true, ...data })}\n`, encoding: 'utf8', timeout, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'ignore'], maxBuffer: 16 << 20 });
   let p = null;
   try {
     if (r.status === 0) p = JSON.parse(r.stdout);
   } catch {}
-  if (!(p && (p.reviews === null || isText(p.reviews)) && isText(p.main?.text) && Array.isArray(p.picks) && p.picks.every((x) => isText(x?.line)) && Array.isArray(p.leaves))) throw new Stop('pnpm status gave no plan; run pnpm status');
+  if (!(p && (p.reviews === null || isText(p.reviews)) && isText(p.main?.text) && Array.isArray(p.picks) && p.picks.every((x) => isText(x?.line)) && Array.isArray(p.leaves) && (!p.shape || Number.isSafeInteger(p.shape.n)))) throw new Stop('pnpm status gave no plan; run pnpm status');
   return p;
 }
 
@@ -116,6 +118,7 @@ export function collect(root, gh, { status = STATUS, timeout = PLAN_MS } = {}) {
     return { n, title, status: pr ? 'pr' : x.status, pr: pr ? { n: pr.n, draft: pr.draft } : null, claimed: !pr && x.status === 'open' && Boolean(taken?.claimed), ready: Boolean(taken?.ready && !taken.claimed), unfiled: x.unfiled && !x.cut, cut: x.cut, touches: x.touches, designation: designation(body), blockers: x.blockers };
   };
   const built = new Map(seen.leaves.map((x) => [x.n, leaf(x.n)]));
+  for (const l of built.values()) l.findings = findings(l);
   for (const i of items) {
     if (i.issue === null || i.foreign) continue;
     const top = byIssue.get(i.issue);
@@ -125,9 +128,9 @@ export function collect(root, gh, { status = STATUS, timeout = PLAN_MS } = {}) {
     i.elsewhere = top.elsewhere > 0;
     i.leaves = !top.found ? [{ n: i.issue, missing: true }] : top.leaves.map((n) => built.get(n));
     // The item's issue is its only row: the row says what is owed, whatever the issue's state.
-    if (i.leaves.length === 1 && i.leaves[0].n === i.issue && !i.leaves[0].missing && i.owes.length) i.leaves[0].owes = i.owes;
+    // A copy, since another item may show the same issue.
+    if (i.leaves.length === 1 && i.leaves[0].n === i.issue && !i.leaves[0].missing && i.owes.length) i.leaves[0] = { ...i.leaves[0], owes: i.owes };
   }
-  for (const l of built.values()) l.findings = findings(l);
   // The lesson reviews' line first when it takes status's Next, then the main step, then the picks beside it. A ticket is a
   // card with its command, a shaping step a card with /log-feature, and every other step status's own line.
   const entry = (kind, n, line) => (kind === 'leaf' && built.has(n) ? built.get(n) : kind === 'shape' && plan.shape ? { shape: plan.shape.n } : { line });
@@ -166,7 +169,7 @@ function leafHtml(repo, l) {
 function itemHtml(repo, milestone, i) {
   const head = `<h3><span class="id">${i.n}.</span> ${e(i.text)}${i.owes.length ? ` · ${e(i.owes.join(' · '))}` : ''}</h3>`;
   if (i.foreign) return `<article>${head}<p class="meta">in ${e(i.foreign)}; not read</p></article>`;
-  if (i.issue === null) return `<article>${head}<p>${code(`/log-feature ${milestone.id}#${i.n}`)}</p></article>`;
+  if (i.issue === null) return `<article>${head}${COMMAND_ID.test(milestone.id) ? `<p>${code(`/log-feature ${milestone.id}#${i.n}`)}</p>` : ''}</article>`;
   const open = i.leaves.filter((l) => l.missing || l.owes || l.status === 'open' || l.status === 'pr');
   const shut = i.leaves.filter((l) => !open.includes(l));
   return [

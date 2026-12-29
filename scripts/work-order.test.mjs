@@ -272,6 +272,62 @@ test('an item with sub-issues that owes a check: its open rows are read as befor
   assert.match(between(page(w), '<h2>Finished</h2>', '</main>'), /<summary>2 finished/, 'without the Owed: line it is finished');
 });
 
+// A copy of the fixture with its milestone file changed by `edit`.
+function edited(edit) {
+  const root = tmp();
+  cpSync(FULL, root, { recursive: true });
+  const p = join(root, 'docs', 'milestones', 'M1-booking.md');
+  writeFileSync(p, edit(readFileSync(p, 'utf8')));
+  return root;
+}
+
+test('a Contents line that starts with < is no item', () => {
+  const root = edited((md) => `${md.trimEnd()}\n5. <what this slice is> · #99\n`);
+  assert.deepEqual(collect(root, stub(world())).milestone.items.map((i) => i.n), [1, 2, 3, 4]);
+});
+
+test('a marker that names this repository is not read either', () => {
+  const html = page(world(), edited((md) => md.replace('· #16', '· acme/harbour#16')));
+  assert.match(text(html), /in acme\/harbour; not read/);
+  assert.doesNotMatch(html, /work-ticket 16/);
+});
+
+test('two items with one issue: only the one that owes says so', () => {
+  const root = owing(3, OWED);
+  const p = join(root, 'docs', 'milestones', 'M1-booking.md');
+  writeFileSync(p, `${readFileSync(p, 'utf8').trimEnd()}\n5. The same issue again (F-05) · #16\n`);
+  const [owes, other] = collect(root, stub(world())).milestone.items.filter((i) => i.issue === 16);
+  assert.ok(owes.leaves[0].owes.length);
+  assert.equal(other.leaves[0].owes, undefined);
+});
+
+test('a milestone id that is not an id is in no command', () => {
+  const html = page(world(), edited((md) => md.replace('id: M1', 'id: M1 SENTINEL words')));
+  assert.match(html, /Slice not shaped yet/);
+  assert.doesNotMatch(html, /log-feature M1 SENTINEL/);
+});
+
+test('a Blocked by line hidden past 500 characters is said on its ticket, not read as unfiled work', () => {
+  const w = world();
+  // The cut falls just after the `#`, which alone reads as work not filed.
+  const head = 'Part of: #11 · Touches: ci/a/** · Lane: ';
+  const tail = ' · Blocked by: #';
+  w.issues[1].subIssues.nodes[3].body = `### Links\n\n${head}${'x'.repeat(500 - head.length - tail.length)}${tail}13`;
+  const html = page(w);
+  assert.match(shown(items(html)), /Shorten the line over 500 characters in #15's issue/);
+  assert.doesNotMatch(text(html), /waits on work not filed yet/i);
+  assert.doesNotMatch(nextOf(html), /work-ticket 15/);
+});
+
+test('only an open ticket shows a pull request', () => {
+  const w = world();
+  w.issues[1].subIssues.nodes[0] = { ...w.issues[1].subIssues.nodes[0], state: 'CLOSED', stateReason: 'COMPLETED' };
+  w.prs = [...w.prs, { number: 30, isDraft: false, body: 'Closes #12' }];
+  const html = page(w);
+  assert.match(text(html), /#12 Issue 12 · done/);
+  assert.doesNotMatch(html, /PR #30/);
+});
+
 test('a single-issue item that owes a check: not in Next, its row reads "owes …" with no /work-ticket command, not finished', () => {
   const html = page(world(), owing(3, OWED));
   assert.doesNotMatch(nextOf(html), /work-ticket 16/);

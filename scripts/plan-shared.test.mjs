@@ -190,7 +190,9 @@ for (const flag of ['--hook', '--online', '--write', '--refresh', '--refresh-run
 test('status --plan without a read it can use exits 1 with fixed words and no plan', () => {
   const root = project();
   const whole = read(root, world());
-  for (const input of ['', 'SENTINEL', whole.slice(0, whole.length / 2), '{"failed":"error"}', '{"ok":true}', '{"ok":true,"leaves":"SENTINEL"}']) {
+  // The last has the right shape and a value status cannot take: its error is not printed either.
+  const thrown = JSON.stringify({ ...JSON.parse(whole), leaves: [null] });
+  for (const input of ['', 'SENTINEL', whole.slice(0, whole.length / 2), '{"failed":"error"}', '{"ok":true}', '{"ok":true,"leaves":"SENTINEL"}', thrown]) {
     const r = plan(root, input);
     assert.deepEqual([r.status, r.stdout, r.stderr], [1, '', NO_PLAN], input.slice(0, 40));
   }
@@ -219,6 +221,13 @@ test('a status that gives no plan stops the page with fixed words, and none of i
   stops("process.stdout.write('# STATE — SENTINEL, from a status that ignores --plan\\n');");
   stops("process.stderr.write('SENTINEL'); process.exit(1);");
   stops("process.stdout.write('{}');");
+  // A whole plan, from a status that failed.
+  const WHOLE = { reviews: null, main: { text: 'x' }, picks: [], leaves: [] };
+  stops(`process.stdout.write('${JSON.stringify(WHOLE)}'); process.exitCode = 1;`);
+  // Each part of a plan, missing or wrong.
+  for (const part of [{ reviews: 1 }, { main: {} }, { picks: 'x' }, { picks: [{}] }, { leaves: null }, { shape: { n: '1' } }]) {
+    stops(`process.stdout.write('${JSON.stringify({ ...WHOLE, ...part })}');`);
+  }
   // A whole plan, but too late: only the time limit stops the page taking it.
   stops(`setTimeout(() => process.stdout.write('{"reviews":null,"main":{"text":"x"},"picks":[],"leaves":[]}'), 3000);`, { timeout: 300 });
 });

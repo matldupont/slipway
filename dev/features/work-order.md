@@ -55,35 +55,33 @@ not the machinery behind it. Decision: D-022 (new, below). Related: F-02 (#41, #
 
 ## Fit
 
-What this feature takes from the product it joins, as built and as amended by 0.2, 0.3 (#607) and 0.4 (#542); 0.4's symbols are named without line numbers.
+What this feature takes from the product it joins, as built and as amended by 0.2, 0.3 (#607) and 0.4 (#542). Symbols are named without line numbers.
 
 Reuses:
-- `readMilestones()`, `readMilestoneModel()`, `contents()`, `marker()` and `owing()` in `ci/checks/lib/milestones.mjs`
-  (`:79`, `:245`, `:112`, `:202`, `:179`): the active milestone, its items, each item's issue and what it still owes;
-  `appetiteClock()` (`:44`, #68) for "day N of M".
-- `blockers()`, `touches()`, `overlap()` and `designation()` in `ci/checks/lib/issue-body.mjs` (`:36`, `:51`, `:69`,
-  `:27`): the three things read from an issue body, and the overlap rule.
+- `readMilestones()`, `readMilestoneModel()`, `contents()`, `marker()`, `owing()` and `readableItems()` in
+  `ci/checks/lib/milestones.mjs`: the active milestone, its items, each item's issue and what it still owes;
+  `appetiteClock()` (#68) for "day N of M".
+- `blockers()`, `touches()`, `overlap()` and `designation()` in `ci/checks/lib/issue-body.mjs`: the three things read from an issue body, and the overlap rule.
 - `readGitHub()` and `REASONS` in `ci/checks/lib/github-state.mjs`: the GitHub read status makes, and the reason
   words a failed one has (D-050, 0.4). `readReviews()` in `ci/checks/lib/spec-review.mjs`, which that read takes.
 - `ci/status.mjs --plan`: the main step and picks, from status's own planner (`ci/checks/lib/plan.mjs`, 0.4).
 - `settings()`, `realGh()` and the state words in `ci/checks/lib/gh.mjs`: moved there from the page in 0.4, so the read
   and the page share them and neither loads the other.
-- `trustedEnvAt()` in `ci/checks/lib/manifest.mjs:86`: the PATH without the repository's or `node_modules`' entries,
+- `trustedEnvAt()` in `ci/checks/lib/manifest.mjs`: the PATH without the repository's or `node_modules`' entries,
   shared with the git lookup, for every `gh` call.
-- `agentRow()`, `zone()` and `today()` in `ci/checks/lib/clock.mjs` (`:33`, `:40`, `:45`): the `Issue repo` and
+- `agentRow()`, `zone()` and `today()` in `ci/checks/lib/clock.mjs`: the `Issue repo` and
   `Product name` cells, the project's timezone and day.
-- `escapeShown()` in `ci/checks/lib/html.mjs:14`, `escapeControl()` and `excerpt()` in `ci/checks/lib/report.mjs`
-  (`:53`, `:60`), `plain()` in `ci/checks/lib/markdown.mjs:161` and `hasPlaceholder()` in
-  `ci/checks/lib/frontmatter.mjs:75`: how each value is cleaned before the page shows it.
+- `escapeShown()` in `ci/checks/lib/html.mjs`, `escapeControl()` and `excerpt()` in `ci/checks/lib/report.mjs` and
+  `plain()` in `ci/checks/lib/markdown.mjs`: how each value is cleaned before the page shows it.
 
 Numbers:
 - The places in Next, 3, are `CAP` in `ci/checks/lib/plan.mjs`.
 - The designation is cut at `DESIGNATION_MAX`, 600, and a `Blocked by:` line keeps at most `BLOCKERS_MAX`, 50,
-  numbers, both in `ci/checks/lib/issue-body.mjs:10`–`11`.
+  numbers, both in `ci/checks/lib/issue-body.mjs`.
 - The owner's open pull requests read, 100 at most, is F-17 §5's limit; the page waits 60 seconds at most for the plan.
 - `--watch`'s 15-second floor and `--serve`'s default port 4747 are `MIN_EVERY` and `DEFAULT_PORT` in
-  `ci/work-order.mjs:274`–`275`.
-- A blocker's status (issue, pull request or unknown, 0.2) is decided once, in `collect()`; the page only prints it.
+  `ci/work-order.mjs`.
+- A blocker's status (issue, pull request or unknown, 0.2) is decided once, in `readGitHub()`; the page only prints it.
 
 New: `ci/work-order.mjs`, the page. Nothing else renders the active milestone's issues for the owner: `pnpm status`
 prints steps and not every issue, and the roadmap page is published, so it shows none (D-017).
@@ -311,6 +309,19 @@ account, like any other file of theirs.
 - `--serve`: another user account on the same machine can reach a loopback port. That is the owner's own machine,
   on the trusted side of D-023's line.
 
+Left open by the 0.4 review (`docs/reviews/2026-12-29-work-order-0.4.md`), outside the sections it read:
+
+- `--watch` and `--serve` read GitHub with no time limit, so a `gh` that does not answer stops the served page, until #886.
+- An item moved to another milestone still shows `/log-feature`, until #886.
+- When status cannot read GitHub it can name other work than the page, until #886.
+- The output also depends on the local branches, not only on the tree, the GitHub answers and `CHECK_NOW`, until #886.
+- With more than 100 open pull requests of yours the message names `gh auth status`, which is not the fix, until #886.
+- The Contract is wrong in 4 places, until #886. Two fields of other people's pull requests are read. Status's lines are
+  page text, and `stderr` is not. `a9aa578f` holds no `status --plan`. A marker that names this repository is not read:
+  write it as `#16`.
+- Two Acceptance lines are too wide, until #886. "No command" for an owed thing means no selectable command. `--plan`
+  exits 2 for another mode's flag, and 1 for a read it cannot use.
+
 ## Acceptance
 
 Step 1 — the `Touches:` line:
@@ -530,3 +541,5 @@ Reload stays the `--watch` refresh tag: no websockets, no HTTPS, no opening the 
 - 2026-12-29 · MODIFIED · 0.4: the page reads GitHub as status does and its Next is status's plan (D-050, F-17 §10).
   Only the owner's pull requests and claiming branches mark a leaf in progress; a failed read names F-17 §5's words;
   `status.mjs --plan` is new. Fit amended to match. #542
+- 2026-12-29 · MODIFIED · after the 0.4 review (#542), with no version move: Fit names match the built code, and
+  Known limitations names what the review left open (#886). Contract, Acceptance and Verify are as reviewed.

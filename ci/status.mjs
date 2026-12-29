@@ -10,6 +10,7 @@
 //   node ci/status.mjs --hook [root]     SessionStart hook output: the same text as context, and STATE.md rewritten; reads GitHub
 //   node ci/status.mjs --online [root]   print, reading GitHub as the hook does (pnpm status)
 //   node ci/status.mjs --refresh [root]  the Stop hook's call: rewrite STATE.md, print nothing, cut off after 20 s
+//   node ci/status.mjs --plan [root]     the work-order page's call: plan from the read on stdin and print it as JSON
 //
 // Free text a document carries (a risk's assumption and a decision's title in a line, a Contents item, a [NEEDS CLARIFICATION] or
 // [PARKED] marker) is quoted through excerpt(): one line, cut at a word, unsafe characters dropped, in double
@@ -452,7 +453,7 @@ const checkItems = curContents.map((item) => ({ item, owes: owing(item) })).filt
 const owingIssues = new Set(checkItems.map((c) => marker(c.item.text)).filter((m) => m && !m.repo).map((m) => m.issue));
 // The GitHub read (F-17 §5, D-050): once, on --hook and --online, for the plan only; never under CI, a fixed test clock or
 // the turn-end refresh. Its model holds numbers, validated ids and paths, and nothing it holds is printed but those.
-const ghWhen = PLAN ? { read: true } : shouldRead(args);
+const ghWhen = shouldRead(args);
 const curItems = readableItems(curContents);
 const gh = piped ?? (ghWhen.read && cur ? readOnline(root, curItems.map(({ m }) => m.issue)) : ghWhen.read ? readOnline(root, []) : { state: 'offline' });
 const online = gh.state === 'read'
