@@ -104,7 +104,7 @@ readiness, checks or changed files, nor a branch.
 ## Contract
 
 Verified against: a9aa578f 2026-12-29 — 1.0's code claims (step 5, #542), with step 5's own changes: `ci/status.mjs`
-(the owed list, the main step, the lesson reviews' line, `--plan`), `ci/work-order.mjs`, `ci/checks/lib/plan.mjs`,
+(the owed list, the main step, the lesson reviews' line, `--plan`), `ci/work-order.mjs`, `ci/checks/lib/gh.mjs`, `ci/checks/lib/plan.mjs`,
 `ci/checks/lib/github-state.mjs`, `ci/checks/lib/github-lines.mjs` and `.github/workflows/ci.yml` (the `meta` and
 `verify` jobs of §6). 1.0 is "as built" (the owner, 2026-10-26): where this text and the code disagree, the code wins.
 
@@ -447,9 +447,9 @@ turns its answer into lines and the plan's inputs. One budget of 5 seconds cover
 4,900 ms of it, so its start and kill fit, and is killed with `SIGKILL` at that limit (the `--refresh` pattern).
 Status's own offline work runs before and after it, so a run takes at most 5 seconds more than the same root offline,
 plus reading the local branches (Claims), which happens after the child and outside its budget.
-The child calls `gh` through work-order's `realGh(root)`: a fixed argument array, never a shell, the PATH with the repository's and
+The child calls `gh` through `realGh(root)` (`ci/checks/lib/gh.mjs`, shared with work-order): a fixed argument array, never a shell, the PATH with the repository's and
 `node_modules`' entries dropped, run from outside the repository, with the owner's own `gh` login; no new token.
-`Issue repo` is read as work-order reads it (`settings(root)`).
+`Issue repo` is read as work-order reads it (`settings(root)`, in the same file).
 
 **All or nothing** (the owner, Q3). The child prints one JSON object on stdout, and only when every call succeeded.
 Any failure, a timeout part-way included, gives status no GitHub data at all: no GitHub line in In parallel or

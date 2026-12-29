@@ -10,72 +10,29 @@
 // GitHub as status does, and its Next section is status's own plan from that read (F-17 §10): `status.mjs --plan`.
 // `gh` is a function (args) -> stdout, so a test answers from fixtures. Zero dependencies (D-004).
 
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentRow, today as localToday, zone } from './checks/lib/clock.mjs';
+import { today as localToday, zone } from './checks/lib/clock.mjs';
 import { hasPlaceholder } from './checks/lib/frontmatter.mjs';
+import { blockerOf, CLEARS, numberList, realGh, settings, statusOf, Stop } from './checks/lib/gh.mjs';
 import { escapeShown } from './checks/lib/html.mjs';
 import { designation } from './checks/lib/issue-body.mjs';
 import { readGitHub, REASONS } from './checks/lib/github-state.mjs';
-import { trustedEnvAt } from './checks/lib/manifest.mjs';
 import { plain } from './checks/lib/markdown.mjs';
 import { contents, marker, owing, readableItems, readMilestoneModel, readMilestones } from './checks/lib/milestones.mjs';
 import { escapeControl, excerpt } from './checks/lib/report.mjs';
 import { readReviews } from './checks/lib/spec-review.mjs';
 
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export { blockerOf, CLEARS, numberList, realGh, settings, statusOf };
+
 // status, from this file's folder and never the project's, and how long it may take over a plan.
 const STATUS = join(dirname(fileURLToPath(import.meta.url)), 'status.mjs');
 const PLAN_MS = 60_000;
 
-class Stop extends Error {}
-
-export function settings(root) {
-  const own = existsSync(join(root, 'dev', 'skill-configuration.md')) && !existsSync(join(root, '.slipway', 'manifest.json'));
-  const file = own ? join('dev', 'skill-configuration.md') : 'AGENT.md';
-  const repo = agentRow(root, 'Issue repo', 'Skill Configuration', file);
-  if (!REPO.test(repo) || repo.split('/').some((s) => /^\.+$/.test(s))) throw new Stop('set Issue repo in AGENT.md (owner/name)');
-  const product = agentRow(root, 'Product name', 'Skill Configuration', file);
-  return { repo, product: product && !product.startsWith('<') ? product : null };
-}
-
-// `gh` for real: a fixed argument array, never a shell, found on a PATH without the repository's or node_modules'
-// entries, run from outside the repository. GitHub answers a number it holds nothing for with data, that alias null
-// and a NOT_FOUND error whose path names it, exit 1: that answer is used. Any other error, or a NOT_FOUND on an alias
-// that has data, is not (#607).
-const notFoundOnly = (r) => {
-  const repo = r.data?.repository;
-  return Boolean(repo) && r.errors?.length > 0 && r.errors.every((x) => x.type === 'NOT_FOUND' && Array.isArray(x.path) && x.path.length === 2 && x.path[0] === 'repository' && typeof x.path[1] === 'string' && Object.hasOwn(repo, x.path[1]) && repo[x.path[1]] === null);
-};
-export function realGh(root) {
-  const env = trustedEnvAt(root);
-  return (args) => {
-    try {
-      return execFileSync('gh', args, { cwd: tmpdir(), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
-    } catch (e) {
-      try {
-        const r = JSON.parse(e.stdout);
-        if (notFoundOnly(r)) return e.stdout;
-      } catch {}
-      throw e;
-    }
-  };
-}
-
-export const statusOf = (i) => (i.state === 'CLOSED' ? (i.stateReason === 'NOT_PLANNED' || i.stateReason === 'DUPLICATE' ? 'dropped' : 'done') : 'open');
-// A blocker read by issuesOrPulls: an issue as statusOf has it, a pull request by its state, nothing as unknown.
-export const blockerOf = (x) => {
-  if (x?.__typename === 'Issue') return statusOf(x);
-  if (x?.__typename === 'PullRequest') return x.state === 'MERGED' ? 'pr-merged' : x.state === 'CLOSED' ? 'pr-closed' : 'pr-open';
-  return 'unknown';
-};
-export const CLEARS = new Set(['done', 'dropped', 'pr-merged']);
-// "#a, #b, #c and 2 more": the first three numbers, then how many are left.
-export const numberList = (ns) => `${ns.slice(0, 3).map((n) => `#${n}`).join(', ')}${ns.length > 3 ? ` and ${ns.length - 3} more` : ''}`;
 // What an open leaf's blockers ask of the owner (F-07 0.3): its unknown numbers in one finding, and each pull request
 // closed unmerged. A leaf not open holds nothing, so it gets none.
 function findings(l) {

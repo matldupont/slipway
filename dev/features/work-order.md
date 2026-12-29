@@ -66,6 +66,8 @@ Reuses:
 - `readGitHub()` and `REASONS` in `ci/checks/lib/github-state.mjs`: the GitHub read status makes, and the reason
   words a failed one has (D-050, 0.4). `readReviews()` in `ci/checks/lib/spec-review.mjs`, which that read takes.
 - `ci/status.mjs --plan`: the main step and picks, from status's own planner (`ci/checks/lib/plan.mjs`, 0.4).
+- `settings()`, `realGh()` and the state words in `ci/checks/lib/gh.mjs`: moved there from the page in 0.4, so the read
+  and the page share them and neither loads the other.
 - `trustedEnvAt()` in `ci/checks/lib/manifest.mjs:86`: the PATH without the repository's or `node_modules`' entries,
   shared with the git lookup, for every `gh` call.
 - `agentRow()`, `zone()` and `today()` in `ci/checks/lib/clock.mjs` (`:33`, `:40`, `:45`): the `Issue repo` and

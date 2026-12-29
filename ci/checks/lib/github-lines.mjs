@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLEARS, numberList } from '../../work-order.mjs';
+import { CLEARS, numberList } from './gh.mjs';
 import { BUDGET_MS, REASONS } from './github-state.mjs';
 import { overlap } from './issue-body.mjs';
 import { thing } from './owed.mjs';

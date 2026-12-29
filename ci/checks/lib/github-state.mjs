@@ -14,7 +14,7 @@
 import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockerOf, realGh, settings, statusOf } from '../../work-order.mjs';
+import { blockerOf, realGh, settings, statusOf } from './gh.mjs';
 import { notPassed } from './head-checks.mjs';
 import { blockers, LINE_CAP as CAP_LINE, readCut, touches } from './issue-body.mjs';
 import { WHOLE } from './plan.mjs';
