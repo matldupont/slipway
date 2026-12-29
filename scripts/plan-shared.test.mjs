@@ -98,6 +98,34 @@ test('the same with an item still to shape', () => {
   assert.ok(model.next.some((x) => x.shape === 4));
 });
 
+test('the same with tickets claimed by a branch on GitHub and by a local claim commit', () => {
+  const root = project();
+  const git = (...args) => assert.equal(spawnSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args]).status, 0, args.join(' '));
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  git('switch', '-q', '-c', 'i16-y');
+  git('commit', '-q', '--allow-empty', '-m', 'claim #16');
+  git('switch', '-q', 'main');
+  const w = { ...world(), refs: [{ name: 'i15-x', date: new Date().toISOString() }] };
+  const model = page(root, w);
+  assertSame(model, statusLines(root, w));
+  assert.ok(!model.next.some((x) => x.n === 15 || x.n === 16), JSON.stringify(model.next));
+});
+
+test('every ticket and shaping step in Next has its item on the page, an item that says TBD included', () => {
+  const root = project({ unshaped: true });
+  const p = join(root, 'docs', 'milestones', 'M2-booking.md');
+  writeFileSync(p, readFileSync(p, 'utf8').replace(/ \(F-0(\d)\)/g, ' TBD (F-0$1)'));
+  const model = page(root);
+  assertSame(model, statusLines(root, world()));
+  const items = model.milestone.items;
+  for (const x of model.next) {
+    if (x.n !== undefined) assert.ok(items.some((i) => i.leaves.some((l) => l.n === x.n)), `#${x.n}`);
+    if (x.shape !== undefined) assert.ok(items.some((i) => i.n === x.shape), `item ${x.shape}`);
+  }
+  assert.ok(model.next.some((x) => x.n === 15) && model.next.some((x) => x.shape === 4));
+});
+
 // What the page pipes to `status --plan`, caught by a script standing in for status.
 function piped(root, w) {
   const dir = tmp();
@@ -110,6 +138,18 @@ function piped(root, w) {
 const read = (root, w) => spawnSync(process.execPath, [READ, root, '10,11,16'], { encoding: 'utf8', env: stubEnv(w) }).stdout;
 const plan = (root, input, { flags = [], env = process.env } = {}) => spawnSync(process.execPath, [STATUS, '--plan', ...flags, root], { input, encoding: 'utf8', env });
 const NO_PLAN = 'status: --plan found no GitHub read it can use on stdin\n';
+
+test('only the page\'s own read asks GitHub for titles: the read status pipes itself never does', () => {
+  const root = project();
+  const asked = [];
+  collect(root, (args) => (asked.push(args.join(' ')), answer(world(), args).stdout));
+  assert.match(asked[0], /title number state/);
+  const log = join(tmp(), 'gh.log');
+  const r = spawnSync(process.execPath, [READ, root, '10,11,16'], { encoding: 'utf8', env: stubEnv(world(), log) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(log, 'utf8'), /number state/);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /\btitle\b/);
+});
 
 test('the page pipes exactly what the read\'s child prints, so no title reaches status', () => {
   const root = project();

@@ -17,7 +17,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today as localToday, zone } from './checks/lib/clock.mjs';
-import { hasPlaceholder } from './checks/lib/frontmatter.mjs';
 import { blockerOf, CLEARS, numberList, realGh, settings, statusOf, Stop } from './checks/lib/gh.mjs';
 import { escapeShown } from './checks/lib/html.mjs';
 import { designation } from './checks/lib/issue-body.mjs';
@@ -93,7 +92,8 @@ export function collect(root, gh, { status = STATUS, timeout = PLAN_MS } = {}) {
   const md = readMilestones(root).milestones.find((x) => x.file === m.file).md;
   const all = contents(md);
   const items = all
-    .filter((i) => !hasPlaceholder(i.text) && !i.text.trim().startsWith('<'))
+    // Status's rule, so a ticket or a shaping step in Next has its item here.
+    .filter((i) => !i.text.trim().startsWith('<'))
     .map((i) => {
       const at = marker(i.text);
       // What the item still owes (F-09): a check moved to after merge, an unreadable check line, a failed run.

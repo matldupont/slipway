@@ -341,6 +341,8 @@ test("claims: a fresh remote claim and a stale local one hold their issues, and 
   assert.doesNotMatch(r.stdout, /stale branch holds #15/);
   assert.ok(r.lines.includes('- (you) A stale branch holds #16: resume it or delete it. It has had no commit for 2 days, and no open pull request is linked to #16. It blocks #16 being offered. It waits on nothing.'), r.stdout);
   assert.doesNotMatch(r.stdout, /feat\/i16-y|i15-x/);
+  // A longer number, or `i` inside a word, names no claim.
+  assert.match(run(world({ refs: [{ name: 'i150-z', date: iso(Date.now()) }, { name: 'xi15-', date: iso(Date.now()) }] })).stdout, /Start #15/);
 });
 
 test("a collaborator's linked pull request, or an offline run, keeps a quiet claim from being called stale", () => {

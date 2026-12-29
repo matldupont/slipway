@@ -127,6 +127,7 @@ test('an unknown Touches overlaps everything: the first ready issue alone, "Touc
   const next = nextOf(page(w));
   assert.match(next, /#10/);
   assert.doesNotMatch(next, /#11|#16/);
+  assert.doesNotMatch(next, /Shape item/);
   assert.match(next, /Touches: not listed/);
 });
 
