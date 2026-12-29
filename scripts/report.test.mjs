@@ -157,9 +157,11 @@ test('a field a project controls cannot start a line of a finding: a line break 
 // ci/ratchet.mjs passes a `fix` key, read from the source text. OWED names, per file, the sites that do not yet: the
 // count can only fall (the test fails when it differs either way), so the gap is visible and never silent. The
 // messages are rewritten check by check, in the PRs under #457 after this one.
+// A message module: each of its findings is built there, so its detail and fix keys are counted like a source's.
+const BUILDERS = ['mt1-messages.mjs'];
 const SOURCES = [
   ...readdirSync(join(ROOT, 'ci', 'checks', 'meta')).filter((f) => f.endsWith('.mjs')).sort().map((f) => `ci/checks/meta/${f}`),
-  ...readdirSync(join(ROOT, 'ci', 'checks', 'lib')).filter((f) => ['lessons.mjs', 'spec-review.mjs', 'issue-body.mjs'].includes(f)).sort().map((f) => `ci/checks/lib/${f}`),
+  ...readdirSync(join(ROOT, 'ci', 'checks', 'lib')).filter((f) => ['lessons.mjs', 'spec-review.mjs', 'issue-body.mjs', ...BUILDERS].includes(f)).sort().map((f) => `ci/checks/lib/${f}`),
   'ci/verify.mjs',
   'ci/ratchet.mjs',
 ];
@@ -181,6 +183,7 @@ function blank(src) {
       continue;
     }
     if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; code += '\n'; continue; }
+    if (c === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end < 0 ? src.length : end + 1; code += ' '; continue; }
     if (c === "'" || c === '"' || c === '`') { stack.push(c); code += ' '; continue; }
     if (c === '{') stack.push('{');
     else if (c === '}' && top === '{') stack.pop();
@@ -199,15 +202,19 @@ const callAt = (code, open) => {
 };
 const KEY = (name) => new RegExp(`[{,]\\s*${name}\\s*[:,}]`, 'g');
 // Per file: how many push calls there are, and how many messages are still owed their fix: a push call with no
-// fix key, or a detail key with no fix key beside it where a message is built without a push.
-const sites = () => SOURCES.map((file) => {
-  const code = blank(readFileSync(join(ROOT, file), 'utf8'));
+// fix key, or a detail key with no fix key beside it where a message is built without a push. A push of `m.name(…)`,
+// where `m` is a message module in BUILDERS, is not owed: that module's own keys are counted.
+const count = (src) => {
+  const code = blank(src);
+  const built = [...src.matchAll(/^import \* as (\w+) from '\.\.\/lib\/([\w-]+\.mjs)';/gm)].filter((m) => BUILDERS.includes(m[2])).map((m) => m[1]);
+  const fixed = (t) => KEY('fix').test(t) || built.some((n) => new RegExp(`^\\(\\s*${n}\\.\\w+\\(`).test(t));
   const pushes = [...code.matchAll(CALL)].map((m) => callAt(code, m.index + m[0].length - 1));
-  const unfixedPush = pushes.filter((t) => !KEY('fix').test(t)).length;
+  const unfixedPush = pushes.filter((t) => !fixed(t)).length;
   const detailKeys = (code.match(KEY('detail')) ?? []).length;
   const fixKeys = (code.match(KEY('fix')) ?? []).length;
-  return { file, total: pushes.length, owed: Math.max(unfixedPush, detailKeys - fixKeys) };
-});
+  return { total: pushes.length, owed: Math.max(unfixedPush, detailKeys - fixKeys) };
+};
+const sites = () => SOURCES.map((file) => ({ file, ...count(readFileSync(join(ROOT, file), 'utf8')) }));
 const OWED = {
   'ci/checks/meta/id1-ids.mjs': 9,
   'ci/checks/meta/id2-open-prs.mjs': 2,
@@ -233,6 +240,24 @@ test('every findings.push and warnings.push passes a fix key, or is named as owe
   const got = Object.fromEntries(sites().filter((s) => s.owed).map((s) => [s.file, s.owed]));
   assert.deepEqual(got, OWED, 'the sites without a fix key are exactly the ones OWED names: add the key, or name the site');
   assert.ok(sites().reduce((n, s) => n + s.total, 0) > 100, 'the scan found the push sites');
+});
+
+test('an apostrophe in a block comment does not hide the push after it', () => {
+  assert.deepEqual(count("/* the check's own */\nfindings.push({ where: 'a', detail: 'd.' });\nconst s = 'x';"), { total: 1, owed: 1 });
+  assert.deepEqual(count("f(/* isn't */ 1); warnings.push({ where: 'a' }); /* don't */"), { total: 1, owed: 1 });
+  assert.deepEqual(count("const s = '/* not a comment'; findings.push({ where: 'a' });"), { total: 1, owed: 1 });
+});
+
+test('a push of a message module call is not owed, and any other call is', () => {
+  const src = "import * as m from '../lib/mt1-messages.mjs';\nfindings.push(m.flaky(t));";
+  assert.deepEqual(count(src), { total: 1, owed: 0 });
+  assert.deepEqual(count(src.replace('mt1-messages', 'other')), { total: 1, owed: 1 });
+  assert.deepEqual(count(src.replace('m.flaky(t)', 'finding(t)')), { total: 1, owed: 1 });
+});
+
+test('the scan counts every push in the tests-can-fail check', () => {
+  const src = readFileSync(join(ROOT, 'ci', 'checks', 'meta', 'mt1-tests-can-fail.mjs'), 'utf8');
+  assert.equal(count(src).total, src.match(CALL).length);
 });
 
 // Over every finding every check emits on every known-bad fixture: `detail` and `fix` are each one sentence of at
