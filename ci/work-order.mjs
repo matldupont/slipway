@@ -401,7 +401,7 @@ async function main(argv) {
     const file = resolve(o.out ?? join(tmpdir(), 'work-order', `${model.repo.replace('/', '-')}.html`));
     writeAtomic(file, render(model, o.watch ? { refresh: o.every } : {}));
     const listener = o.serve ? await serve(file, { port: o.port }) : null;
-    process.stdout.write(`${listener ? listener.url : file}\n`);
+    // Before the line is printed: whoever reads it may send Ctrl-C at once (#878).
     if (o.watch) {
       process.on('SIGINT', () => {
         listener?.server.closeAllConnections();
@@ -409,8 +409,9 @@ async function main(argv) {
         rmSync(`${file}.tmp`, { force: true });
         process.exit(130);
       });
-      await keepFresh(o.root, gh, file, o.every, { model });
     }
+    process.stdout.write(`${listener ? listener.url : file}\n`);
+    if (o.watch) await keepFresh(o.root, gh, file, o.every, { model });
     return 0;
   } catch (err) {
     process.stderr.write(`work-order: ${why(err)}\n`);

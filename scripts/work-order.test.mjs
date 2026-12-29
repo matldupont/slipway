@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test, { after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { escapeHtml, escapeShown } from '../ci/checks/lib/html.mjs';
 import { collect, DEFAULT_PORT, keepFresh, parseArgs, realGh, render, serve } from '../ci/work-order.mjs';
 
@@ -560,6 +560,34 @@ test('--watch: the first render that fails exits 1; one that works prints the pa
   const { code } = await exited;
   assert.equal(code, 130);
   assert.equal(existsSync(`${out}.tmp`), false);
+});
+
+// #878: the order of two steps, not a race. The preload acts inside the write of the line itself: it counts the Ctrl-C
+// handlers there, leaves a half-written page for the clean-up to find, and sends the signal before the write returns.
+test('--watch and --serve: Ctrl-C is handled before the line is printed, so one sent with the line exits 130 and leaves no .tmp', () => {
+  for (const flag of ['--watch', '--serve']) {
+    const dir = tmp();
+    const out = join(dir, 'page.html');
+    const preload = join(dir, 'ctrl-c-with-the-line.mjs');
+    writeFileSync(
+      preload,
+      `import { writeFileSync, writeSync } from 'node:fs';
+const write = process.stdout.write.bind(process.stdout);
+process.stdout.write = (...args) => {
+  writeSync(2, 'handlers when printed: ' + process.listenerCount('SIGINT'));
+  writeFileSync(${JSON.stringify(`${out}.tmp`)}, 'half a page');
+  const wrote = write(...args);
+  process.kill(process.pid, 'SIGINT');
+  return wrote;
+};
+`,
+    );
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, SCRIPT, join(FIX, 'none'), '--out', out, flag], { encoding: 'utf8' });
+    assert.equal(r.stderr, 'handlers when printed: 1', flag);
+    assert.match(r.stdout, flag === '--serve' ? /^http:\/\/127\.0\.0\.1:\d+\/\n$/ : /page\.html\n$/);
+    assert.deepEqual([r.status, r.signal], [130, null], flag);
+    assert.equal(existsSync(`${out}.tmp`), false, `${flag} left its .tmp`);
+  }
 });
 
 // --serve (#183): the page on 127.0.0.1 for the owner's browser, one fixed file, nothing else.
