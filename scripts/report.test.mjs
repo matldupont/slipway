@@ -203,11 +203,16 @@ const callAt = (code, open) => {
 const KEY = (name) => new RegExp(`[{,]\\s*${name}\\s*[:,}]`, 'g');
 // Per file: how many push calls there are, and how many messages are still owed their fix: a push call with no
 // fix key, or a detail key with no fix key beside it where a message is built without a push. A push of `m.name(…)`,
-// where `m` is a message module in BUILDERS, is not owed: that module's own keys are counted.
+// where `m` is a message module in BUILDERS and the call is the whole argument, is not owed: that module's own keys
+// are counted.
 const count = (src) => {
   const code = blank(src);
-  const built = [...src.matchAll(/^import \* as (\w+) from '\.\.\/lib\/([\w-]+\.mjs)';/gm)].filter((m) => BUILDERS.includes(m[2]) && SOURCES.includes(`ci/checks/lib/${m[2]}`)).map((m) => m[1]);
-  const fixed = (t) => KEY('fix').test(t) || built.some((n) => new RegExp(`^\\(\\s*${n}\\.\\w+\\(`).test(t));
+  const built = [...src.matchAll(/^import \* as (\w+) from '\.\.\/lib\/([\w-]+\.mjs)';/gm)].filter((m) => BUILDERS.includes(m[2])).map((m) => m[1]);
+  const whole = (t, n) => {
+    const head = new RegExp(`^\\(\\s*${n}\\.\\w+(?=\\()`).exec(t)?.[0];
+    return head !== undefined && t.slice(head.length + callAt(t, head.length).length).trim() === ')';
+  };
+  const fixed = (t) => KEY('fix').test(t) || built.some((n) => whole(t, n));
   const pushes = [...code.matchAll(CALL)].map((m) => callAt(code, m.index + m[0].length - 1));
   const unfixedPush = pushes.filter((t) => !fixed(t)).length;
   const detailKeys = (code.match(KEY('detail')) ?? []).length;
@@ -252,12 +257,18 @@ test('a push of a message module call is not owed, and any other call is', () =>
   const src = "import * as m from '../lib/mt1-messages.mjs';\nfindings.push(m.flaky(t));";
   assert.deepEqual(count(src), { total: 1, owed: 0 });
   assert.deepEqual(count(src.replace('mt1-messages', 'other')), { total: 1, owed: 1 });
-  assert.deepEqual(count(src.replace('m.flaky(t)', 'finding(t)')), { total: 1, owed: 1 });
+  for (const other of ['finding(t)', 'wrap(m.flaky(t))', "m.flaky(t), { where: 'a' }"]) assert.deepEqual(count(src.replace('m.flaky(t)', other)), { total: 1, owed: 1 }, other);
+  assert.deepEqual(count(src.replace('mt1-messages', 'lessons')), { total: 1, owed: 1 }, 'a scanned file that is not a message module');
+  for (const b of BUILDERS) assert.ok(SOURCES.includes(`ci/checks/lib/${b}`), `${b} is scanned, so its keys are counted`);
 });
 
-test('the scan counts every push in the tests-can-fail check', () => {
-  const src = readFileSync(join(ROOT, 'ci', 'checks', 'meta', 'mt1-tests-can-fail.mjs'), 'utf8');
-  assert.equal(count(src).total, src.match(CALL).length);
+// The reader knows no regular expression, so a `/*` or a quote in one can hide the code after it. A plain search of
+// each file finds that: the two counts differ.
+test('the scan counts every push in every file it reads', () => {
+  for (const file of SOURCES) {
+    const src = readFileSync(join(ROOT, file), 'utf8');
+    assert.equal(count(src).total, src.match(CALL)?.length ?? 0, `${file}: the scan missed a push, or a comment spells one out`);
+  }
 });
 
 // Over every finding every check emits on every known-bad fixture: `detail` and `fix` are each one sentence of at
