@@ -1067,10 +1067,33 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   step cannot follow is not compared for it. 5 findings on comparing runs are counted in #658, beside
   its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
   base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
-- **The compare can take the whole limit** (#847). It runs before any new test is judged (the owner's answer, 2026-12-24).
+- **The compare can take the whole limit** (#847). It runs before any new test is judged (the owner's answer, 2026-12-24, D-057).
   A changed source file whose only test is changed too compares its whole package. So does a changed browser-test file under
-  a name that is no test name (`page.e2e.ts`). The run is then red, and names what it did not compare and the new tests it did
-  not reach. A higher limit is the way through until #847's second pull request compares fewer files.
+  a name that is no test name (`page.e2e.ts`). The run is then red. It names each file it did not compare, and each new test it
+  had found and not judged, but for the cases of the next line. A higher limit is the way through. #847's second pull
+  request is to compare fewer files.
+- **What a run says when time runs out is not right in every case** (#847). The run is red in each of these. Each one stays
+  until #847's second pull request.
+  - **A process left running.** §3.5 says that the run names each file not compared and each new test. When time ends
+    inside a test that started a process outside the runner's group, the test never stops it. The run then ends on exit 2, and
+    prints "{n} processes this check started were still running and were stopped" in place of the names. It does not say that
+    time ran out. The record holds the names.
+  - **Time that ends before the compare starts.** §3.5 says that no file is picked yet, and that the run is `out-of-time`. When
+    time ends in a later file's clean run, or in a later package's listing, the new tests already found are not named. The run
+    says only "before it judged any new test".
+  - **A held call with no file picked.** §5 gives a test out of time "run again", and a held call that ran out of time a higher
+    limit. When time ends in a held call's run on the base and no file was picked, one run prints both. The higher limit is
+    the one that helps.
+  - **Which new tests are named.** §3.5 says that each new test is `out-of-time`. A skipped test stays `skipped`, and a test in
+    a pull request excused as mechanical stays `mechanical`. A new test in a file not compared is not known, so only its file is
+    named.
+  - **The last run of all.** §5 says "before it judged any new test". When time ends in the untouched run after the last
+    file's changes, the run prints that too, though it judged each test.
+  - **A limit of 7200.** §5's fix is a higher limit, and 7200 is the highest. The run prints that fix there too. Split the
+    pull request.
+  - **What picked a file.** §3.5 names each changed file that no unchanged test file reaches. When another package is compared
+    whole, the step does not look at what that package's test files reach. So it can name a changed file that one of them reaches,
+    and compare more files for it.
 - **The compare can miss a new test** (#855). A new test can go unjudged, or a call be excused, and the run
   passes. #855 counts the open findings.
 - **Relief for a call already out at the base needs a text only it has** (#722). A call that was out on the base
@@ -1700,8 +1723,9 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    `by-hand-unused` losing the two reasons §3.10 no longer has; `scripts/fixtures/swift/`; and the lines in `BOOTSTRAP.md`
    and `process/intake.md` that tell a project what a record needs and what fails it.
 7. **What the compare left at the limit** (#847, its first pull request) — `ci/mutation.mjs`,
-   `ci/checks/lib/mutation-compare.mjs`, `ci/checks/lib/mt1-messages.mjs`, `ci/checks/meta/mt1-tests-can-fail.mjs`; the
-   fixture named in Acceptance, and `uncompared` in every recorded run,
+   `ci/checks/lib/mutation-compare.mjs`, `ci/checks/lib/mutation-judge.mjs`, `ci/checks/lib/mt1-messages.mjs`,
+   `ci/checks/meta/mt1-tests-can-fail.mjs`, and one comment in `ci/checks/lib/mutation-base.mjs`; the fixture named in
+   Acceptance, and `uncompared` in every recorded run,
    `ci/fixtures/mt1-green` among them; and "Out of time" in `BOOTSTRAP.md`. The order of a run stays, and the same test files
    are compared. Comparing fewer is #847's second pull request, which loosens a check and waits for the owner's word.
 
@@ -1784,7 +1808,7 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   (`docs/reviews/2026-12-23-tests-can-fail-0.10.md`). AR-1: §3.3 says what a name before a mark is. AR-3: four fixes of §5
   start with a verb the message test holds, with the same facts. AR-2, AR-4 and AR-5: Known limitations. Version stays 0.10.
 - 2026-12-29 · MODIFIED · Version 0.10 → 0.14 (D-041), on #847, its first pull request. The order of a run stays: the compare
-  runs before any new test is judged (the owner's answer, 2026-12-24). §3.5 says what picked each test file and what a run
+  runs before any new test is judged (the owner's answer, 2026-12-24, D-057). §3.5 says what picked each test file and what a run
   that ends while comparing records: nothing is judged after that, and each new test is `out-of-time`. §3.10 gains
   `uncompared`, §4 the finding `not-compared`, and §5 its words, with one advice when the compare used the time. Known
   limitations say why the rule on imports the step cannot follow stays, and name #855. The same test files are compared.
