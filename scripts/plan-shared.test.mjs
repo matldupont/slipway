@@ -167,7 +167,8 @@ test('a status that gives no plan stops the page with fixed words, and none of i
   stops("process.stdout.write('# STATE — SENTINEL, from a status that ignores --plan\\n');");
   stops("process.stderr.write('SENTINEL'); process.exit(1);");
   stops("process.stdout.write('{}');");
-  stops('setTimeout(() => {}, 30000);', { timeout: 300 });
+  // A whole plan, but too late: only the time limit stops the page taking it.
+  stops(`setTimeout(() => process.stdout.write('{"reviews":null,"main":{"text":"x"},"picks":[],"leaves":[]}'), 3000);`, { timeout: 300 });
 });
 
 test('the page runs the status beside it, never one in the project it reads', () => {
