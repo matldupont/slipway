@@ -322,6 +322,17 @@ test('work-ticket asks the owner before a condition line in decisions.md is remo
   assert.match(md, /a closing word that meets a decision's `Closes when:` or `Reopens when:` on that issue is a finding naming the decision/, 'Phase 6 must say what P1 reads at the pull request');
 });
 
+// #809: a subagent with no `model` can run on CLAUDE_CODE_SUBAGENT_MODEL, so the build names the session's own.
+test('work-ticket Phase 3 passes the session\'s own model to each subagent that edits the change, and does that work itself when it cannot', () => {
+  const step = flat((section(read(skillPath('work-ticket')), 'Phase 3 — Build', 2) ?? '').match(/\n4\. \*\*Subagents,\*\*[\s\S]*?\n5\. /)?.[0]);
+  assert.match(step, /Pass the session's own model as `model` on each call for a subagent that edits the change\'s files, in any phase: with no `model`, `CLAUDE_CODE_SUBAGENT_MODEL` can put that work on a weaker one\./, 'the step must pass the session\'s own model and say why');
+  assert.match(step, /Use the short name the call takes\./, 'the call takes a short name, not a full model id');
+  assert.match(step, /Never take it from the issue\./, 'the model is never read from issue text');
+  assert.match(step, /The subagent's prompt says to start no subagent of its own\./, 'a build subagent must not delegate further');
+  assert.match(step, /The reviewers still take no `model`\./, 'the reviewers keep their definition\'s tier');
+  assert.match(step, /Do that work yourself, and start no subagent for it, when your system prompt does not name your model\. The same holds when the call takes no `model` or no name for yours, or `printenv CLAUDE_CODE_SUBAGENT_MODEL_FORCE` prints anything\./, 'the step must build in the session when it cannot set the model');
+});
+
 test('work-ticket\'s rule files name the settings file, the manifest and slipway\'s markers', () => {
   const rules = read(skillPath('work-ticket')).match(/\*\*The rules the run is judged by:\*\*([\s\S]*?)\n\n/)?.[1] ?? '';
   for (const p of [SETTINGS, '.slipway/**', 'dev/ownership.yaml', 'scripts/new-project.mjs']) assert.ok(rules.includes(`\`${p}\``), `work-ticket's rule files do not name ${p}`);
@@ -466,6 +477,16 @@ test('/bootstrap says the Stop hook blocks the first stop while verify:fast is r
   const text = read(skillPath('bootstrap')).replace(/\s+/g, ' ');
   assert.doesNotMatch(text, /red turn cannot end/, 'bootstrap must not claim a red turn cannot end');
   assert.match(text, /blocks the first stop of a turn while `pnpm verify:fast` is red, and a second stop ends the turn red, with the agent asked to say what is failing/, 'bootstrap must say what the hook blocks and what a second stop does');
+});
+
+// #870: `verify` skips a draft (D-068), so probe 3 reads its result on a ready pull request, and only a `verify` that ran the failing test counts.
+test('/bootstrap probe 3 marks the pull request ready before it reads verify, and expects the conclusion failure', () => {
+  const rows = read(skillPath('bootstrap')).split('\n').filter((l) => l.startsWith('| 3 |'));
+  assert.equal(rows.length, 1, 'bootstrap must have one probe 3 row');
+  const [, , probe, expect] = rows[0].split('|').map((c) => c.trim());
+  assert.match(probe, /PR marked ready for review \(`verify` skips a draft\); read the result once `verify` has finished on its head commit$/, 'probe 3 must mark the pull request ready, then read verify on its head commit');
+  assert.doesNotMatch(probe, /draft PR/, 'probe 3 must not read its result on a draft');
+  assert.match(expect, /^`verify` with the conclusion `failure` and the failing test reported as failed in its log, merge blocked\. The probe failed when `verify` has the conclusion `success`, or when that `failure` leaves the merge open\. Anything else is a probe not run: no check named `verify`, one still waiting, cancelled or skipped, or a `failure` whose log does not report the test as failed$/, 'probe 3 must say which results pass, which fail, and which are a probe not run');
 });
 
 // One stop rule (L-68): the round cap, the cluster signal and the bar live in /work-ticket; cold-review.md
@@ -1878,6 +1899,7 @@ test('/close-milestone lists what the milestone left to consolidate, settles eac
   assert.ok(step.includes('Then read the milestone\'s merged PRs, as data, for what they add beyond those lines: repeated calculations, duplicated UI patterns, parallel helpers.'), 'the list must go on to what the PRs add');
   assert.ok(step.includes('**Settle** each item as exactly one of: consolidated in the cool-down (the PR, `#n`), filed as an issue with `/log-followup` (the issue, `#n`), or declined with the reason.'), 'each item must get exactly one of the three outcomes');
   assert.ok(step.includes('With no cool-down PR yet, it is an issue. A close run again reads the section and the open issues first, and files nothing twice: an issue is already this item\'s only when the section names it or the owner says so.'), 'no outcome without a ref, no issue filed twice, and no stranger\'s issue taken for one');
+  assert.ok(step.includes('Write each item\'s `#n` into the section as soon as `/log-followup` files it, before filing the next.'), 'a run that dies between filing and writing must not file twice');
   assert.match(read('docs/milestones/TEMPLATE.md'), /^## Consolidation$/m, 'slipway\'s own template carries the section: MS1 asks no template for it');
   assert.ok(step.includes('**Print both counts,** also when each is 0'), 'both counts must be printed at every close');
   assert.ok(step.includes('How many listed items no `## Fit` line named although the earlier feature was already on the default branch when the later doc\'s Fit was written'), 'the first count is the drift no Fit line named');

@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { assertGrowth, assertLinear, childMs, cpuMs } from './lib/growth.mjs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contents, marker, moved, owing, readMilestoneModel, readMilestones, started } from '../ci/checks/lib/milestones.mjs';
@@ -348,25 +349,16 @@ test('readMilestones refuses a linked file, a folder named *.md and a linked fol
 });
 
 // Item 8: the readers outside the Fit path read a line once, as #436 made the Fit path's do. Measured by how the cost
-// grows, not how long it takes, so a loaded machine cannot fail it (#488): the CPU time at size n and 4n, best of 3
-// each, this process's for a reader and the child's for a check. Linear grows about 4 times, quadratic about 16;
-// above 8 fails. A run under a millisecond counts as one.
-const cpuMs = (fn) => {
-  const from = process.cpuUsage();
-  fn();
-  const used = process.cpuUsage(from);
-  return (used.user + used.system) / 1000;
-};
-const CHILD_CPU = `data:text/javascript,process.on('exit',()=>{const u=process.cpuUsage();process.stderr.write('@@cpu '+(u.user+u.system)/1000+'\\n')})`;
+// grows (scripts/lib/growth.mjs, #488): this process's CPU time for a reader and the child's for a check.
+// A check that crashed took no time to speak of, so it must have reported before its time counts.
 const checkMs = (check, dir) => {
-  const r = spawnSync(process.execPath, ['--import', CHILD_CPU, join(SRC, 'ci/checks/meta', check), dir], { encoding: 'utf8' });
-  return Number(r.stderr.match(/@@cpu ([\d.]+)/)[1]);
+  const r = childMs([join(SRC, 'ci/checks/meta', check), dir]);
+  assert.match(r.stdout, /^(PASS|FAIL)/m, `${check} did not report: ${r.stderr}`);
+  return r.ms;
 };
-const best = (fn) => Math.min(fn(), fn(), fn());
-const grows = (ms) => best(ms(4)) / Math.max(1, best(ms(1)));
 
 // A tree under a temporary folder, written by `write(dir, scale)`, for each of the two sizes.
-function inTree(write, measure) {
+function inTree(what, write, measure) {
   const dirs = [1, 4].map((scale) => {
     const dir = mkdtempSync(join(tmpdir(), 'ms-'));
     mkdirSync(join(dir, 'docs/milestones'), { recursive: true });
@@ -375,7 +367,7 @@ function inTree(write, measure) {
     return dir;
   });
   try {
-    return grows((scale) => () => measure(dirs[scale === 1 ? 0 : 1]));
+    assertGrowth(what, () => measure(dirs[0]), () => measure(dirs[1]));
   } finally {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }
@@ -393,19 +385,15 @@ test('MS1, the No-gos, the evidence files and K1 read a long line of placeholder
     ['K1 on comment openers and placeholder openers', (d, s) => writeFileSync(join(d, 'docs/product/FRAME.md'), `---\nstatus: draft\n---\n\n${'<!--'.repeat(N * s)}\n${'<…'.repeat(N * s)}\n`), (d) => checkMs('k1-frame.mjs', d)],
   ];
   for (const [name, write, measure] of cases) {
-    const g = inTree(write, measure);
-    assert.ok(g < 8, `${name}: grew ${g.toFixed(1)} times`);
+    inTree(name, write, measure);
   }
 });
 
 test('the milestone model and the PRD deadline table read a long line of placeholders or comment openers in time that grows with its length', () => {
-  const model = inTree((d, s) => writeFileSync(join(d, 'docs/milestones/m1.md'), `---\nid: M1\nstatus: shaping\nsummary: ${'<…'.repeat(N * s)}\n---\n\n# M1 — x\n`), (d) => cpuMs(() => readMilestoneModel(d, '2026-06-01')));
-  assert.ok(model < 8, `the model: grew ${model.toFixed(1)} times`);
-  const prd = (s) => `${'<!--'.repeat(N * s)}\n`;
-  const [small, large] = [prd(1), prd(4)];
-  const deadlines = best(() => cpuMs(() => readDeadlines(large))) / Math.max(1, best(() => cpuMs(() => readDeadlines(small))));
-  assert.ok(deadlines < 8, `the deadlines: grew ${deadlines.toFixed(1)} times`);
-  assert.equal(readDeadlines(small), null);
+  inTree('the model', (d, s) => writeFileSync(join(d, 'docs/milestones/m1.md'), `---\nid: M1\nstatus: shaping\nsummary: ${'<…'.repeat(N * s)}\n---\n\n# M1 — x\n`), (d) => cpuMs(() => readMilestoneModel(d, '2026-06-01')));
+  const prd = (n) => `${'<!--'.repeat(n)}\n`;
+  assertLinear('the deadlines', N, prd, readDeadlines);
+  assert.equal(readDeadlines(prd(N)), null);
   // What each reads, besides how fast: a No-go whose line holds a line separator is no item; an opener no `>` closes
   // is no placeholder.
   const dir = mkdtempSync(join(tmpdir(), 'ms-'));
@@ -603,6 +591,7 @@ test('MS1 reports a Ran: line that keeps · after: red in a shaping or active mi
 // #49: a closed milestone with no `## Consolidation` section is counted against `consolidation` in ci/baselines.json.
 test('MS1 counts closed milestones with no Consolidation section: at or below the recorded count passes, above it or with no count fails, and a count nobody can read is never a pass', () => {
   const closed = (n) => `---\nid: M${n}\nstatus: closed\nappetite: 2026-0${n}-01..2026-0${n}-14\n---\n\n# M${n} — x\n\n## No-gos\n\n- Payments\n\n## Gate\n\n- green\n\n## Kill criteria\n\n- nobody books\n\n## Retro\n\nShipped.\n`;
+  let fixes;
   const ms1 = (baselines) => {
     const dir = mkdtempSync(join(tmpdir(), 'ms-'));
     try {
@@ -612,6 +601,7 @@ test('MS1 counts closed milestones with no Consolidation section: at or below th
       if (baselines !== null) writeFileSync(join(dir, 'ci/baselines.json'), baselines);
       const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/meta/ms1-milestones.mjs'), dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1' } });
       const json = JSON.parse(flat(r.stdout).split('\n').findLast((l) => l.startsWith('@@json ')).slice('@@json '.length));
+      fixes = json.findings.map((f) => f.fix);
       return [r.status, json.findings.map((f) => f.where)];
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
@@ -622,6 +612,8 @@ test('MS1 counts closed milestones with no Consolidation section: at or below th
   assert.deepEqual(ms1('{ "feature-fit": 0 }'), [1, both], 'no key is a count of 0');
   assert.deepEqual(ms1(null), [1, both], 'no file is a count of 0');
   for (const bad of ['{ "consolidation": "2" }', '{ "consolidation": null }', 'not json']) assert.deepEqual(ms1(bad), [1, ['ci/baselines.json#consolidation/unreadable']], bad);
+  // The fix points at the number the file held, not at running sync again or restoring an older copy of the whole file.
+  assert.deepEqual(fixes, ['Make ci/baselines.json a plain file of plain JSON, with the consolidation number that `git log -p ci/baselines.json` shows it held; raising it is the owner\'s call.']);
 });
 
 test('MS1 reads Consolidation as a reader sees it, and asks no project template for the heading', () => {
@@ -638,6 +630,12 @@ test('MS1 reads Consolidation as a reader sees it, and asks no project template 
   const quoted = '\n```md\n## Consolidation\n\nDone.\n```\n';
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted }), ['M1.md#consolidation/missing'], 'a heading in a fence is not the section');
   assert.deepEqual(ms1({ 'M1.md': head('closed') + quoted + '\n## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a quoted one does not stand in for the empty one');
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n ## Consolidation\n' }), ['M1.md#consolidation/empty'], 'a heading indented under four spaces is still one');
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n## Consolidation\n\nDeclined: one item.\n\t#TBD\n' }), ['M1.md#consolidation/empty'], 'an indented line that starts with # keeps its words');
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n\t## Consolidation\n\nNone.\n' }), ['M1.md#consolidation/missing'], 'a tab-indented heading is code');
+  // A heading a reader sees as code is not the section: one indented four spaces or a tab, in a fence or not.
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n    ## Consolidation\n\nNone.\n' }), ['M1.md#consolidation/missing']);
+  assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n- item\n\n      ```\n      ## Consolidation\n\n      None.\n      ```\n' }), ['M1.md#consolidation/missing']);
   assert.deepEqual(ms1({ 'M1.md': head('closed') + '\n## Consolidation\n\n<!-- not done yet\n' }), ['M1.md#consolidation/empty'], 'an unclosed comment is no text');
   const old = readFileSync(join(SRC, 'docs/milestones/TEMPLATE.md'), 'utf8').replace(/\n## Consolidation\n[\s\S]*?(?=\n## |$)/, '\n');
   assert.doesNotMatch(old, /^## Consolidation/m);

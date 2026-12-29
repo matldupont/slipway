@@ -1956,6 +1956,37 @@ renames or reformats Swift tests?" The owner picked "Yes, a record in ci/ (Orche
 
 The design points under the two answers were settled by the orchestrator session, with the Second opinion's advice.
 
+## D-068 — CI runs `verify` on a ready pull request only, and small jobs on the 1-core runner *(decided 2026-12-24)*
+
+`verify` skips a draft and a push to `main`. `prose`, `pr-body`, `issue-shape` and a project's `meta` run on
+`ubuntu-slim`. The owner decided it after a review of the Actions bill, where one project's `verify` was the largest
+cost. One change could run it four times: on its draft, on its ready pull request, on `main` and in the deploy.
+
+- **What still holds.** Marking a pull request ready starts `verify`, and a re-run of a draft-era run is judged as ready.
+  `meta` and `prose` run on both triggers. The deploy runs `pnpm verify` on the tree it ships (L-53, D-013).
+- **Only a run reports `verify`** *(added 2026-12-24, #868)*. When the job is skipped, GitHub lists it under the text of its
+  name expression, never as `verify`. So the required check waits until `verify` has run on that commit. Branch
+  protection keeps the same name.
+- **Limit.** If nothing starts the ready run, `verify` keeps waiting. That happens when a workflow marks the pull request
+  ready with its own `GITHUB_TOKEN`. Re-run all jobs of the draft's CI run, or push a commit.
+- **Limit, for a draft open before this change.** A commit whose CI ran before it keeps its earlier `verify` result. Update
+  the draft's branch from `main` and push, so its head is a new commit, then mark it ready.
+- **Cost, accepted.** A project with no deploy workflow, or a push its deploy skips, has no `verify` on `main`. Without
+  branch protection, a direct push to `main` is then not verified. Without "up to date before merging", two pull requests
+  green apart can be red together. The deploy is where that shows. A draft and a push to `main` list the
+  skipped job under the text of its name expression.
+- **The 1-core runner stops a job at 15 minutes.** slipway's own `meta` runs its test suites and stays on
+  `ubuntu-latest`, which is free for a public repository.
+
+## D-069 — The fast, standard and strongest tiers move to Haiku 5.5, Sonnet 5.6 and Opus 5.6 *(decided 2026-12-23)*
+
+Three rows of `process/designation.md` → Models change. The discovery row does not. The owner was asked whether #833
+should cover all three rows, so the table changes once, after prices and effort settings are confirmed on Anthropic's
+pages. The answer: "Yes, all three". Anthropic's pages were read on 2026-12-25, and #833's pull request links them.
+
+- **A row waits** when a page shows a price or an effort setting that does not fit its tier. None did.
+- **Issues already filed** keep the model named on the day they were filed.
+
 ## Week 1 — decide before M1 closes
 
 The choices that are expensive to reverse. Each one changed after data and code depend on it — framework,

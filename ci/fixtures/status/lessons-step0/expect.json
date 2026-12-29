@@ -1,0 +1,9 @@
+{
+  "_note": "#741. step0-no-app with a lesson review due in 7 days: Next still says to run /bootstrap, which starts only on that line, and the review is listed under Needs attention.",
+  "today": "2026-03-10",
+  "next": "Run /bootstrap. There is no app yet, so it scaffolds one and opens the first PR. You and an agent, 1 to 2 hours.",
+  "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (#7), RISK-3 untested (no tracker), RISK-4 scheduled (D-4), RISK-5 untested (no tracker), RISK-6 scheduled (#9), RISK-7 untested · blocks every milestone past the skeleton",
+  "attention": [
+    "(you) Answer 1 lesson review before 2026-03-17 (PL-1). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answer goes in the lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks its date. It waits on nothing."
+  ]
+}
