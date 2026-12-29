@@ -188,11 +188,22 @@ into the pull request's `## Verification`.
   one dated entry, `tests-can-fail#mechanical`, in `ci/exceptions.yaml`. The entry counts once: in the pull request
   that adds it, where none of that pull request's tests is judged. In every later pull request it excuses nothing,
   and the step warns until you remove it.
-- **Out of time.** The step aims for 2 minutes and stops at 10, unless the project sets its own limit. A test it did
-  not reach is named `out-of-time`, and that is never a pass. Run it again. If it stops at the same place every time,
-  raise the limit with one `- time-limit-seconds: 1800` entry in `ci/tests-can-fail.yaml` (60 to 7200). You can also
-  keep a slow folder out in that file, with a reason. At 7200, split the pull request and report it to slipway, without the
-  project's names or figures.
+- **Out of time.** The step aims for 2 minutes and stops at 10, unless the project sets its own limit. It first compares
+  test files you did not change, each run once on the base branch and once on yours, since a change to code or config can add
+  a test to them. Then it judges the new tests. A test it did not reach is named `out-of-time`. A test file it did not
+  compare is counted and named, with the changed file that picked the most of them. Neither is a pass. If it ran out while
+  comparing, or stops at the same place every time, raise the limit with one `- time-limit-seconds: 1800` entry in
+  `ci/tests-can-fail.yaml` (60 to 7200). Otherwise run it again. You can also keep a slow folder out in that file, with a
+  reason, but ask the owner first: the file is theirs. These make it compare more files:
+  - A changed source file that no test file you left unchanged imports: every test file in its package.
+  - A changed config, `package.json`, data or text file in a package, or a file deleted from it that is not a
+    test file: the same.
+  - A changed root `package.json`, workspace file, runner or TypeScript config, `.env` file or `ci/before-verify.sh`:
+    every package that uses Vitest.
+  - An import the step cannot follow, such as a path alias or a dynamic import: that test file, whenever a file in a
+    package changes that is not itself a test file. A relative import is followed.
+
+  At 7200, split the pull request and report it to slipway, without the project's names or figures.
 - **A branch cut before the step arrived** has no `tests-can-fail` script, and `/work-ticket` says so. Merge the
   base branch into it (`git merge origin/main`), then run the gate again. A sync tells you this once.
 - **Services from `ci/before-verify.sh`.** The step runs that script in its copy, and keeps what the script starts

@@ -69,6 +69,9 @@ export function notJudged(n, live) {
   return { where: e(`${n.file}#not-judged/${n.why}${n.name == null ? '' : `/${n.name}`}`), detail: `Not judged: ${named(n.file, n.name)} — ${reason}.`, fix };
 }
 
+// §5: what to do when the compare used the time (#847). A second run stops at the same place, so it is not "run again".
+const HIGHER_LIMIT = 'Set a higher `time-limit-seconds` in `ci/tests-can-fail.yaml`, or read "Out of time" in `BOOTSTRAP.md` for what makes the step compare more files.';
+
 // §4: a test or call the run is known to have left out for a reason the owner did not give, or one flaky in its
 // baseline. Old tests are judged now (D-057), so each of these fails the pull request by itself.
 export const isLeftOut = (n) => n.why === 'flaky' || (n.why === 'narrowed' && !String(n.detail ?? '').startsWith('this step cannot tell whether'));
@@ -77,6 +80,7 @@ export const leftOut = (n) => ({
   detail: `${named(n.file, n.name)} is left out: ${REASONS[n.why](n.detail)[0]}.`,
   fix: n.why === 'flaky'
     ? 'Keep it passing every time, set `keep-out:` in `ci/tests-can-fail.yaml`, or add a dated excuse to `ci/exceptions.yaml`.'
+    : String(n.detail ?? '').endsWith('time ran out before the runs on the base branch ended') ? HIGHER_LIMIT
     : 'Set the env value it needs, remove the filter, `.only` or hook skipping it, keep out in `ci/tests-can-fail.yaml`, or add a dated excuse to `ci/exceptions.yaml`.',
 });
 
@@ -148,19 +152,35 @@ export const flaky = (t) => ({
   fix: `Keep it passing every time, from a clean start each run, then ${AGAIN}.`,
 });
 
-export const outOfTime = (t, limit) => ({
+const minutes = (limit) => Math.round((limit / 60) * 10) / 10;
+export const outOfTime = (t, limit, comparing = false) => ({
   where: at(t, 'out-of-time'),
-  detail: `The check ran out of time (${Math.round((limit / 60) * 10) / 10} minutes) before ${named(t.file, t.name)}, so it is not judged and this is not a pass.`,
-  fix: 'Run `pnpm tests-can-fail` again, and if it stops here every time read "Tests can fail" in `BOOTSTRAP.md`.',
+  detail: `The check ran out of time (${minutes(limit)} minutes) before ${named(t.file, t.name)}, so it is not judged and this is not a pass.`,
+  fix: comparing ? HIGHER_LIMIT : 'Run `pnpm tests-can-fail` again, and if it stops here every time read "Tests can fail" in `BOOTSTRAP.md`.',
 });
 
 // §7: the run reached its limit before it marked a test out-of-time (the install, ci/before-verify.sh or a listing):
 // none was judged, and that is never a pass.
 export const outOfTimeRun = (limit) => ({
   where: 'run#out-of-time',
-  detail: `The check ran out of time (${Math.round((limit / 60) * 10) / 10} minutes) before it judged any new test, so this is not a pass.`,
+  detail: `The check ran out of time (${minutes(limit)} minutes) before it judged any new test, so this is not a pass.`,
   fix: 'Run `pnpm tests-can-fail` again, and if it stops here every time read "Tests can fail" in `BOOTSTRAP.md`.',
 });
+
+// §3.5, #847: time ran out with test files not compared. The file named is the changed one that picked the most of those
+// left, and on a tie the first path in order. A file counts as compared when both its runs ended.
+export function notCompared(r) {
+  const picks = new Map();
+  for (const u of r.uncompared) for (const f of new Set(u.by)) picks.set(f, (picks.get(f) ?? 0) + 1);
+  const [most, picked] = [...picks].sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))[0] ?? [];
+  const left = r.uncompared.length;
+  const ran = r.compared.filter((c) => c.newNames !== null).length;
+  return {
+    where: 'run#not-compared',
+    detail: `Time ran out (${minutes(r.limit)} minutes) with ${ran} of ${ran + left} test files compared and ${left} left, ${left === 1 ? '' : `${picked} of them `}picked by ${file(most)}, so this is not a pass.`,
+    fix: HIGHER_LIMIT,
+  };
+}
 
 // A file the runner lists nothing in: no run picks it up, or every test in it is skipped or todo, which the listing
 // does not tell apart (§3.5, the owner's call of 2026-11-04).
@@ -232,10 +252,10 @@ export const unreadable = (u) => (u.reason === IN_NO_CALL
     fix: 'Rename or move the code under test into a file this step can read.',
   });
 
-export const overBudget = (seconds, budget) => ({
+export const overBudget = (seconds, budget, comparing = false) => ({
   where: 'run#over-budget',
   detail: `The check that new tests can fail took ${e(seconds)} seconds, over its budget of ${e(budget)}.`,
-  fix: 'Run `pnpm tests-can-fail` again, and if it is slow every time read "Tests can fail" in `BOOTSTRAP.md`.',
+  fix: comparing ? HIGHER_LIMIT : 'Run `pnpm tests-can-fail` again, and if it is slow every time read "Tests can fail" in `BOOTSTRAP.md`.',
 });
 
 // The count lines after the shares (§4), in the words of §3; each names what the record holds, escaped. They are
@@ -257,6 +277,9 @@ export function countLines(r) {
   if (out.length) {
     lines.push(`${out.length} test files a change outside every test file reaches were not run, as kept out or excused: ${names(out)}.`);
   }
+  // An import the step cannot follow picks its file on any code change, so its count says what the changed file does not.
+  const unseen = r.uncompared.filter((u) => u.why === 'unseen').length;
+  if (r.uncompared.length) lines.push(`${r.uncompared.length} test files were not compared before time ran out${unseen ? `, ${unseen} of them picked for an import this step cannot follow` : ''}: ${names(r.uncompared)}.`);
   if (r.removedTestFiles) lines.push(`${e(r.removedTestFiles)} test files were removed or renamed away.`);
   if (r.notTests.length) lines.push(`${r.notTests.length} changed files under a test name or folder are not tests: ${names(r.notTests)}.`);
   // Only a file with a test in `tests`: under the mechanical excuse, or with no subject, its tests were not judged.

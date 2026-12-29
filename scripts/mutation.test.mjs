@@ -11,6 +11,7 @@ import './mutation/changes.part.mjs';
 import './mutation/compare.part.mjs';
 import './mutation/compare-reach.part.mjs';
 import './mutation/base.part.mjs';
+import './mutation/uncompared.part.mjs';
 import './mutation/swap.part.mjs';
 import './mutation/packages.part.mjs';
 import './mutation/limits.part.mjs';

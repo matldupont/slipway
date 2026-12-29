@@ -39,7 +39,7 @@ export const emptyRecord = (limit) => ({
   head: null, base: null, seconds: 0, budget: BUDGET_SECONDS, limit, outOfTime: false, stopped: null, signal: null,
   uncommitted: 0, changedTestFiles: [], runs: [], order: [], tests: [], neverRun: [], notJudged: [], unreadable: [],
   support: [], noChange: [], notTests: [], whitespaceOnly: [], removedTestFiles: 0, mechanical: false, mechanicalSpent: false,
-  excuseProblems: [], capped: [], leftProcesses: 0, compared: [], byHand: [], handUnused: [],
+  excuseProblems: [], capped: [], leftProcesses: 0, compared: [], uncompared: [], byHand: [], handUnused: [],
 });
 
 // §1: each run first removes the tests-can-fail-* folders of the temporary directory more than a day old.

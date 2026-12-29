@@ -69,13 +69,15 @@ export function verdict(record, { registry = [], today, head = null }) {
 
   for (const t of record.tests) {
     if (t.state === 'flaky') out.findings.push(m.flaky(t));
-    else if (t.state === 'out-of-time') out.findings.push(m.outOfTime(t, record.limit));
+    else if (t.state === 'out-of-time') out.findings.push(m.outOfTime(t, record.limit, record.uncompared.length > 0));
     else if (t.failedOn) continue;
     else if (t.crashes > 0) out.findings.push(m.onlyCrashes(t));
     else out.findings.push(m.killsNothing(t));
   }
-  // §7: a run stopped at its limit is never a pass, also when it stopped before any test was marked.
-  if (record.outOfTime && !record.tests.some((t) => t.state === 'out-of-time')) out.findings.push(m.outOfTimeRun(record.limit));
+  // §3.5, #847: a test file picked to compare and not compared can hold a new test nobody judged, whatever `outOfTime`
+  // says. §7: a run stopped at its limit is never a pass, also when it stopped before any test was marked.
+  if (record.uncompared.length) out.findings.push(m.notCompared(record));
+  else if (record.outOfTime && !record.tests.some((t) => t.state === 'out-of-time')) out.findings.push(m.outOfTimeRun(record.limit));
   for (const n of record.neverRun) out.findings.push(m.neverRun(n, record.runs));
   for (const n of record.notJudged) {
     if (m.isLeftOut(n)) out.findings.push(m.leftOut(n));
@@ -87,7 +89,7 @@ export function verdict(record, { registry = [], today, head = null }) {
     if (u.test === true) out.findings.push(m.unreadableTest(u));
     else out.warnings.push(m.unreadable(u));
   }
-  if (record.seconds > record.budget) out.warnings.push(m.overBudget(record.seconds, record.budget));
+  if (record.seconds > record.budget) out.warnings.push(m.overBudget(record.seconds, record.budget, record.uncompared.length > 0));
 
   // §4: none of the new tests judged, and one of them not judged for a reason the owner did not give. A left-out test
   // is its own finding above, so it is not counted twice, and so is each thing a record by hand fails for. A test proven by
@@ -103,7 +105,7 @@ export function verdict(record, { registry = [], today, head = null }) {
   }
 
   // D-057 (#685): a change outside every test file can bring new tests into a test file the pull request did not change.
-  if (!record.changedTestFiles.length && total === 0) out.summary = 'No tests were added or changed.';
+  if (!record.changedTestFiles.length && total === 0) out.summary = record.outOfTime || record.uncompared.length ? 'No new test was found before time ran out.' : 'No tests were added or changed.';
   else {
     const passed = record.tests.filter((t) => t.state === 'judged' && t.failedOn).length;
     const rule = record.notJudged.filter((n) => m.RULE_CAUSED.includes(n.why) || (n.why === 'other-runner' && !otherRunner)).length;

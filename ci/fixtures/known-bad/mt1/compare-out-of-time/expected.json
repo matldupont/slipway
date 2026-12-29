@@ -1,0 +1,17 @@
+{
+ "_note": "A record with test files not compared: a finding by itself, whatever outOfTime and the tests judged say (#847).",
+ "env": {
+  "CHECK_TODAY": "2026-11-04",
+  "CHECK_HEAD": "1111111111111111111111111111111111111111"
+ },
+ "exit": 1,
+ "findings": [
+  "run#not-compared"
+ ],
+ "warnings": [
+  "run#over-budget"
+ ],
+ "details": {
+  "run#not-compared": "with 1 of 4 test files compared and 3 left, 3 of them picked by `pkgs/app/src/menu.ts`, so this is not a pass"
+ }
+}

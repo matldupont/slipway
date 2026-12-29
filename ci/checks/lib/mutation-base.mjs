@@ -20,7 +20,7 @@ import { newTests, safely } from './mutation-tests.mjs';
 export async function onBase({ ctx, record, top }, fn) {
   const held = holdMade(top, record.head, record.base, ctx.dir, ctx.copy);
   writeTree(top, record.base, ctx.dir, ctx.copy, record.head);
-  // A stop inside `fn` ends the run, whose copy is removed: the head is not written back then.
+  // After a stop or a time-out inside `fn` nothing more is run or read in the copy: the head is not written back then.
   const value = await fn();
   writeTree(top, record.head, ctx.dir, ctx.copy, record.base);
   held.restore();
