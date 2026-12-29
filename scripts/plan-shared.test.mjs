@@ -156,6 +156,18 @@ test('status --plan without a read it can use exits 1 with fixed words and no pl
   }
 });
 
+test('status --plan takes a read only with every list, `remote`, `branchesMore` and the four counts', () => {
+  const root = project();
+  const whole = JSON.parse(read(root, world()));
+  const without = [...['items', 'leaves', 'prs', 'shaped', 'remote', 'branchesMore', 'counts'].map((k) => [k, { ...whole, [k]: undefined }]),
+    ...Object.keys(whole.counts).filter((k) => k !== 'otherAccount').map((k) => [k, { ...whole, counts: { ...whole.counts, [k]: 'SENTINEL' } }]),
+    ['remote as a list', { ...whole, remote: [] }]];
+  for (const [name, input] of without) {
+    const r = plan(root, JSON.stringify(input));
+    assert.deepEqual([r.status, r.stdout, r.stderr], [1, '', NO_PLAN], name);
+  }
+});
+
 test('a status that gives no plan stops the page with fixed words, and none of its own', () => {
   const root = project();
   const dir = tmp();

@@ -59,13 +59,19 @@ const noPlan = () => {
   process.exit(1);
 };
 let piped = null;
+// What a piped read must hold: these lists, `remote`, `branchesMore` and the four counts. Values inside them are taken as
+// the read's child wrote them. Stdin only: the session-start read is taken as it always was.
+const wholeRead = (d) => ['items', 'leaves', 'prs', 'shaped'].every((k) => Array.isArray(d[k]))
+  && d.remote !== null && typeof d.remote === 'object' && !Array.isArray(d.remote)
+  && typeof d.branchesMore === 'boolean'
+  && ['mine', 'others', 'shapeMine', 'shapeOthers'].every((k) => Number.isSafeInteger(d.counts?.[k]));
 if (PLAN) {
   if (['--hook', '--online', '--write', '--refresh', '--refresh-run'].some((a) => args.includes(a))) process.exit(2);
   // A read of the wrong shape throws somewhere below: it ends the same way, ahead of report.mjs's handler, so no error
   // text is printed.
   process.prependListener('uncaughtException', noPlan);
   piped = isatty(0) ? null : parseRead(readFileSync(0, 'utf8'));
-  if (piped?.state !== 'read') noPlan();
+  if (piped?.state !== 'read' || !wholeRead(piped.data)) noPlan();
 }
 // The turn-end refresh runs before the gate inside the Stop hook's budget (#397): a read that never returns (a pipe left
 // where a file is read) is cut off after 20 s, and the hook goes on.
