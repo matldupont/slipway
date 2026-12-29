@@ -309,14 +309,15 @@ account, like any other file of theirs.
 - `--serve`: another user account on the same machine can reach a loopback port. That is the owner's own machine,
   on the trusted side of D-023's line.
 
-Left open by the 0.4 review (`docs/reviews/2026-12-29-work-order-0.4.md`), outside the sections it read:
+Left open by the 0.4 review (`docs/reviews/2026-12-29-work-order-0.4.md`):
 
+- A ticket claimed by a branch says no more: not why, nor that a stale branch may hold it, until #886.
 - `--watch` and `--serve` read GitHub with no time limit, so a `gh` that does not answer stops the served page, until #886.
 - An item moved to another milestone still shows `/log-feature`, until #886.
 - When status cannot read GitHub it can name other work than the page, until #886.
 - The output also depends on the local branches, not only on the tree, the GitHub answers and `CHECK_NOW`, until #886.
 - With more than 100 open pull requests of yours the message names `gh auth status`, which is not the fix, until #886.
-- The Contract is wrong in 4 places, until #886. Two fields of other people's pull requests are read. Status's lines are
+- The Contract is wrong or incomplete in 4 places, until #886. Two fields of other people's pull requests are read. Status's lines are
   page text, and `stderr` is not. `a9aa578f` holds no `status --plan`. A marker that names this repository is not read:
   write it as `#16`.
 - Two Acceptance lines are too wide, until #886. "No command" for an owed thing means no selectable command. `--plan`

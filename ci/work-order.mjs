@@ -127,9 +127,9 @@ export function collect(root, gh, { status = STATUS, timeout = PLAN_MS } = {}) {
     i.unplannable = Boolean(top.unplannable);
     i.elsewhere = top.elsewhere > 0;
     i.leaves = !top.found ? [{ n: i.issue, missing: true }] : top.leaves.map((n) => built.get(n));
-    // The item's issue is its only row: the row says what is owed, whatever the issue's state.
-    // A copy, since another item may show the same issue.
-    if (i.leaves.length === 1 && i.leaves[0].n === i.issue && !i.leaves[0].missing && i.owes.length) i.leaves[0] = { ...i.leaves[0], owes: i.owes };
+    // The item's issue is its only row: the row says what is owed, whatever the issue's state. Every item that shows the
+    // issue shows that one row, so none offers its command while a check is owed: status holds the issue too.
+    if (i.leaves.length === 1 && i.leaves[0].n === i.issue && !i.leaves[0].missing && i.owes.length) i.leaves[0].owes = i.owes;
   }
   // The lesson reviews' line first when it takes status's Next, then the main step, then the picks beside it. A ticket is a
   // card with its command, a shaping step a card with /log-feature, and every other step status's own line.

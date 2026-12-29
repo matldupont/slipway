@@ -86,6 +86,7 @@ test('ready issues not overlapping work in progress are Next, in order; blocked 
   assert.doesNotMatch(next, /#14/);
   assert.match(next, /Shape item 4/);
   assert.match(next, /<code>\/log-feature M1#4<\/code>/);
+  assert.match(items(html), /<code>\/log-feature M1#4<\/code>/);
   assert.match(next, /<code>\/work-ticket 15<\/code>/);
   assert.ok(next.indexOf('#15') < next.indexOf('#16') && next.indexOf('#16') < next.indexOf('Shape item 4'));
   assert.match(text(html), /#13 Issue 13 · PR #20 \(draft\)/);
@@ -283,7 +284,11 @@ function edited(edit) {
 
 test('a Contents line that starts with < is no item', () => {
   const root = edited((md) => `${md.trimEnd()}\n5. <what this slice is> · #99\n`);
-  assert.deepEqual(collect(root, stub(world())).milestone.items.map((i) => i.n), [1, 2, 3, 4]);
+  // #99 is open and ready: were its line read, Next would offer it.
+  const w = world();
+  w.issues.push(issue(99, { body: body({ touches: 'ci/z.mjs' }) }));
+  assert.deepEqual(collect(root, stub(w)).milestone.items.map((i) => i.n), [1, 2, 3, 4]);
+  assert.doesNotMatch(page(w, root), /work-ticket 99/);
 });
 
 test('a marker that names this repository is not read either', () => {
@@ -292,13 +297,15 @@ test('a marker that names this repository is not read either', () => {
   assert.doesNotMatch(html, /work-ticket 16/);
 });
 
-test('two items with one issue: only the one that owes says so', () => {
+test('an issue that owes a check has no command under any item that shows it', () => {
   const root = owing(3, OWED);
   const p = join(root, 'docs', 'milestones', 'M1-booking.md');
   writeFileSync(p, `${readFileSync(p, 'utf8').trimEnd()}\n5. The same issue again (F-05) · #16\n`);
-  const [owes, other] = collect(root, stub(world())).milestone.items.filter((i) => i.issue === 16);
-  assert.ok(owes.leaves[0].owes.length);
-  assert.equal(other.leaves[0].owes, undefined);
+  const w = world();
+  w.issues[1].subIssues.nodes.push(issue(16, { body: body({ touches: 'ci/b.mjs' }) }));
+  const html = page(w, root);
+  assert.equal(shown(items(html)).match(/#16 Issue 16 · owes staging journey/g)?.length, 3);
+  assert.doesNotMatch(html, /work-ticket 16/);
 });
 
 test('a milestone id that is not an id is in no command', () => {
