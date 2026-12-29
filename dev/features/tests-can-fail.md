@@ -5,7 +5,7 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.10 (2026-12-23)
+Version: 0.14 (2026-12-29)
 
 Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5, §6 and §8: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
@@ -489,8 +489,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      cannot resolve, such as an alias or a generated file; a file it cannot read; a file a framework compiles, such as
      a `.vue` file; a dependency the workspace gives under another name; a dynamic `import()`, a `require()`,
      `createRequire`, `import.meta.glob`, `vi.importActual` or `vi.importMock`) is compared whenever a file outside
-     every test file changed. A changed file no test file reaches compares every test file in its package. Only the packages that hold a test file
-     the change reaches, or that are compared whole, are listed.
+     every test file changed. A changed file no unchanged test file reaches compares every test file in its package. Only
+     the packages that hold a test file the change reaches, or that are compared whole, are listed.
    - **What compares a whole package.** A changed file inside a package that is not JavaScript or TypeScript (a
      `package.json`, a `tsconfig`, data, markdown), a runner config, and a file deleted or renamed away compare every
      test file of that package. A test file under a test name that is not a runnable one, such as a table under
@@ -506,6 +506,16 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      A file the base's call does not list has every test new. A base run that does not finish, writes no report
      or does not load the file stops the run: it is never a pass. Its message names the ways out: make it load on
      the base, or excuse the file with a date (§3.7). The runs count against the limit of §7.
+   - **What picked each file** (#847). The step keeps the changed files that picked each test file. For `imports`, those the
+     test file reaches. For `unseen`, every changed file in a package outside every test file, since any of them picks it.
+     For `package`, each changed or deleted file that makes the package compared whole; with none, each changed file of the
+     package that no unchanged test file reaches.
+   - **When time runs out while it compares** (#847), each picked file whose two runs did not both end is in `uncompared`,
+     with what picked it, and the run is never a pass (§4). A file kept out or excused is not in it. Nothing is judged after
+     that, since the copy may still hold the base's files. So each new test is `out-of-time`, the ones the compare had found
+     included, with no subject named, and `order` is empty. When the held calls' runs on the base had not all ended, each held
+     call stays `left-out`, and its reason says so. When they had, each keeps its answer. When time runs out earlier, in the install, a
+     listing or a clean run, no file is picked yet: `uncompared` is empty and the run is `out-of-time`.
    - A test file the pull request changed is judged whole above, and is not compared; one whose only change is its
      mode is compared. A file kept out or excused that the change reaches is not run, and the record names it in
      `compared` with that reason. A compared file's new tests are judged as a changed file's are (§3.6 to §3.9), and
@@ -651,7 +661,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     (`{ file, untriedBody, untriedOther }`), `leftProcesses` (the count §1 found and stopped), `compared`
     (`{ file, package, why, newNames }`, each test file run on the base and the head for a change outside every test
     file, §3.5: `why` is `imports`, `package` or `unseen`, and `newNames` how many names grew; or one the change reaches
-    that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `byHand` (`{ file, name, date, broke, output }`,
+    that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `uncompared` (`{ file, package, why, by }`,
+    each test file time ran out for before both its runs ended: `why` as in `compared`, and `by` the changed files that
+    picked it, §3.5), `byHand` (`{ file, name, date, broke, output }`,
     each test the record of §3.3 proves), `handUnused` (`{ file, why, detail }`, `why` one of `other-version`,
     `no-such-test`, `not-needed`, `not-changed`, and `base-unreadable`, whose `file` is `ci/tests-by-hand.yaml`), `signal` (null, or
     the signal that ended the run).
@@ -673,13 +685,14 @@ is what `/work-ticket` runs.
 
 | in the record | result |
 |---|---|
-| no changed test file | passes: "No tests were added or changed." |
+| no changed test file, no new test, nothing in `uncompared` and `outOfTime` false | passes: "No tests were added or changed." |
 | a test `judged`, `failedOn` set | passes |
 | a test `judged`, `failedOn` null, `crashes` 0, `tried` at least 1 | **finding** `kills-nothing` |
 | a test `judged`, `failedOn` null, `crashes` at least 1 | **finding** `only-crashes` |
 | a test `flaky` | **finding** `flaky` |
 | a test `out-of-time` | **finding** `out-of-time` |
-| `outOfTime` true and no test `out-of-time` | **finding** `out-of-time`, on the run |
+| a file in `uncompared`, whatever `outOfTime` says | **finding** `not-compared`, one on the run |
+| `outOfTime` true, no test `out-of-time` and nothing in `uncompared` | **finding** `out-of-time`, on the run |
 | a file in `neverRun` | **finding** `never-run` |
 | a test or test call the run is known to have left out for a reason the owner did not give (`narrowed`), or a test `flaky` in its baseline (§3.8) | **finding** `left-out`, whatever else was judged |
 | in a package that uses Vitest, a changed test file that is not a Swift one: one `spans()` cannot read, or a symlink or submodule with a test name or that a run lists | **finding** `unreadable` |
@@ -715,7 +728,9 @@ gave, `skipped`, `out-at-base`, `not-proven`, `record-unreadable`, `record-no-te
 and `flaky` count in the second only. After them comes one line for each of these that is not
 zero, in the words of §3: test files stopped at a cap, each with the changes not tried; test files removed or
 renamed away; changed files that are not tests; test files changed only in whitespace with a test judged;
-test support files left out.
+test support files left out; and test files not compared, by name. The line of files not compared says how
+many were picked for an import the step cannot follow, when there are any. With no test file changed, no new test found, and
+`outOfTime` true or a file in `uncompared`, the summary line is "No new test was found before time ran out."
 
 Exit 2, each with its own message (decision-defaults §4): the run stopped (`stopped`, with its message,
 processes left running among them, §1);
@@ -757,8 +772,17 @@ The fix is printed on its own `Fix:` line.
   reason. ``
 - `out-of-time`: `` The check ran out of time ({limit} minutes) before `{file}` › "{test}", so it is not judged
   and this is not a pass. `` Fix: `` Run `pnpm tests-can-fail` again, and if it stops here every time read
-  "Tests can fail" in `BOOTSTRAP.md`. `` When the run stopped before it marked any test: `` The check ran out of
-  time ({limit} minutes) before it judged any new test, so this is not a pass. ``, with the same fix.
+  "Tests can fail" in `BOOTSTRAP.md`. `` With a file in `uncompared`, the fix is `not-compared`'s, since a second run stops
+  at the same place. When the run stopped before it marked any test: `` The check ran out of
+  time ({limit} minutes) before it judged any new test, so this is not a pass. ``, with the fix `` Run `pnpm tests-can-fail` again, … ``. A run with a test file
+  not compared says that in its place.
+- `not-compared`: `` Time ran out ({limit} minutes) with {n} of {total} test files compared and {left} left, {k}
+  of them picked by `{file}`, so this is not a pass. `` Fix: `` Set a higher `time-limit-seconds` in `ci/tests-can-fail.yaml`, or read
+  "Out of time" in `BOOTSTRAP.md` for what makes the step compare more files. `` `{file}` is the changed file that picked
+  the most of the files left, and on a tie the first path in order. A file counts as compared when both its runs ended.
+  {k} is how many of the files left it picked. The path is not counted in the 160 characters. With 1 file left, "{k} of
+  them" is left out. A file kept out or excused is in none of the counts. A held call that is `left-out` because time ran out
+  has this fix too.
 - `nothing-judged`: `` None of the {n} new or edited tests was judged, so this is not a pass, for {k} reasons: each
   test's not-judged warning says why and what to do. `` Fix: `` Read each test's not-judged warning and do what it
   says, or excuse a test file in `ci/exceptions.yaml` with a date. `` When `narrowed` is the one reason, the fix is
@@ -860,7 +884,8 @@ too. The stop is the figure of
 
 Past the budget the verdict warns with both numbers. At the limit the run stops, marks every new test it has
 not finished `out-of-time`, and the verdict fails naming each: it is never a pass. A run that stops before it
-marks any (in the install, `ci/before-verify.sh` or a listing) fails on the run itself. The limit is
+marks any (in the install, `ci/before-verify.sh` or a listing) fails on the run itself. So does a run that stops with a
+test file not compared, which it names (§3.5). The limit is
 `--limit-seconds` when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600.
 `scripts/mutation.test.mjs` passes a small one to prove the stop. So the limit changes only by editing a file the
 harness asks about, or by amending the decision that set it (D-037).
@@ -1013,6 +1038,10 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   outside the test's `expect(...)`, in a hook or anywhere else, credits the test (step 9). A test whose own subjects
   use up a kind's cap of step 9 has no helper change of that kind tried; its helper subjects still get the turns
   left in the other kind, and can credit it.
+- **An import the step cannot follow makes it compare more files.** A test file that imports through an alias, or in
+  another way §3.5 names, is compared whenever a file in a package outside every test file changed. #847 looked at this and
+  keeps the rule: following an alias means reading `tsconfig` paths and the bundler's config, and a wrong guess would hide a
+  new test.
 - **A test can avoid being judged by how it imports.** A test whose file imports its subject in a way the
   step does not follow (a path alias, a dynamic import, a package outside the workspace) is listed as not
   judged, not failed, while another new test of the pull request is judged.
@@ -1038,6 +1067,12 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   step cannot follow is not compared for it. 5 findings on comparing runs are counted in #658, beside
   its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
   base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
+- **The compare can take the whole limit** (#847). It runs before any new test is judged (the owner's answer, 2026-12-24).
+  A changed source file whose only test is changed too compares its whole package. So does a changed browser-test file under
+  a name that is no test name (`page.e2e.ts`). The run is then red, and names what it did not compare and the new tests it did
+  not reach. A higher limit is the way through until #847's second pull request compares fewer files.
+- **The compare can miss a new test** (#855). A new test can go unjudged, or a call be excused, and the run
+  passes. #855 counts the open findings.
 - **Relief for a call already out at the base needs a text only it has** (#722). A call that was out on the base
   stays `left-out` when another call of its file has the same text, whitespace aside, on the base or the head, when
   the pull request changes its text, whitespace included, though the step's own diff (§3.1) ignores whitespace, or
@@ -1234,6 +1269,34 @@ Then  it stops within the limit, the record's order is the 2, the 5, then the 9,
 ```
 
 ```
+Given a changed test file and a changed source file that picks 2 other test files, and time that runs out in the second one's run on the head
+When  ci/mutation.mjs runs
+Then  the first is in compared, the second is in uncompared with the changed file that picked it, the changed file's test is out-of-time, and MT1 on that record exits 1 with out-of-time on the test and not-compared on the run
+And   when the first one's run had found 1 new test, that test is out-of-time
+And   with time that runs out in the first run on the base, and no test file changed, every picked file is in uncompared, each with what picked it, and MT1 exits 1 with not-compared
+And   with time that runs out in the changed file's clean run, uncompared is empty and MT1 exits 1 with out-of-time on the run
+And   with time that runs out in the base run of a held call (#722), that call is left-out
+And   with time that runs out after the held call's base run ended, in a compared file's run on the head, the call keeps its answer, out-at-base, and MT1 exits 1 with not-compared
+And   a kept-out file that the change reaches is in compared with that reason, and not in uncompared
+And   a run that ends in time has nothing in uncompared
+```
+
+```
+Given a pull request that adds a source file and its test, and adds code to a file that held only types with its test, and a changed source file that picks 1 other test file
+When  ci/mutation.mjs runs, and time runs out in that file's run on the base, or in its run on the head
+Then  both new tests are out-of-time, the file is in uncompared, nothing is in notJudged, and MT1 exits 1 with out-of-time on each test and not-compared on the run
+And   each of the three messages gives the same fix, a higher time-limit-seconds, and none says to run again
+```
+
+```
+Given ci/fixtures/known-bad/mt1/compare-out-of-time: a record with 1 test file in compared, 3 in uncompared, and outOfTime false
+When  MT1 runs on it
+Then  it exits 1 with exactly not-compared, and the detail holds the count compared, the count left and the changed file that picked the most of those left
+And   with 2 changed files that picked as many, it names the first path in order
+And   a record with no changed test file and no new test, and outOfTime true or a file in uncompared, says "No new test was found before time ran out."
+```
+
+```
 Given a tracked file with an uncommitted change; a workspace where no package depends on vitest and a commit that adds a test file; the same with an unexpired tests-can-fail#other-runner entry; a package whose test script is `cross-env CI=1 vitest run`; the same with a run: entry for it
 When  ci/mutation.mjs runs on each
 Then  the first judges the last commit and says one file's changes were not judged; the second exits 2 naming the test file; the third names it not judged, other-runner; the fourth exits 2 with the message of §3.3 quoting the script; the fifth is judged by the entry
@@ -1381,7 +1444,7 @@ Then  the summary prints both shares, 2 of 8 rule-caused and 4 of 8 in all, and 
 ```
 Given every message MT1 and ci/mutation.mjs print in the cases above (the expected.json `details` hold the wording)
 When  scripts/mt1.test.mjs checks each
-Then  each holds a file of the project, a test's name where it is about a test, and one of the next actions of §5 ("Assert on", "excuse", "Rename or move", "keep it out", "Make it pass", "Run `pnpm tests-can-fail`", "Write the call", "Remove it"), and none holds "MT1"
+Then  each holds a file of the project, a test's name where it is about a test, and one of the next actions of §5 ("Assert on", "Set a higher `time-limit-seconds`", "excuse", "Rename or move", "keep it out", "Make it pass", "Run `pnpm tests-can-fail`", "Write the call", "Remove it"), and none holds "MT1"
 And   the step-5 pull request names a reader who did not write them, and records what they could not act on
 ```
 
@@ -1636,6 +1699,11 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    `ci/checks/lib/mt1-messages.mjs`, `ci/checks/meta/mt1-tests-can-fail.mjs`; the fixtures named in Acceptance, with
    `by-hand-unused` losing the two reasons §3.10 no longer has; `scripts/fixtures/swift/`; and the lines in `BOOTSTRAP.md`
    and `process/intake.md` that tell a project what a record needs and what fails it.
+7. **What the compare left at the limit** (#847, its first pull request) — `ci/mutation.mjs`,
+   `ci/checks/lib/mutation-compare.mjs`, `ci/checks/lib/mt1-messages.mjs`, `ci/checks/meta/mt1-tests-can-fail.mjs`; the
+   fixture named in Acceptance, and `uncompared` in every recorded run,
+   `ci/fixtures/mt1-green` among them; and "Out of time" in `BOOTSTRAP.md`. The order of a run stays, and the same test files
+   are compared. Comparing fewer is #847's second pull request, which loosens a check and waits for the owner's word.
 
 ## Out of scope
 
@@ -1715,3 +1783,9 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2026-12-23 · MODIFIED · the build's corrections, on #817, with the review of 0.10
   (`docs/reviews/2026-12-23-tests-can-fail-0.10.md`). AR-1: §3.3 says what a name before a mark is. AR-3: four fixes of §5
   start with a verb the message test holds, with the same facts. AR-2, AR-4 and AR-5: Known limitations. Version stays 0.10.
+- 2026-12-29 · MODIFIED · Version 0.10 → 0.14 (D-041), on #847, its first pull request. The order of a run stays: the compare
+  runs before any new test is judged (the owner's answer, 2026-12-24). §3.5 says what picked each test file and what a run
+  that ends while comparing records: nothing is judged after that, and each new test is `out-of-time`. §3.10 gains
+  `uncompared`, §4 the finding `not-compared`, and §5 its words, with one advice when the compare used the time. Known
+  limitations say why the rule on imports the step cannot follow stays, and name #855. The same test files are compared.
+  0.11, 0.12 and 0.13 were drafts and were not published.

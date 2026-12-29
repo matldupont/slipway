@@ -37,8 +37,9 @@ test('a base run of a changed test file that hangs ends the run at its limit, ou
   p.commit({ [FILE]: TOUCHED });
   const { record } = p.run(['--limit-seconds', '8']);
   assert.equal(record.outOfTime, true, JSON.stringify(record));
-  assert.deepEqual(record.tests, []);
-  assert.ok(!record.notJudged.some((n) => n.why === 'out-at-base'), JSON.stringify(record.notJudged));
+  assert.deepEqual(record.tests.map((x) => [x.name, x.state]), [['old', 'out-of-time']]);
+  assert.deepEqual(record.notJudged.map((n) => [n.why, n.detail]), [['narrowed', 'the runner reports no test in the call at line 8, and time ran out before the runs on the base branch ended']]);
+  assert.deepEqual(record.uncompared, []);
 });
 
 test('a renamed file is run on the base at its old path; with no base run of the file the call stays left out (#722)', (t) => {

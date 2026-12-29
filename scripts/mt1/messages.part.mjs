@@ -16,7 +16,7 @@ import { entry, FILE, judge, messages, nj, rec, test as judged } from './records
 const MT1 = fileURLToPath(new URL('../../ci/checks/meta/mt1-tests-can-fail.mjs', import.meta.url));
 const KNOWN_BAD = fileURLToPath(new URL('../../ci/fixtures/known-bad/mt1/', import.meta.url));
 // §5's next actions, read whatever the case of their first letter, since one can start a sentence or follow "then".
-const ACTIONS = ['Assert on', 'excuse', 'Rename or move', 'keep it out', 'Make it pass', 'Run `pnpm tests-can-fail`', 'Write the call', 'Remove it'];
+const ACTIONS = ['Assert on', 'Set a higher `time-limit-seconds`', 'excuse', 'Rename or move', 'keep it out', 'Make it pass', 'Run `pnpm tests-can-fail`', 'Write the call', 'Remove it'];
 const acts = (text) => ACTIONS.some((a) => text.toLowerCase().includes(a.toLowerCase()));
 const REASONS = ['no-subject', 'support-only', 'could-not-be-parsed', 'other-language', 'no-change-to-make', 'every-change-dropped', 'kept-out', 'other-runner', 'no-package', 'skipped', 'narrowed', 'mechanical', 'excused', 'flaky', 'out-at-base'];
 
@@ -33,6 +33,7 @@ const every = () => judge(rec({
   neverRun: [{ file: 'pkgs/app/src/never.test.ts' }],
   notJudged: REASONS.map((why) => nj(why, { detail: ['support-only', 'could-not-be-parsed', 'other-language', 'no-change-to-make', 'every-change-dropped'].includes(why) ? 'pkgs/app/src/subject.ts' : ['excused', 'mechanical', 'kept-out'].includes(why) ? 'a reason (until 2099-12-31)' : why === 'other-runner' ? 'legacy' : null })),
   unreadable: [{ file: FILE, reason: 'Unexpected token (3:4)' }],
+  uncompared: [{ file: 'pkgs/app/src/left.test.ts', package: 'app', why: 'imports', by: ['pkgs/app/src/cart.ts'] }],
 }), { registry: [entry('tests-can-fail#mechanical'), entry('tests-can-fail#other-runner', '2026-01-01'), entry('tests-can-fail#pkgs/app/src/x.test.ts', 'never')] });
 
 test('every finding, warning and exit 2 names a file of the project, the test where it is about one, a next action of §5, and no check id', () => {
@@ -156,7 +157,7 @@ test('no text of the record prints raw: C0, C1 and bidi characters in every fiel
 });
 
 test('each known-bad fixture of MT1 is one PC1 runs, and every reason a record can give has its wording', () => {
-  assert.deepEqual(readdirSync(KNOWN_BAD).sort(), ['by-hand-base-unreadable', 'by-hand-no-test', 'by-hand-no-test-alone', 'by-hand-partial', 'by-hand-partial-alone', 'by-hand-unreadable', 'by-hand-unreadable-alone', 'by-hand-unused', 'findings', 'lacks-field', 'left-out-flaky', 'narrowed', 'no-record', 'not-json', 'nothing-judged', 'other-head', 'out-of-time-early', 'stopped', 'swift-other-runner', 'tried-zero']);
+  assert.deepEqual(readdirSync(KNOWN_BAD).sort(), ['by-hand-base-unreadable', 'by-hand-no-test', 'by-hand-no-test-alone', 'by-hand-partial', 'by-hand-partial-alone', 'by-hand-unreadable', 'by-hand-unreadable-alone', 'by-hand-unused', 'compare-out-of-time', 'findings', 'lacks-field', 'left-out-flaky', 'narrowed', 'no-record', 'not-json', 'nothing-judged', 'other-head', 'out-of-time-early', 'stopped', 'swift-other-runner', 'tried-zero']);
   const judge = readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-judge.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/mutation.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-tests.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-base.mjs', import.meta.url)), 'utf8') + readFileSync(fileURLToPath(new URL('../../ci/checks/lib/mutation-compare.mjs', import.meta.url)), 'utf8');
   const given = new Set([...judge.matchAll(/why: '([a-z-]+)'/g), ...judge.matchAll(/notJudged\([^,]+, '([a-z-]+)'/g), ...judge.matchAll(/'(other-runner|kept-out|excused|no-package|mechanical|skipped|flaky|out-at-base|no-subject|support-only|could-not-be-parsed|other-language|no-change-to-make|every-change-dropped)'/g)].map((x) => x[1]));
   for (const why of given) assert.ok(REASONS.includes(why), `the run gives ${why}, which this test does not word`);
@@ -220,4 +221,39 @@ test('a stop with no text at all is BROKEN with its own sentence, never a pass (
     const v = judge(rec({ stopped }));
     assert.deepEqual([v.exit, v.broken], [2, 'The record says the run stopped, and gives no reason. Run `pnpm tests-can-fail` again.'], JSON.stringify(stopped));
   }
+});
+
+test('test files not compared are one finding with the counts and the changed file that picked the most of those left; on a tie, the first path in order (#847)', () => {
+  const left = (n, by) => ({ file: `pkgs/app/src/${n}.test.ts`, package: 'app', why: 'imports', by });
+  const ran = { file: 'pkgs/app/src/r.test.ts', package: 'app', why: 'imports', newNames: 0 };
+  const out = { file: 'pkgs/app/src/k.test.ts', package: 'app', why: 'kept-out', newNames: null };
+  const said = (uncompared, compared = [ran, out]) => judge(rec({ changedTestFiles: [FILE], tests: [judged()], compared, uncompared }));
+  const v = said([left('a', ['src/b.ts', 'src/a.ts']), left('b', ['src/b.ts', 'src/a.ts']), left('c', ['src/c.ts'])]);
+  assert.deepEqual([v.exit, v.ids], [1, ['run#not-compared']], 'red with outOfTime false');
+  assert.equal(v.findings[0].detail, 'Time ran out (10 minutes) with 1 of 4 test files compared and 3 left, 2 of them picked by `src/a.ts`, so this is not a pass.');
+  assert.match(said([left('a', ['src/a.ts']), left('b', ['src/b.ts']), left('c', ['src/b.ts'])]).findings[0].detail, /3 left, 2 of them picked by `src\/b\.ts`/);
+  assert.match(said([left('a', ['src/b.ts']), left('b', ['src/a.ts'])]).findings[0].detail, /2 left, 1 of them picked by `src\/a\.ts`/);
+  assert.match(said([left('a', ['src/a.ts'])], []).findings[0].detail, /with 0 of 1 test files compared and 1 left, picked by `src\/a\.ts`/);
+  assert.ok(said([left('a', ['src/a.ts']), { ...left('b', ['src/a.ts']), why: 'unseen' }]).notes.includes('2 test files were not compared before time ran out, 1 of them picked for an import this step cannot follow: `pkgs/app/src/a.test.ts`, `pkgs/app/src/b.test.ts`.'));
+  assert.ok(v.notes.includes('3 test files were not compared before time ran out: `pkgs/app/src/a.test.ts`, `pkgs/app/src/b.test.ts`, `pkgs/app/src/c.test.ts`.'));
+});
+
+test('with a test file not compared, each test and held call time ran out for says to set a higher limit, never to run again (#847)', () => {
+  const uncompared = [{ file: 'pkgs/app/src/b.test.ts', package: 'app', why: 'imports', by: ['src/a.ts'] }];
+  const slow = judged({ name: 'slow', tried: 0, failedOn: null, state: 'out-of-time' });
+  const call = nj('narrowed', { name: null, detail: 'the runner reports no test in the call at line 8, and time ran out before the runs on the base branch ended' });
+  const v = judge(rec({ changedTestFiles: [FILE], outOfTime: true, tests: [slow], notJudged: [call], uncompared }));
+  assert.equal(v.findings.length, 3);
+  for (const f of v.findings) assert.match(f.fix, /^Set a higher `time-limit-seconds` in `ci\/tests-can-fail\.yaml`, or read "Out of time" in `BOOTSTRAP\.md`/, f.where);
+  // Time that ran out while judging keeps its own advice, and so does a call left out for another reason.
+  const other = judge(rec({ changedTestFiles: [FILE], outOfTime: true, tests: [slow], notJudged: [nj('narrowed', { name: null, detail: 'the runner reports no test in the call at line 8' })] }));
+  assert.match(other.findings.find((f) => f.where.endsWith('#out-of-time')).fix, /^Run `pnpm tests-can-fail` again/);
+  assert.match(other.findings.find((f) => f.where.includes('#left-out')).fix, /^Set the env value it needs/);
+});
+
+test('a run out of time says no test was added only when it looked (#847)', () => {
+  const uncompared = [{ file: FILE, package: 'app', why: 'imports', by: ['src/a.ts'] }];
+  assert.equal(judge(rec({ uncompared })).summary, 'No new test was found before time ran out.');
+  assert.equal(judge(rec({ outOfTime: true })).summary, 'No new test was found before time ran out.');
+  assert.equal(judge(rec()).summary, 'No tests were added or changed.');
 });

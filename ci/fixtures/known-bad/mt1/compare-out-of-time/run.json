@@ -1,0 +1,97 @@
+{
+ "byHand": [],
+ "handUnused": [],
+ "compared": [
+  {
+   "file": "pkgs/app/src/a.test.ts",
+   "package": "app",
+   "why": "imports",
+   "newNames": 0
+  }
+ ],
+ "uncompared": [
+  {
+   "file": "pkgs/app/src/b.test.ts",
+   "package": "app",
+   "why": "unseen",
+   "by": [
+    "pkgs/app/src/cart.ts",
+    "pkgs/app/src/menu.ts"
+   ]
+  },
+  {
+   "file": "pkgs/app/src/c.test.ts",
+   "package": "app",
+   "why": "imports",
+   "by": [
+    "pkgs/app/src/menu.ts"
+   ]
+  },
+  {
+   "file": "pkgs/app/src/d.test.ts",
+   "package": "app",
+   "why": "imports",
+   "by": [
+    "pkgs/app/src/menu.ts"
+   ]
+  }
+ ],
+ "head": "1111111111111111111111111111111111111111",
+ "base": "2222222222222222222222222222222222222222",
+ "seconds": 600,
+ "budget": 120,
+ "limit": 600,
+ "outOfTime": false,
+ "stopped": null,
+ "signal": null,
+ "uncommitted": 0,
+ "changedTestFiles": [
+  "pkgs/app/src/cart.test.ts"
+ ],
+ "runs": [
+  {
+   "package": "app",
+   "call": "vitest run",
+   "version": "5.0.3"
+  }
+ ],
+ "order": [
+  "pkgs/app/src/cart.test.ts"
+ ],
+ "tests": [
+  {
+   "package": "app",
+   "file": "pkgs/app/src/cart.test.ts",
+   "name": "adds",
+   "line": 3,
+   "subjects": [
+    "pkgs/app/src/cart.ts"
+   ],
+   "tried": 1,
+   "failedOn": {
+    "file": "pkgs/app/src/cart.ts",
+    "line": 2,
+    "kind": "body",
+    "by": "assertion"
+   },
+   "crashes": 0,
+   "lastCrash": null,
+   "unreadFailures": 0,
+   "lastUnread": null,
+   "state": "judged"
+  }
+ ],
+ "neverRun": [],
+ "notJudged": [],
+ "unreadable": [],
+ "support": [],
+ "noChange": [],
+ "notTests": [],
+ "whitespaceOnly": [],
+ "removedTestFiles": 0,
+ "mechanical": false,
+ "mechanicalSpent": false,
+ "excuseProblems": [],
+ "capped": [],
+ "leftProcesses": 0
+}

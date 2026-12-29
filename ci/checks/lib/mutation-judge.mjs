@@ -65,6 +65,11 @@ export async function judge({ ctx, record, units, tracked, packages, changed, ow
     package: unit.pkg.name, file: unit.file, name: group.name, line: group.line, subjects: (unit.pools ?? []).map((p) => p.file),
     tried: 0, failedOn: null, crashes: 0, lastCrash: null, unreadFailures: 0, lastUnread: null, state: null, ...extra,
   });
+  // Time ran out in the compare (#847): nothing is judged. The copy may still hold the base's files, so it is not read.
+  if (record.outOfTime) {
+    for (const unit of units) for (const g of unit.groups) record.tests.push(toRecord(unit, g, { state: 'out-of-time' }));
+    return;
+  }
   try {
     // §3.6: the subjects.
     const ready = [];

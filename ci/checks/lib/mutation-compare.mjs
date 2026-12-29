@@ -9,6 +9,7 @@ import { join, posix } from 'node:path';
 import { imports, spans } from './mutants.mjs';
 import { reportOf } from './mutation-calls.mjs';
 import { baseListing, baseRun, onBase, outAtBase } from './mutation-base.mjs';
+import { OutOfTime } from './mutation-judge.mjs';
 import { EXTENSIONS, isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
 import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
@@ -29,13 +30,14 @@ const isSource = (path) => EXTENSIONS.some((e) => path.endsWith(e));
 export const isRootFile = (path) => ROOT_FILES.some((r) => r.test(path));
 
 /**
- * Which of the packages' tests a change outside every test file reaches. `whole` holds each package whose every test
- * file is compared; `sources` the changed files that are not test files, a helper or table under a test name included,
- * that a test file may use, in any package; `helpers` the changed test files, which a test file that imports one is
- * compared for too.
+ * Which of the packages' tests a change outside every test file reaches. `whole` maps each package whose every test
+ * file is compared to the changed files that ask for it; `sources` the changed files that are not test files, a helper
+ * or table under a test name included, that a test file may use, in any package; `helpers` the changed test files, which
+ * a test file that imports one is compared for too.
  */
 export function outsideOf(paths, deleted, packages) {
-  const whole = new Set();
+  const whole = new Map();
+  const ask = (pkg, path) => whole.set(pkg, [...(whole.get(pkg) ?? []), path]);
   const sources = [];
   const helpers = [];
   for (const path of [...paths, ...deleted]) {
@@ -45,12 +47,12 @@ export function outsideOf(paths, deleted, packages) {
       continue;
     }
     if (!pkg) {
-      if (isRootFile(path)) for (const p of packages) if (p.vitest) whole.add(p);
+      if (isRootFile(path)) for (const p of packages) if (p.vitest) ask(p, path);
       continue;
     }
     // A deleted file, a file that is not source, or a runner config: its package's tests are compared whole. A test file
     // in another package that imports it is compared too.
-    if ((deleted.includes(path) || !isSource(path) || CONFIG.test(path)) && pkg.vitest) whole.add(pkg);
+    if ((deleted.includes(path) || !isSource(path) || CONFIG.test(path)) && pkg.vitest) ask(pkg, path);
     sources.push(path);
   }
   return { whole, sources, helpers };
@@ -130,8 +132,9 @@ const hitsOf = (r, sources, helpers, packages) => [...sources.filter((s) => r.fi
 
 /**
  * The test files to compare: each listed one this pull request did not change, that a change outside every test file
- * reaches, with why. `listed` maps a package to its calls' listings; `skip(file, pkg)` gives `kept-out` or `excused`
- * for a file the owner took out, which is named with that reason and not run.
+ * reaches, with why and `by`, the changed files that picked it (#847). `listed` maps a package to its calls' listings;
+ * `skip(file, pkg)` gives `kept-out` or `excused` for a file the owner took out, which is named with that reason and not
+ * run.
  */
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
@@ -139,32 +142,33 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
   const picked = new Map();
   const cache = new Map();
   const reached = new Set();
-  const pick = (pkg, unit, file, why) => picked.set(file, { unit, file, why, out: skip(file, pkg) || null });
+  const pick = (pkg, unit, file, why, by) => picked.set(file, { unit, file, why, by, out: skip(file, pkg) || null });
   for (const [pkg, calls] of listed) {
     for (const { unit, tests } of calls) {
       for (const file of new Set(tests.map((t) => t.file))) {
         if (picked.has(file) || changedTests.has(file)) continue;
         if (whole.has(pkg)) {
-          pick(pkg, unit, file, 'package');
+          pick(pkg, unit, file, 'package', whole.get(pkg));
           continue;
         }
         if (!used.length) continue;
         const r = reachOf({ copy, tracked, packages, testFile: file, cache });
         const hits = hitsOf(r, sources, helpers, packages);
         for (const s of hits) reached.add(s);
-        if (hits.length) pick(pkg, unit, file, 'imports');
-        else if (r.unseen && sources.length) pick(pkg, unit, file, 'unseen');
+        if (hits.length) pick(pkg, unit, file, 'imports', hits);
+        else if (r.unseen && sources.length) pick(pkg, unit, file, 'unseen', sources);
       }
     }
   }
   // A changed source file no test file reaches: its package's every test file is compared, since a test can use it in
   // a way this step does not follow.
-  const unreached = new Set(sources.filter((s) => !reached.has(s)).map((s) => packageOf(packages, s)).filter((p) => p?.vitest));
+  const unreached = sources.filter((s) => !reached.has(s));
   for (const [pkg, calls] of listed) {
-    if (!unreached.has(pkg)) continue;
+    const by = pkg.vitest ? unreached.filter((s) => packageOf(packages, s) === pkg) : [];
+    if (!by.length) continue;
     for (const { unit, tests } of calls) {
       for (const file of new Set(tests.map((t) => t.file))) {
-        if (!picked.has(file) && !changedTests.has(file)) pick(pkg, unit, file, 'package');
+        if (!picked.has(file) && !changedTests.has(file)) pick(pkg, unit, file, 'package', by);
       }
     }
   }
@@ -178,7 +182,7 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
  */
 export function reachedPackages({ copy, tracked, packages, outside }) {
   const { whole, sources, helpers } = outside;
-  const out = new Set(whole);
+  const out = new Set(whole.keys());
   const used = [...sources, ...helpers];
   if (!used.length) return out;
   const cache = new Map();
@@ -207,7 +211,9 @@ async function baseCounts(ctx, unit, file) {
  * The two runs and what they find (D-057): the base's tracked files written over the copy, each compared file listed
  * and run there, and each of `held`'s changed test files for #722's relief (outAtBase), the head's written back, then
  * each compared file run on the head. Both finish before anything is changed for judging. Returns the units to judge;
- * `record.compared` names each file compared, and `record.notJudged` gets each held call's entry.
+ * `record.compared` names each file compared, and `record.notJudged` gets each held call's entry. When time runs out,
+ * `record.uncompared` names each file whose two runs did not both end, the held calls stay `left-out` unless their base
+ * runs had all ended, and judge() marks every new test `out-of-time` (#847).
  */
 export async function compareRuns({ ctx, record, top, set: all, held = [], excused, mechanicalWhy }) {
   // A file the owner kept out or excused is named with that reason, and not run.
@@ -215,35 +221,45 @@ export async function compareRuns({ ctx, record, top, set: all, held = [], excus
   const set = all.filter((s) => !s.out);
   if (!set.length && !held.length) return [];
   if (set.length) ctx.say(`comparing ${set.length} test files on the base and the head for a change outside every test file`);
-  const base = new Map();
-  await onBase({ ctx, record, top }, async () => {
-    const listedAtBase = baseListing(ctx);
-    for (const { unit, file } of set) {
-      // A file the base's call does not list (a config that newly takes it in): every test in it is new.
-      base.set(file, (await listedAtBase(unit)).has(file) ? await baseCounts(ctx, unit, file) : new Map());
-    }
-    record.notJudged.push(...await outAtBase(ctx, held, listedAtBase));
-  });
   const units = [];
-  for (const { unit, file, why } of set) {
-    const report = await reportOf(ctx, { ...unit, file });
-    const was = base.get(file);
-    const counts = nameCounts(report.tests);
-    // A name the head holds more times than the base: every row of it is judged, since a name cannot say which is new.
-    const grew = new Set([...counts].filter(([name, n]) => n > (was.get(name) ?? 0)).map(([name]) => name));
-    record.compared.push({ file, package: unit.pkg.name, why, newNames: grew.size });
-    if (!grew.size) continue;
-    const text = readFileSync(join(ctx.copy, file), 'utf8');
-    const read = safely(spans, file, text);
-    const found = newTests(report.tests.filter((t) => grew.has(t.name)), read, { added: new Set(), removedAfter: [] }, text);
-    for (const g of found.groups.filter((x) => !x.run)) record.notJudged.push(skippedEntry(file, g));
-    const run = found.groups.filter((g) => g.run);
-    if (!run.length) continue;
-    if (excused) {
-      for (const g of run) record.notJudged.push({ file, name: g.name, why: 'mechanical', detail: mechanicalWhy });
-      continue;
+  const done = new Set();
+  let relief = null;
+  try {
+    const base = new Map();
+    await onBase({ ctx, record, top }, async () => {
+      const listedAtBase = baseListing(ctx);
+      for (const { unit, file } of set) {
+        // A file the base's call does not list (a config that newly takes it in): every test in it is new.
+        base.set(file, (await listedAtBase(unit)).has(file) ? await baseCounts(ctx, unit, file) : new Map());
+      }
+      relief = await outAtBase(ctx, held, listedAtBase);
+    });
+    for (const { unit, file, why } of set) {
+      const report = await reportOf(ctx, { ...unit, file });
+      const was = base.get(file);
+      const counts = nameCounts(report.tests);
+      // A name the head holds more times than the base: every row of it is judged, since a name cannot say which is new.
+      const grew = new Set([...counts].filter(([name, n]) => n > (was.get(name) ?? 0)).map(([name]) => name));
+      record.compared.push({ file, package: unit.pkg.name, why, newNames: grew.size });
+      done.add(file);
+      if (!grew.size) continue;
+      const text = readFileSync(join(ctx.copy, file), 'utf8');
+      const read = safely(spans, file, text);
+      const found = newTests(report.tests.filter((t) => grew.has(t.name)), read, { added: new Set(), removedAfter: [] }, text);
+      for (const g of found.groups.filter((x) => !x.run)) record.notJudged.push(skippedEntry(file, g));
+      const run = found.groups.filter((g) => g.run);
+      if (!run.length) continue;
+      if (excused) {
+        for (const g of run) record.notJudged.push({ file, name: g.name, why: 'mechanical', detail: mechanicalWhy });
+        continue;
+      }
+      units.push({ ...unit, file, text, expects: read.unreadable ? [] : read.expects, groups: run, first: report });
     }
-    units.push({ ...unit, file, text, expects: read.unreadable ? [] : read.expects, groups: run, first: report });
+  } catch (e) {
+    if (!(e instanceof OutOfTime)) throw e;
+    record.outOfTime = true;
+    for (const { unit, file, why, by } of set) if (!done.has(file)) record.uncompared.push({ file, package: unit.pkg.name, why, by });
   }
+  record.notJudged.push(...(relief ?? held.map((h) => ({ ...h.entry, detail: `${h.entry.detail}, and time ran out before the runs on the base branch ended` }))));
   return units;
 }
