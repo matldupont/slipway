@@ -102,7 +102,9 @@ test('a 1 MB AGENT.md or milestone file is read in time that grows with its leng
     check(childMs([ROADMAP, make(MB), ...(args ?? ['--out', join(tmp(), 'site')])]));
   }
   const own = (n) => `## No-gos\n\n- a\n---${' '.repeat(n)}x\n${'a<!--b-->'.repeat(n / 9)}`;
-  assertLinear('the owner-view reader', MB / 4, own, noGos);
+  // Smaller sizes than the files above: a quadratic reader never finishes at MB / 4, so it would fail with no figure.
+  assertLinear('the owner-view reader', MB / 32, own, noGos);
+  assert.deepEqual(noGos(own(MB)), ['a'], 'the full size is read');
 });
 
 test('public: Now, Next, Done and Stopped, the sha, noindex, and no script', () => {
