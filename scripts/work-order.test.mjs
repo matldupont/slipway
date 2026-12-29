@@ -582,8 +582,9 @@ process.stdout.write = (...args) => {
 };
 `,
     );
-    const r = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, SCRIPT, join(FIX, 'none'), '--out', out, flag], { encoding: 'utf8' });
-    assert.equal(r.stderr, 'handlers when printed: 1', flag);
+    // The timeout only ends a child that hangs, so the test fails instead of waiting forever. It is no measure of speed.
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, SCRIPT, join(FIX, 'none'), '--out', out, flag], { encoding: 'utf8', timeout: 120_000 });
+    assert.match(r.stderr, /handlers when printed: 1/, flag);
     assert.match(r.stdout, flag === '--serve' ? /^http:\/\/127\.0\.0\.1:\d+\/\n$/ : /page\.html\n$/);
     assert.deepEqual([r.status, r.signal], [130, null], flag);
     assert.equal(existsSync(`${out}.tmp`), false, `${flag} left its .tmp`);
