@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { MAX_LINE, quotedVersion, reviewedOf, reviewProvenance, unquote, versionOf } from '../ci/checks/lib/review-header.mjs';
+import { assertGrowth, assertLinear, childMs } from './lib/growth.mjs';
 
 const R1 = join(dirname(fileURLToPath(import.meta.url)), '..', 'ci', 'checks', 'meta', 'r1-review-provenance.mjs');
 const LONG = 100_000;
@@ -32,15 +33,19 @@ const project = (files, links = {}) => {
   return dir;
 };
 const r1 = (dir) => {
-  const began = performance.now();
   const r = spawnSync(process.execPath, [R1, dir], { encoding: 'utf8', env: { ...process.env, CHECK_JSON: '1' } });
   const line = r.stdout.split('\n').findLast((l) => l.startsWith('@@json '));
-  return { status: r.status, out: r.stdout + r.stderr, ms: performance.now() - began, findings: line ? JSON.parse(line.slice(7)).findings : [] };
+  return { status: r.status, out: r.stdout + r.stderr, findings: line ? JSON.parse(line.slice(7)).findings : [] };
 };
-const timed = (fn) => {
-  const began = performance.now();
-  const value = fn();
-  return { value, ms: performance.now() - began };
+// R1 on the project `files(n)` makes, its CPU time at n and 4n (scripts/lib/growth.mjs).
+const r1Grows = (what, n, files) => {
+  const dirs = [files(n), files(4 * n)].map((f) => project(f));
+  try {
+    const ms = (dir) => () => childMs([R1, dir]).ms;
+    assertGrowth(what, ms(dirs[0]), ms(dirs[1]));
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 // --- the reviewed path ---
@@ -396,15 +401,15 @@ test('a PRD with more than one `Version:` line is a finding with no review of it
   }
 });
 
-test('quotedVersion reads a document of 100,000 `Version:` lines, and one 100,000-character line, in under 100 ms', () => {
-  const many = timed(() => quotedVersion('Version: 1\n'.repeat(LONG), 'Version: 1'));
-  assert.equal(many.value, 'unreadable');
-  assert.ok(many.ms < 100, `${many.ms} ms`);
+test('quotedVersion reads a document of 100,000 `Version:` lines, and one 100,000-character line, in time that grows with its length', () => {
+  const many = (n) => 'Version: 1\n'.repeat(n);
+  assert.equal(quotedVersion(many(LONG), 'Version: 1'), 'unreadable');
+  const read = (doc) => quotedVersion(doc, 'Version: 1');
+  assertLinear('a document of `Version:` lines', LONG / 4, many, read);
   const marks = ['*', ' ', '"', '> ', '`', String.fromCodePoint(0x200b)];
-  for (const doc of marks.flatMap((m) => [`Version: ${m.repeat(LONG)}x`, `Version: 2\n${m.repeat(LONG)}x`])) {
-    const { value, ms } = timed(() => quotedVersion(doc, 'Version: 1'));
-    assert.equal(value, 'stale');
-    assert.ok(ms < 100, `${ms} ms`);
+  for (const make of marks.flatMap((m) => [(n) => `Version: ${m.repeat(n)}x`, (n) => `Version: 2\n${m.repeat(n)}x`])) {
+    assert.equal(read(make(LONG)), 'stale');
+    assertLinear(`a line of ${JSON.stringify(make(1))}`, LONG / 4, make, read);
   }
 });
 
@@ -412,52 +417,49 @@ test('quotedVersion reads a document of 100,000 `Version:` lines, and one 100,00
 
 // The shapes that took seconds before: a run of quote marks inside a line, a run of spaces after `Reviewed:` with
 // no ` @ ` behind it, a run of spaces before a `Version line:` value that holds a lone CR.
-const quotes = `x${'"'.repeat(LONG)}y`;
-const noAt = `Reviewed: a${' '.repeat(LONG)}b`;
-const loneCr = `Version line:${' '.repeat(LONG)}a\rb`;
+const quotes = (n) => `x${'"'.repeat(n)}y`;
+const noAt = (n) => `Reviewed: a${' '.repeat(n)}b`;
+const loneCr = (n) => `Version line:${' '.repeat(n)}a\rb`;
 
 // The long lines come before the version line: R1 stops comparing at the first line that matches.
-test('R1 finishes in under 2 seconds on a reviewed document with a 100,000-character line', () => {
-  const dir = project({ 'docs/specs/a.md': `# Spec\n\n${quotes}\n${noAt}\n${loneCr}\n\nVersion: 0.2\n`, 'docs/reviews/a.md': review('docs/specs/a.md') });
+test('R1 reads a reviewed document with a 100,000-character line in time that grows with its length', () => {
+  const files = (n) => ({ 'docs/specs/a.md': `# Spec\n\n${quotes(n)}\n${noAt(n)}\n${loneCr(n)}\n\nVersion: 0.2\n`, 'docs/reviews/a.md': review('docs/specs/a.md') });
+  const dir = project(files(LONG));
   try {
     const r = r1(dir);
     assert.equal(r.status, 0, r.out);
-    assert.ok(r.ms < 2000, `took ${Math.round(r.ms)} ms`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+  r1Grows('R1 on a reviewed document of long lines', LONG / 4, files);
 });
 
-test('R1 reports a review whose header line is 100,000 characters long, in under 2 seconds, and names the line', () => {
-  const dir = project({ 'docs/specs/a.md': SPEC, 'docs/reviews/a.md': `# Review\n\n${noAt}\nVersion line: Version: 0.2\n` });
+test('R1 reports a review whose header line is 100,000 characters long, names the line, and takes time that grows with its length', () => {
+  const files = (n) => ({ 'docs/specs/a.md': SPEC, 'docs/reviews/a.md': `# Review\n\n${noAt(n)}\nVersion line: Version: 0.2\n` });
+  const dir = project(files(LONG));
   try {
     const r = r1(dir);
     assert.equal(r.status, 1, r.out);
     assert.deepEqual(r.findings.map((f) => f.where), ['docs/reviews/a.md#provenance/missing']);
     assert.match(r.findings[0].detail, new RegExp(`line 3 of this file is in the header and over ${MAX_LINE} characters`));
-    assert.ok(r.ms < 2000, `took ${Math.round(r.ms)} ms`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+  r1Grows('R1 on a review with a long header line', LONG / 4, files);
 });
 
-test('reviewProvenance reads a header with 100,000-character lines in under 100 ms, and reads none of them', () => {
-  const text = `# Review\n\n${noAt}\n${loneCr}\nSupersedes: ${quotes}\nReviewed: docs/specs/a.md @ 1a2b3c4\n`;
-  reviewProvenance('# warm\n\nReviewed: a @ b\n');
-  const { value, ms } = timed(() => reviewProvenance(text));
-  assert.deepEqual(value, { reviewed: { path: 'docs/specs/a.md', ref: '1a2b3c4' }, version: null, supersedes: [], unread: [3, 4, 5], unreadSupersedes: [5] });
-  assert.ok(ms < 100, `took ${Math.round(ms)} ms`);
+test('reviewProvenance reads a header with 100,000-character lines in time that grows with their length, and reads none of them', () => {
+  const text = (n) => `# Review\n\n${noAt(n)}\n${loneCr(n)}\nSupersedes: ${quotes(n)}\nReviewed: docs/specs/a.md @ 1a2b3c4\n`;
+  assert.deepEqual(reviewProvenance(text(LONG)), { reviewed: { path: 'docs/specs/a.md', ref: '1a2b3c4' }, version: null, supersedes: [], unread: [3, 4, 5], unreadSupersedes: [5] });
+  assertLinear('reviewProvenance()', LONG / 4, text, reviewProvenance);
 });
 
 // The limit alone would pass the tests above: each reader is also timed on a long line it is handed directly.
-test('each reader of a line is linear without the limit: 100,000 characters in under 100 ms', () => {
-  for (const [name, fn] of [['unquote', () => unquote(quotes)], ['reviewedOf', () => reviewedOf(noAt)], ['versionOf', () => versionOf(loneCr)]]) {
-    const { ms } = timed(fn);
-    assert.ok(ms < 100, `${name} took ${Math.round(ms)} ms`);
-  }
-  assert.equal(unquote(quotes), quotes);
-  assert.equal(reviewedOf(noAt), null);
-  assert.equal(versionOf(loneCr), null);
+test('each reader of a line is linear without the limit', () => {
+  for (const [name, fn, make] of [['unquote', unquote, quotes], ['reviewedOf', reviewedOf, noAt], ['versionOf', versionOf, loneCr]]) assertLinear(name, LONG / 4, make, fn);
+  assert.equal(unquote(quotes(LONG)), quotes(LONG));
+  assert.equal(reviewedOf(noAt(LONG)), null);
+  assert.equal(versionOf(loneCr(LONG)), null);
   assert.deepEqual(reviewedOf(`Reviewed: a${' '.repeat(LONG)}@ b`), { path: 'a', ref: 'b' });
 });
 

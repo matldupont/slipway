@@ -14,6 +14,7 @@ import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blockerOf, realGh, settings, statusOf } from '../../work-order.mjs';
+import { notPassed } from './head-checks.mjs';
 import { blockers, LINE_CAP as CAP_LINE, readCut, touches } from './issue-body.mjs';
 import { WHOLE } from './plan.mjs';
 import { reviewProvenance, versionLines } from './review-header.mjs';
@@ -88,7 +89,7 @@ function graphql(gh, query, vars) {
 }
 
 const LEAF = 'number state stateReason body closedByPullRequestsReferences(includeClosedPrs:false){totalCount}';
-const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number body repository{nameWithOwner}}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}`;
+const PR = `... on PullRequest{number isDraft mergeable reviewDecision headRefOid baseRefOid body closingIssuesReferences(first:20){totalCount nodes{number body repository{nameWithOwner}}} files(first:100){totalCount nodes{path}} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){totalCount nodes{... on CheckRun{name conclusion startedAt}}}}}}}}`;
 
 function call1(gh, repo, items) {
   const [owner, name] = repo.split('/');
@@ -96,7 +97,7 @@ function call1(gh, repo, items) {
   items.forEach((n) => (vars[`i${n}`] = n));
   const decl = ['$owner:String!', '$name:String!', '$mine:String!', '$shape:String!', ...items.map((n) => `$i${n}:Int!`)].join(',');
   const aliases = items.map((n) => `i${n}:issue(number:$i${n}){${LEAF} subIssues(first:50){totalCount nodes{${LEAF} repository{nameWithOwner}}}}`).join(' ');
-  const q = `query(${decl}){viewer{login} mine:search(query:$mine,type:ISSUE,first:100){issueCount nodes{${PR}}} shaped:search(query:$shape,type:ISSUE,first:100){issueCount nodes{... on Issue{number}}} repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100){totalCount nodes{isCrossRepository author{login}}} issues(states:OPEN,labels:["needs-shape"]){totalCount} refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){totalCount nodes{name target{... on Commit{committedDate}}}} ${aliases}}}`;
+  const q = `query(${decl}){viewer{login} mine:search(query:$mine,type:ISSUE,first:100){issueCount nodes{${PR}}} shaped:search(query:$shape,type:ISSUE,first:100){issueCount nodes{... on Issue{number}}} repository(owner:$owner,name:$name){isTemplate pullRequests(states:OPEN,first:100){totalCount nodes{isCrossRepository author{login}}} issues(states:OPEN,labels:["needs-shape"]){totalCount} refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){totalCount nodes{name target{... on Commit{committedDate}}}} ${aliases}}}`;
   return graphql(gh, q, vars);
 }
 
@@ -130,10 +131,15 @@ const versionOf = (lines) => (lines.length === 1 ? cut(lines[0]).match(VERSION)?
 // paths and the `Touches:` entries of the issues it closes. Unknown (null) when its paths are, when one of those issues
 // has no readable `Touches:`, or when one was not read (past 20). An issue in another repository adds nothing: its
 // entries name that repository's files.
-function prOf(p, repo) {
+// `notPassed` is the needed checks that have not passed on the head commit (head-checks.mjs), our own words for them; null
+// when GitHub gave no whole list of its checks (past 100, or absent) or did not say whether the repository is a template.
+function prOf(p, repo, template) {
   const files = p.files?.totalCount > 100 || !Array.isArray(p.files?.nodes) ? null : p.files.nodes.map((f) => f?.path);
   const safe = files && files.every((f) => typeof f === 'string' && SAFE_PATH.test(f)) ? files : null;
-  const rollup = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
+  const checks = p.commits?.nodes?.[0]?.commit?.statusCheckRollup;
+  const rollup = checks?.state;
+  const contexts = checks?.contexts;
+  const whole = Array.isArray(contexts?.nodes) && contexts.totalCount === contexts.nodes.length;
   const nodes = p.closingIssuesReferences?.nodes ?? [];
   const closing = nodes.filter((x) => here(x, repo) && WHOLE(x.number));
   const closes = closing.map((x) => x.number);
@@ -148,6 +154,7 @@ function prOf(p, repo) {
     mergeable: p.mergeable === 'MERGEABLE',
     changesRequested: p.reviewDecision === 'CHANGES_REQUESTED',
     rollup: rollup === 'SUCCESS' ? 'green' : rollup === 'FAILURE' || rollup === 'ERROR' ? 'red' : null,
+    notPassed: whole ? notPassed(contexts.nodes, template) : null,
     closes,
     closesMore: total > closes.length,
     names: [...new Set([...closes, ...refsIn(p.body)])].filter(WHOLE),
@@ -217,7 +224,7 @@ export function readGitHub(root, gh, items = [], local = []) {
   // Counts are printed, so each must be a whole number, as every other value printed is.
   if (![mine.issueCount, r.pullRequests.totalCount, r.issues.totalCount, r.refs.totalCount, d.shaped.issueCount].every(COUNT)) throw new Fail('error');
   if (mine.issueCount > 100) throw new Fail('too-many-prs');
-  const prs = mine.nodes.filter((p) => WHOLE(p?.number)).map((p) => prOf(p, repo));
+  const prs = mine.nodes.filter((p) => WHOLE(p?.number)).map((p) => prOf(p, repo, r.isTemplate));
 
   // The active milestone's issues and their sub-issues, as work-order reads them (F-07).
   const known = new Map();

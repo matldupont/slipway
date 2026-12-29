@@ -216,7 +216,7 @@ function ratchet({ key, count, read, unreadable, what, above }) {
     allowed = Object.hasOwn(baselines, key) ? baselines[key] : 0;
   } catch { /* reported below */ }
   const outcome = compare(n, allowed, isCount);
-  if (outcome === 'none') findings.push({ where: `${BASELINES}#${unreadable}`, detail: `${BASELINES} cannot be read, or its ${key} count is not a whole number, so the ${what} cannot be compared with it`, fix: `Put back ${BASELINES} as sync wrote it, in plain JSON; raising its ${key} number is the owner's call.` });
+  if (outcome === 'none') findings.push({ where: `${BASELINES}#${unreadable}`, detail: `${BASELINES} cannot be read, or its ${key} count is not a whole number, so the ${what} cannot be compared with it`, fix: `Make ${BASELINES} a plain file of plain JSON, with the ${key} number that \`git log -p ${BASELINES}\` shows it held; raising it is the owner's call.` });
   else if (outcome === 'above') findings.push(...above(n, allowed));
 }
 ratchet({

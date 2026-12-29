@@ -1,11 +1,14 @@
 {
-  "_note": "decisions-control, with FRAME.md's header and one lesson's header readable two ways (#495): the frame reads as unknown, and only the readable lesson, L-02, is due for review.",
+  "_note": "decisions-control, with FRAME.md's header and one lesson's header readable two ways (#495): the frame reads as unknown, and only the readable lesson, L-02, is due for review. Next names the review due within 7 days (#741), and the Then line keeps the step it displaces.",
   "today": "2026-03-10",
-  "next": "Run /kickoff to finish docs/product/FRAME.md. Its open questions need an answer or a parked assumption before the frame is done. You, an afternoon.",
+  "next": "Answer 1 lesson review before 2026-03-15 (L-02). From that date every pull request fails `pnpm meta`. The answer goes in the lesson's own file, as a new date with the reason. You, not an agent.",
   "frame": "unknown · risks: RISK-1 tested",
   "attention": [
     "(fresh session) Run /review-doc dev/features/prices.md in a fresh session. F-7 at 0.1 has no review of that version. It can start now, after the steps above. It blocks the feature's build tickets. It waits on nothing.",
     "(you) Decide \"Deposits are refundable\" (PD-1, open). It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is active. It waits on nothing.",
-    "(you) Review the lesson (L-02) by 2026-03-15. It can start now, after the steps above. It blocks its date. It waits on nothing."
+    "(you) Answer 1 lesson review before 2026-03-15 (L-02). From that date every pull request fails `pnpm meta`. A review says whether the lesson still holds. The answer goes in the lesson's own file, as a new date with the reason. It can start now, after the steps above. It blocks its date. It waits on nothing."
+  ],
+  "lines": [
+    "**Then:** Run /kickoff to finish docs/product/FRAME.md. Its open questions need an answer or a parked assumption before the frame is done. You, an afternoon."
   ]
 }
