@@ -18,8 +18,8 @@ const LESS = {
   'browser-test': 'it is a browser-test file that no test file imports',
 };
 function comparedLessLines(r) {
-  const followed = r.comparedLess.filter((l) => l.why === 'followed');
-  const lines = r.comparedLess.filter((l) => l.why !== 'followed').map((l) => `${file(l.file)} changed and did not have every test file of \`${e(l.package)}\` compared, since ${LESS[l.why] ?? e(l.why)}: ${e(l.left)} that neither import it nor can read files were left out.`);
+  const followed = r.comparedLess.filter((l) => l.cause === 'followed');
+  const lines = r.comparedLess.filter((l) => l.cause !== 'followed').map((l) => `${file(l.file)} changed and did not have every test file of \`${e(l.package)}\` compared, since ${LESS[l.cause] ?? e(l.cause)}: ${e(l.left)} that neither import it nor can read files were left out.`);
   if (followed.length) lines.push(`${followed.length} test files were not compared, since this step followed their imports of a file a package exports, or of raw text, to no changed file: ${names(followed)}.`);
   return lines;
 }

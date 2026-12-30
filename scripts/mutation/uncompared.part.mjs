@@ -158,7 +158,7 @@ test('a run names in its record the changed source file it compared less for, an
   p.commit({ [OWN]: testFile(['own']), [CART_TS]: `${CART}// more\n` });
   const { status, record } = p.run();
   assert.equal(status, 0, record?.stopped);
-  assert.deepEqual([record.compared, record.comparedLess, ids(record)], [[], [{ file: CART_TS, package: 'app', why: 'own-test', left: 1 }], []]);
+  assert.deepEqual([record.compared, record.comparedLess, ids(record)], [[], [{ file: CART_TS, package: 'app', cause: 'own-test', left: 1 }], []]);
 });
 
 test('a package compared whole keeps each changed file that asked for it (#847)', () => {

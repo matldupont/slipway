@@ -40,7 +40,7 @@ export function plan({ files, changed, deleted = [], lists = (f) => TEST_NAME.te
       listed: [...picked].map((p) => p.name).sort(),
       compared: Object.fromEntries(set.map((s) => [s.file, s.why]).sort(([a], [b]) => (a < b ? -1 : 1))),
       by: Object.fromEntries(set.map((s) => [s.file, s.by])),
-      less: less.map((l) => [l.file, l.why, l.left]).sort(([a], [b]) => (a < b ? -1 : 1)),
+      less: less.map((l) => [l.file, l.cause, l.left]).sort(([a], [b]) => (a < b ? -1 : 1)),
     };
   } finally {
     rmSync(copy, { recursive: true, force: true });

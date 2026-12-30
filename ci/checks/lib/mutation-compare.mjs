@@ -145,9 +145,9 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
       else if (read(file).reads.any) pick(pkg, unit, file, 'reads', mine);
       else if (!skip(file, pkg)) left.add(file);
     }
-    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, why: cases.get(s), left: left.size });
+    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, cause: cases.get(s), left: left.size });
   }
-  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, why: 'followed', left: 1 });
+  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, cause: 'followed', left: 1 });
   return { picked: [...picked.values()], less };
 }
 

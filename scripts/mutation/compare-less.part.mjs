@@ -141,8 +141,8 @@ test('a package is still listed for a test file whose later kinds of import are 
 
 test('the verdict names each file compared less for, and why, and stays green (#847)', () => {
   const v = judge(rec({ comparedLess: [
-    { file: ROWS, package: 'app', why: 'own-test', left: 9 }, { file: E2E, package: 'app', why: 'browser-test', left: 9 },
-    { file: OTHER, package: 'app', why: 'followed', left: 1 }, { file: THIRD, package: 'app', why: 'followed', left: 1 },
+    { file: ROWS, package: 'app', cause: 'own-test', left: 9 }, { file: E2E, package: 'app', cause: 'browser-test', left: 9 },
+    { file: OTHER, package: 'app', cause: 'followed', left: 1 }, { file: THIRD, package: 'app', cause: 'followed', left: 1 },
   ] }));
   assert.equal(v.exit, 0);
   assert.deepEqual(v.notes, [
