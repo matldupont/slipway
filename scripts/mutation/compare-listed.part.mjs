@@ -51,3 +51,10 @@ test('a changed source file an unchanged listed test file imports still compares
   });
   assert.deepEqual([listed, compared], [['lib'], { [`${LIB}src/rows.test.ts`]: 'imports' }]);
 });
+
+test('in a package compared whole for a data file, a changed source file beside it is not named as what picked a test file (#847)', () => {
+  const [data, rows, own, other] = [`${LIB}data.json`, `${LIB}src/rows.ts`, `${LIB}src/rows.test.ts`, `${LIB}src/other.test.ts`];
+  const { compared, by } = plan({ files: { ...base, [data]: '{}\n', [rows]: TABLE, [own]: uses('./rows'), [other]: uses() }, changed: [data, rows] });
+  assert.deepEqual(compared, { [other]: 'package', [own]: 'package' });
+  assert.deepEqual(by[other], [data]);
+});

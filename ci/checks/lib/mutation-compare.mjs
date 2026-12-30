@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spans } from './mutants.mjs';
+import { HELD_OUT_OF_TIME } from './mt1-messages.mjs';
 import { reportOf } from './mutation-calls.mjs';
 import { baseListing, baseRun, onBase, outAtBase } from './mutation-base.mjs';
 import { OutOfTime } from './mutation-judge.mjs';
@@ -205,6 +206,6 @@ export async function compareRuns({ ctx, record, top, set: all, held = [], excus
     record.outOfTime = true;
     for (const { unit, file, why, by } of set) if (!done.has(file)) record.uncompared.push({ file, package: unit.pkg.name, why, by });
   }
-  record.notJudged.push(...(relief ?? held.map((h) => ({ ...h.entry, detail: `${h.entry.detail}, and time ran out before the runs on the base branch ended` }))));
+  record.notJudged.push(...(relief ?? held.map((h) => ({ ...h.entry, detail: `${h.entry.detail}, and ${HELD_OUT_OF_TIME}` }))));
   return units;
 }
