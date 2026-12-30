@@ -3,6 +3,7 @@
 // re-exports from. This is the only file that imports the parser. Pure: it reads text it is handed.
 
 import { parse } from './vendor/babel-parser.mjs';
+import { optionsIn } from './runner-options.mjs';
 import { body, callChain, skips, SUITES, TESTS } from './test-calls.mjs';
 
 const NOT_SOURCE = 'not JavaScript or TypeScript';
@@ -278,4 +279,10 @@ export function reExports(path, text) {
     if (typeof from === 'string' && from.startsWith('.') && !paths.includes(from)) paths.push(from);
   }
   return paths;
+}
+
+// The files a runner config names in its options (runner-options.mjs, §3.5).
+export function runnerOptions(path, text) {
+  const program = read(path, text);
+  return program.unreadable ? program : optionsIn(program, walk);
 }

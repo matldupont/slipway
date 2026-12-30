@@ -17,7 +17,7 @@ import { IN_NO_CALL } from './checks/lib/mt1-messages.mjs';
 import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
-import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
+import { compareRuns, compareSet, outsideOf, reachedPackages, withRunnerFiles } from './checks/lib/mutation-compare.mjs';
 import { changedFiles, changedLines, defaultBranch, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
@@ -187,7 +187,8 @@ async function body(root, record, ctx) {
   if (stop) throw new Stop(`\`${esc(stop)}\` was added or changed, and no package here uses Vitest, the only test runner this step can judge.`);
   byHand.rest(changed);
   // D-057 (#685): the packages a change outside every test file reaches have their calls listed too.
-  const outside = outsideOf(paths, deleted, packages);
+  const scriptsOf = (pkg) => config.runs.get(pkg.name) ?? (typeof pkg.json.scripts?.test === 'string' ? [pkg.json.scripts.test] : []);
+  const outside = withRunnerFiles({ copy: ctx.copy, tracked, packages, scriptsOf, outside: outsideOf(paths, deleted, packages) });
   const listing = new Set([...byPackage.keys(), ...reachedPackages({ copy: ctx.copy, tracked, packages, outside })]);
   if (!listing.size) return;
 
@@ -218,9 +219,8 @@ async function body(root, record, ctx) {
   const listedBy = new Map();
   for (const pkg of listing) {
     const entries = byPackage.get(pkg) ?? [];
-    const scripts = config.runs.get(pkg.name) ?? (typeof pkg.json.scripts?.test === 'string' ? [pkg.json.scripts.test] : []);
     const listed = [];
-    for (const script of scripts) {
+    for (const script of scriptsOf(pkg)) {
       const call = runnerCall(script);
       if (call.unreadable) throw new Stop(unreadableScript(esc(pkg.name), esc(script)));
       const unit = { pkg, call, argv: argvOf(ctx.copy, pkg, call), version: versions.get(pkg) };

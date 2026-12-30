@@ -4,29 +4,24 @@
 // in the copy, before anything is changed for judging. A name the head's report holds more times than the base's is new.
 
 import { readFileSync } from 'node:fs';
-import { builtinModules } from 'node:module';
-import { join, posix } from 'node:path';
-import { imports, spans } from './mutants.mjs';
+import { join } from 'node:path';
+import { spans } from './mutants.mjs';
+import { HELD_OUT_OF_TIME } from './mt1-messages.mjs';
 import { reportOf } from './mutation-calls.mjs';
 import { baseListing, baseRun, onBase, outAtBase } from './mutation-base.mjs';
 import { OutOfTime } from './mutation-judge.mjs';
-import { EXTENSIONS, isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
-import { entryOf, newTests, packageOf, resolve, safely, skippedEntry } from './mutation-tests.mjs';
+import { isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
+import { hitsOf, isSource, reachOf } from './mutation-reach.mjs';
+import { runnerReach } from './mutation-runner-files.mjs';
+import { newTests, packageOf, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
 
-const DEP_KEYS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 // A file outside every package that changes how every package's tests run (the owner's answer, 2026-12-01, D-057):
 // the root's package.json, the workspace file, a runner or TypeScript config at the root, ci/before-verify.sh, or a
 // tracked env file. Any other file outside every package compares nothing.
 const ROOT_FILES = [/^package\.json$/, /^pnpm-workspace\.yaml$/, /^(?:vitest|vite)\.config\.[^/]+$/, /^vitest\.workspace\.[^/]+$/, /^tsconfig[^/]*\.json$/, /^ci\/before-verify\.sh$/, /(?:^|\/)\.env[^/]*$/];
 // A runner config inside a package: its tests are compared whole, as for any file no test imports.
 const CONFIG = /(?:^|\/)(?:vitest|vite)\.(?:config|workspace)\.[^/]+$/;
-// A call this step does not follow: a test reaching code through one is compared whenever code changed.
-const UNSEEN = /\bimport\s*\(|\brequire\s*\(|\bimport\.meta\.glob\b|\bimport(?:Actual|Mock)\b|\bcreateRequire\b/;
-// A file a framework compiles, whose imports this step does not read.
-const COMPILED = /\.(?:vue|svelte|astro|mdx)$/;
-
-const isSource = (path) => EXTENSIONS.some((e) => path.endsWith(e));
 export const isRootFile = (path) => ROOT_FILES.some((r) => r.test(path));
 
 /**
@@ -59,76 +54,38 @@ export function outsideOf(paths, deleted, packages) {
 }
 
 /**
- * The files one test file reaches through its imports, with no depth cap, into the workspace packages it imports by
- * name too, and those packages. `unseen` when the step cannot follow all of them: an import it cannot resolve (an alias,
- * a generated file), a file it cannot read, a file a framework compiles, or a dynamic `import()`, a `require()` or a
- * glob.
+ * The change with what the runner itself loads counted (#847): a package whose runner config, a file that config names
+ * or imports, or a file under `__mocks__/` reaches a changed file is compared whole, since the runner can hand it to every
+ * test. So is one with a config this step cannot follow, once a file outside every test file changed. `scriptsOf(pkg)`
+ * gives a package's calls.
  */
-export function reachOf({ copy, tracked, packages, testFile, cache }) {
-  const files = new Set([testFile]);
-  const named = new Set();
-  let unseen = false;
-  // A dependency the install provides; one a link or the workspace provides under another name is not followed.
-  const deps = (json) => (json && typeof json === 'object' ? DEP_KEYS.flatMap((k) => (json[k] && typeof json[k] === 'object' ? Object.entries(json[k]).filter(([, v]) => !/^(?:workspace|link|file|portal):/.test(String(v))).map(([n]) => n) : [])) : []);
-  let rootJson = null;
-  try {
-    rootJson = JSON.parse(readFileSync(join(copy, 'package.json'), 'utf8'));
-  } catch {
-    /* none */
+export function withRunnerFiles({ copy, tracked, packages, outside, scriptsOf }) {
+  const { sources, helpers } = outside;
+  const whole = new Map(outside.whole);
+  const cache = new Map();
+  for (const pkg of sources.length || helpers.length ? packages.filter((p) => p.vitest) : []) {
+    const r = runnerReach({ copy, tracked, packages, pkg, scripts: scriptsOf(pkg), cache });
+    const by = [...new Set([...(whole.get(pkg) ?? []), ...(r.unseen ? sources : []), ...hitsOf(r, outside, packages)])];
+    if (by.length) whole.set(pkg, by);
   }
-  const rootDeps = deps(rootJson);
-  const knownBy = new Map();
-  const known = (file) => {
-    const pkg = packageOf(packages, file);
-    if (!knownBy.has(pkg)) knownBy.set(pkg, new Set([...deps(pkg?.json), ...rootDeps]));
-    return knownBy.get(pkg);
-  };
-  const bare = (s) => (s.startsWith('@') ? s.split('/').slice(0, 2).join('/') : s.split('/')[0]);
-  const edges = (file) => {
-    if (cache.has(file)) return cache.get(file);
-    let text;
-    try {
-      text = readFileSync(join(copy, file), 'utf8');
-    } catch {
-      text = null;
-    }
-    const specs = text === null ? { unreadable: true } : safely(imports, file, text);
-    const out = specs.unreadable ? { unseen: true, specs: [] } : { unseen: UNSEEN.test(text), specs };
-    cache.set(file, out);
-    return out;
-  };
-  const queue = [testFile];
-  const reach = (target) => {
-    if (!target) unseen = true;
-    else if (!files.has(target)) {
-      files.add(target);
-      if (isSource(target)) queue.push(target);
-      else if (COMPILED.test(target)) unseen = true;
-    }
-  };
-  while (queue.length) {
-    const file = queue.shift();
-    const e = edges(file);
-    if (e.unseen) unseen = true;
-    for (const spec of e.specs) {
-      if (spec.startsWith('.')) {
-        reach(resolve(tracked, file, spec));
-        continue;
-      }
-      const pkg = packages.find((p) => p.name && p.dir !== '' && (spec === p.name || spec.startsWith(`${p.name}/`)));
-      if (pkg) {
-        named.add(pkg);
-        const at = posix.join(pkg.dir, 'package.json');
-        reach(spec === pkg.name ? entryOf(tracked, pkg) : resolve(tracked, at, `./${spec.slice(pkg.name.length + 1)}`));
-      } else if (!(spec.startsWith('node:') || builtinModules.includes(spec) || bare(spec) === 'vitest' || known(file).has(bare(spec)))) unseen = true;
-    }
-  }
-  return { files, named, unseen };
+  return { ...outside, whole };
 }
 
-// The changed files one test file's reach holds: a changed test file only when the test file imports it, any other
-// changed file also when the test file imports its workspace package by name.
-const hitsOf = (r, sources, helpers, packages) => [...sources.filter((s) => r.files.has(s) || r.named.has(packageOf(packages, s))), ...helpers.filter((h) => r.files.has(h))];
+/**
+ * The one rule for which files a change picks (#847), read by the listing of packages and the picking of test files:
+ * what one file reaches of the change (`hits`), why it is picked (null when it is not), and `reached`, the changed files
+ * it stands for a test of. Only a file under a test name does, and only for what its imports reach by their first answer:
+ * any other is compared, and leaves the changed file's package compared whole.
+ */
+function reader({ copy, tracked, packages, outside }) {
+  const cache = new Map();
+  return (file) => {
+    const r = reachOf({ copy, tracked, packages, testFile: file, cache });
+    const hits = hitsOf(r, outside, packages);
+    return { hits, why: hits.length ? 'imports' : r.unseen && outside.sources.length ? 'unseen' : null, reached: underTestName(file) ? hitsOf(r.first, outside, packages) : [] };
+  };
+}
+const underTestName = (file) => isSource(file) && (looksLikeTest(file) || isRunnableName(file));
 
 /**
  * The test files to compare: each listed one this pull request did not change, that a change outside every test file
@@ -138,9 +95,8 @@ const hitsOf = (r, sources, helpers, packages) => [...sources.filter((s) => r.fi
  */
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
-  const used = [...sources, ...helpers];
+  const read = reader({ copy, tracked, packages, outside });
   const picked = new Map();
-  const cache = new Map();
   const reached = new Set();
   const pick = (pkg, unit, file, why, by) => picked.set(file, { unit, file, why, by, out: skip(file, pkg) || null });
   for (const [pkg, calls] of listed) {
@@ -151,17 +107,15 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
           pick(pkg, unit, file, 'package', whole.get(pkg));
           continue;
         }
-        if (!used.length) continue;
-        const r = reachOf({ copy, tracked, packages, testFile: file, cache });
-        const hits = hitsOf(r, sources, helpers, packages);
-        for (const s of hits) reached.add(s);
-        if (hits.length) pick(pkg, unit, file, 'imports', hits);
-        else if (r.unseen && sources.length) pick(pkg, unit, file, 'unseen', sources);
+        if (!sources.length && !helpers.length) continue;
+        const { hits, why, reached: known } = read(file);
+        for (const s of known) reached.add(s);
+        if (why) pick(pkg, unit, file, why, hits.length ? hits : sources);
       }
     }
   }
-  // A changed source file no test file reaches: its package's every test file is compared, since a test can use it in
-  // a way this step does not follow.
+  // A changed source file no unchanged test file reaches: its package's every test file is compared, since a test can use
+  // it in a way this step does not follow.
   const unreached = sources.filter((s) => !reached.has(s));
   for (const [pkg, calls] of listed) {
     const by = pkg.vitest ? unreached.filter((s) => packageOf(packages, s) === pkg) : [];
@@ -177,27 +131,19 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
 
 /**
  * The packages whose calls are listed for the compare, read before the install: each package compared whole, each
- * package of a changed source no test file reaches, and each one holding a file under a test name that reaches a changed
- * file, or that the step cannot follow when code changed. A package nothing here reaches is not installed for or listed.
+ * package of a changed source file, since only the listing shows which test files reach it (#847), and each one holding a
+ * file under a test name that reaches a changed file, or that the step cannot follow when code changed. A package nothing
+ * here reaches is not installed for or listed.
  */
 export function reachedPackages({ copy, tracked, packages, outside }) {
   const { whole, sources, helpers } = outside;
   const out = new Set(whole.keys());
-  const used = [...sources, ...helpers];
-  if (!used.length) return out;
-  const cache = new Map();
-  const reached = new Set();
+  if (!sources.length && !helpers.length) return out;
+  for (const s of sources) if (packageOf(packages, s)?.vitest) out.add(packageOf(packages, s));
+  const read = reader({ copy, tracked, packages, outside });
   for (const file of tracked) {
     const pkg = packageOf(packages, file);
-    if (!pkg?.vitest || !(looksLikeTest(file) || isRunnableName(file)) || !isSource(file)) continue;
-    const r = reachOf({ copy, tracked, packages, testFile: file, cache });
-    const hits = hitsOf(r, sources, helpers, packages);
-    for (const s of hits) reached.add(s);
-    if (hits.length || (r.unseen && sources.length)) out.add(pkg);
-  }
-  for (const s of sources) {
-    const pkg = packageOf(packages, s);
-    if (!reached.has(s) && pkg?.vitest) out.add(pkg);
+    if (pkg?.vitest && !out.has(pkg) && underTestName(file) && read(file).why) out.add(pkg);
   }
   return out;
 }
@@ -260,6 +206,6 @@ export async function compareRuns({ ctx, record, top, set: all, held = [], excus
     record.outOfTime = true;
     for (const { unit, file, why, by } of set) if (!done.has(file)) record.uncompared.push({ file, package: unit.pkg.name, why, by });
   }
-  record.notJudged.push(...(relief ?? held.map((h) => ({ ...h.entry, detail: `${h.entry.detail}, and time ran out before the runs on the base branch ended` }))));
+  record.notJudged.push(...(relief ?? held.map((h) => ({ ...h.entry, detail: `${h.entry.detail}, and ${HELD_OUT_OF_TIME}` }))));
   return units;
 }

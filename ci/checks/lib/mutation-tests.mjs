@@ -143,28 +143,27 @@ export const unreportedEntry = (file, c) => (c.untrusted
   ? { file, name: null, why: 'skipped', detail: `the runner reports no test in the call at line ${c.line}, which says skip` }
   : { file, name: null, why: 'narrowed', detail: `the runner reports no test in the call at line ${c.line}` });
 
-// A relative import, resolved to a tracked file inside the repository: as written, with each extension, `.js` read as
-// its TypeScript source, or as a folder's index.
-export function resolve(tracked, fromFile, spec) {
+// The tracked files a relative import can mean, the first one first: as written and then no other, else with each
+// extension, `.js` read as its TypeScript source, or as a folder's index. The runner's own order can be another one.
+export function answersTo(tracked, fromFile, spec) {
   const target = posix.normalize(posix.join(posix.dirname(fromFile), spec));
-  if (target === '..' || target.startsWith('../') || posix.isAbsolute(target)) return null;
-  if (tracked.has(target)) return target;
+  if (target === '..' || target.startsWith('../') || posix.isAbsolute(target)) return [];
+  if (tracked.has(target)) return [target];
   const bare = target.replace(/\.(?:[cm]?js|jsx)$/, '');
-  for (const b of new Set([target, bare])) for (const e of EXTENSIONS) if (tracked.has(b + e)) return b + e;
-  for (const e of EXTENSIONS) if (tracked.has(`${target}/index${e}`)) return `${target}/index${e}`;
-  return null;
+  return [...new Set([target, bare, `${target}/index`])].flatMap((b) => EXTENSIONS.map((e) => b + e)).filter((f) => tracked.has(f));
 }
+export const resolve = (tracked, fromFile, spec) => answersTo(tracked, fromFile, spec)[0] ?? null;
 
-export function entryOf(tracked, pkg) {
+export function entriesOf(tracked, pkg) {
   const exp = pkg.json.exports;
   const dot = typeof exp === 'string' ? exp : exp?.['.'];
   const named = [typeof dot === 'string' ? dot : dot?.import ?? dot?.default, pkg.json.module, pkg.json.main].filter((x) => typeof x === 'string');
   const at = posix.join(pkg.dir || '.', 'package.json');
   for (const c of [...named, 'src/index', 'index']) {
-    const found = resolve(tracked, at, `./${c.replace(/^\.\//, '')}`);
-    if (found) return found;
+    const found = answersTo(tracked, at, `./${c.replace(/^\.\//, '')}`);
+    if (found.length) return found;
   }
-  return null;
+  return [];
 }
 
 /**
@@ -201,7 +200,7 @@ export function subjectsOf({ copy, tracked, packages, changed, testFile, testTex
     const pkg = packages.find((p) => p.name && p.dir !== '' && (spec === p.name || spec.startsWith(`${p.name}/`)));
     if (!pkg) return;
     const own = changed.filter((f) => f.startsWith(`${pkg.dir}/`) && product(f));
-    for (const f of own.length ? own : [entryOf(tracked, pkg)]) take(f, depth);
+    for (const f of own.length ? own : [entriesOf(tracked, pkg)[0]]) take(f, depth);
   }
   const specs = safely(imports, testFile, testText);
   // §5: a test that imports no source file and reads files is told to excuse itself, not to import by a relative path.

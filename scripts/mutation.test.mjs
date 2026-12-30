@@ -10,6 +10,8 @@ import './mutation/run.part.mjs';
 import './mutation/changes.part.mjs';
 import './mutation/compare.part.mjs';
 import './mutation/compare-reach.part.mjs';
+import './mutation/compare-listed.part.mjs';
+import './mutation/runner-files.part.mjs';
 import './mutation/base.part.mjs';
 import './mutation/uncompared.part.mjs';
 import './mutation/swap.part.mjs';

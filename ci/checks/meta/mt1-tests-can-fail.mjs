@@ -25,6 +25,7 @@ import { today as clockToday } from '../lib/clock.mjs';
 import { expiryProblem, loadRegistry, TESTS_CAN_FAIL_PREFIX as PREFIX } from '../lib/exceptions.mjs';
 import { trustedGit } from '../lib/manifest.mjs';
 import * as m from '../lib/mt1-messages.mjs';
+import { countLines, unfinishedLines } from '../lib/mt1-notes.mjs';
 import { escapeControl, escapeOutput, report } from '../lib/report.mjs';
 import { showFile } from '../lib/mutation-git.mjs';
 import { emptyRecord, registryOf, runMutation } from '../../mutation.mjs';
@@ -51,8 +52,10 @@ export function verdict(record, { registry = [], today, head = null }) {
   if (record.stopped) {
     // A stop whose first line is blank is never a pass: the whole message is the BROKEN line then.
     const [first, ...rest] = String(record.stopped).split('\n');
-    if (first.trim()) return { ...out, broken: m.e(first), after: rest };
-    return { ...out, broken: m.e(record.stopped).trim() ? m.e(record.stopped) : 'The record says the run stopped, and gives no reason. Run `pnpm tests-can-fail` again.' };
+    const why = first.trim() ? m.e(first) : m.e(record.stopped).trim() ? m.e(record.stopped) : 'The record says the run stopped, and gives no reason. Run `pnpm tests-can-fail` again.';
+    const after = first.trim() ? rest : [];
+    // Time that ran out first is said first, with what the run had not done: the stop alone names none of it (#847).
+    return record.outOfTime ? { ...out, broken: m.outOfTimeThen(record.limit, why), notes: unfinishedLines(record), after } : { ...out, broken: why, after };
   }
   if (head !== null && record.head !== head) return { ...out, broken: `This record is for commit ${m.e(record.head)}, not the one being checked (${m.e(head)}). Run \`pnpm tests-can-fail\` again.` };
   // §4: a test with nothing tried belongs in notJudged (§3.6), so one judged is a fault in the record (AR-9).
@@ -69,7 +72,7 @@ export function verdict(record, { registry = [], today, head = null }) {
 
   for (const t of record.tests) {
     if (t.state === 'flaky') out.findings.push(m.flaky(t));
-    else if (t.state === 'out-of-time') out.findings.push(m.outOfTime(t, record.limit, record.uncompared.length > 0));
+    else if (t.state === 'out-of-time') out.findings.push(m.outOfTime(t, record));
     else if (t.failedOn) continue;
     else if (t.crashes > 0) out.findings.push(m.onlyCrashes(t));
     else out.findings.push(m.killsNothing(t));
@@ -77,10 +80,10 @@ export function verdict(record, { registry = [], today, head = null }) {
   // §3.5, #847: a test file picked to compare and not compared can hold a new test nobody judged, whatever `outOfTime`
   // says. §7: a run stopped at its limit is never a pass, also when it stopped before any test was marked.
   if (record.uncompared.length) out.findings.push(m.notCompared(record));
-  else if (record.outOfTime && !record.tests.some((t) => t.state === 'out-of-time')) out.findings.push(m.outOfTimeRun(record.limit));
+  else if (record.outOfTime && !record.tests.some((t) => t.state === 'out-of-time')) out.findings.push(m.outOfTimeRun(record));
   for (const n of record.neverRun) out.findings.push(m.neverRun(n, record.runs));
   for (const n of record.notJudged) {
-    if (m.isLeftOut(n)) out.findings.push(m.leftOut(n));
+    if (m.isLeftOut(n)) out.findings.push(m.leftOut(n, record.limit));
     else if (m.RECORD_WHY.includes(n.why)) out.findings.push(m.recordFails(n));
     else out.warnings.push(m.notJudged(n, otherRunner));
   }
@@ -89,7 +92,7 @@ export function verdict(record, { registry = [], today, head = null }) {
     if (u.test === true) out.findings.push(m.unreadableTest(u));
     else out.warnings.push(m.unreadable(u));
   }
-  if (record.seconds > record.budget) out.warnings.push(m.overBudget(record.seconds, record.budget, record.uncompared.length > 0));
+  if (record.seconds > record.budget) out.warnings.push(m.overBudget(record));
 
   // §4: none of the new tests judged, and one of them not judged for a reason the owner did not give. A left-out test
   // is its own finding above, so it is not counted twice, and so is each thing a record by hand fails for. A test proven by
@@ -112,7 +115,7 @@ export function verdict(record, { registry = [], today, head = null }) {
     out.summary = `${total} new tests: ${passed} passed, ${record.tests.length - passed} failed, ${m.handCount(record.byHand)}${record.notJudged.length} not judged.`;
     out.notes.push(`Not judged for a reason this step causes: ${share(rule, total)}. Not judged for any reason: ${share(record.notJudged.length, total)}.`);
   }
-  out.notes.push(...m.countLines(record));
+  out.notes.push(...countLines(record));
   return out;
 }
 
