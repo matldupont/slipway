@@ -25,7 +25,7 @@ const isBuiltin = (spec) => spec.startsWith('node:') || builtinModules.includes(
 function exported(tracked, pkg, spec) {
   const exp = pkg.json.exports;
   const key = `.${spec.slice(pkg.name.length)}`;
-  if (!exp || typeof exp !== 'object' || Array.isArray(exp) || !Object.hasOwn(exp, key) || key.includes('*')) return null;
+  if (!exp || typeof exp !== 'object' || Array.isArray(exp) || !Object.hasOwn(exp, key)) return null;
   const targets = [];
   const take = (v) => {
     if (typeof v === 'string') targets.push(v.startsWith('./') ? posix.join(pkg.dir, v) : null);

@@ -37,6 +37,7 @@ test('a source file with no changed test of its own compares its whole package (
     ['no run lists its test', {}, { lists: (f) => f.endsWith('.test.ts') && f !== OWN }],
     ['its test is kept out', {}, { out: [OWN] }],
     ['its test is in another package', { [OWN]: uses(), 'pkgs/lib/package.json': vitestPackage('lib'), [`${LIB}src/far.test.ts`]: uses('../../app/src/rows') }, { changed: [ROWS, OWN, `${LIB}src/far.test.ts`] }],
+    ['a run of its package lists a test of another package', { [OWN]: uses(), 'pkgs/lib/package.json': vitestPackage('lib'), [`${LIB}src/far.test.ts`]: uses('../../app/src/rows') }, { changed: [ROWS, OWN, `${LIB}src/far.test.ts`], extra: { app: [`${LIB}src/far.test.ts`] } }],
     ['its test imports only the package by name', { [OWN]: uses('app') }],
     ['a second changed file has no test', { [`${APP}src/lone.ts`]: TABLE }, { changed: [ROWS, OWN, `${APP}src/lone.ts`] }],
     ['a file of the package that is not source changed too', { [`${APP}data.json`]: '{}\n' }, { changed: [ROWS, OWN, `${APP}data.json`] }],
@@ -110,7 +111,7 @@ test('a package\'s subpath is followed to every file its exports entry names, an
   }
   for (const exports of [
     { './*': './src/*.ts' }, { './kit*': './src/kit.ts' }, { './other': './src/kit.ts' }, { './kit': './dist/kit.js' }, { './kit': null }, { './kit': {} },
-    { './kit': { import: './src/kit.ts', default: './dist/kit.js' } }, { './kit': { import: './src/kit.ts', browser: null } }, { './kit': '../app/src/rows.ts' }, './src/kit.ts', undefined,
+    { './kit': { import: './src/kit.ts', default: './dist/kit.js' } }, { './kit': { import: './src/kit.ts', browser: null } }, { './kit': '../app/src/rows.ts' }, { './kit': './../app/src/rows.ts' }, './src/kit.ts', undefined,
   ]) assert.deepEqual([kit(exports).compared[OTHER], kit(exports).less], ['unseen', []], JSON.stringify(exports));
   // What a followed file imports is followed too, and a changed file it reaches picks the test file.
   assert.equal(kit({ './kit': { import: './src/kit.ts', node: './src/node.ts' } }, 'lib/kit', { [`${LIB}src/node.ts`]: "import '../../app/src/rows';\n" }).compared[OTHER], 'imports');

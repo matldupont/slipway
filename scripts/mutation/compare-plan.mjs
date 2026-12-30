@@ -14,11 +14,12 @@ const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 export const vitestPackage = (name, extra = {}) => JSON.stringify({ name, private: true, scripts: { test: 'vitest run' }, devDependencies: { vitest: '5.0.3' }, ...extra });
 
 /**
- * @param {{ files: Record<string, string>, changed: string[], deleted?: string[], lists?: (file: string) => boolean, out?: string[] }} o
+ * @param {{ files: Record<string, string>, changed: string[], deleted?: string[], lists?: (file: string) => boolean, extra?: Record<string, string[]>, out?: string[] }} o
  *   `files` is the head's tree; `lists` says whether a package's call lists a file, else each *.test.* and *.spec.*;
+ *   `extra` gives a package's call files of another package;
  *   `out` holds the test files the owner kept out.
  */
-export function plan({ files, changed, deleted = [], lists = (f) => TEST_NAME.test(f), out = [] }) {
+export function plan({ files, changed, deleted = [], lists = (f) => TEST_NAME.test(f), extra = {}, out = [] }) {
   const copy = mkdtempSync(join(tmpdir(), 'mutation-plan-'));
   try {
     const all = { 'package.json': JSON.stringify({ name: 'root', private: true }), 'pnpm-workspace.yaml': 'packages:\n  - pkgs/*\n', ...files };
@@ -33,7 +34,7 @@ export function plan({ files, changed, deleted = [], lists = (f) => TEST_NAME.te
     const changedTests = new Set(changed.filter((f) => isTestFile(f)));
     // Each package the change lists, and each one holding a changed test file, has its calls listed (ci/mutation.mjs).
     for (const file of changedTests) if (packageOf(packages, file)?.vitest) picked.add(packageOf(packages, file));
-    const listed = new Map([...picked].map((pkg) => [pkg, [{ unit: { pkg }, tests: Object.keys(all).filter((f) => packageOf(packages, f) === pkg && lists(f)).map((file) => ({ file })) }]]));
+    const listed = new Map([...picked].map((pkg) => [pkg, [{ unit: { pkg }, tests: Object.keys(all).filter((f) => (packageOf(packages, f) === pkg && lists(f)) || extra[pkg.name]?.includes(f)).map((file) => ({ file })) }]]));
     const { picked: set, less } = compareSet({ copy, tracked, packages, outside, listed, changedTests, skip: (file) => (out.includes(file) ? 'kept-out' : null) });
     return {
       listed: [...picked].map((p) => p.name).sort(),

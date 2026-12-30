@@ -46,10 +46,10 @@ export function narrowed({ copy, tracked, packages, outside, listed, changedTest
       out.set(s, 'own-test');
       continue;
     }
-    if (everyListed.has(s) || !(depsOf(pkg.json).includes(BROWSER) || rootDeps.includes(BROWSER))) continue;
+    if (!(depsOf(pkg.json).includes(BROWSER) || rootDeps.includes(BROWSER))) continue;
     if (safely((path, text) => takesFrom(path, text, BROWSER), s, readFileSync(join(copy, s), 'utf8')) !== true) continue;
-    // No test file reaches it: not a listed one, and none under a test name that no run lists.
-    anyTest ??= [...new Set([...everyListed, ...changedTests, ...[...tracked].filter(isTest)])].filter((t) => tracked.has(t));
+    // No run lists it and no test file reaches it: not a listed one, which `s` itself would be, and none under a test name.
+    anyTest ??= [...new Set([...everyListed, ...[...tracked].filter(isTest)])].filter((t) => tracked.has(t));
     if (!anyTest.some((t) => read(t).files.has(s) || read(t).named.has(pkg))) out.set(s, 'browser-test');
   }
   return out;
