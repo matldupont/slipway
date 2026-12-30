@@ -195,13 +195,18 @@ into the pull request's `## Verification`.
   comparing, or stops at the same place every time, raise the limit with one `- time-limit-seconds: 1800` entry in
   `ci/tests-can-fail.yaml` (60 to 7200). Otherwise run it again. You can also keep a slow folder out in that file, with a
   reason. Ask the owner before either change: the file is theirs. These make it compare more files:
-  - A changed source file that no test file you left unchanged imports: every test file in its package.
+  - A changed source file that no test file you left unchanged imports: every test file in its package. When its own test
+    changed with it, or it is a Playwright test, only the ones that can read files or that the step cannot follow. The run
+    names each file it treated so.
+  - A changed file that your Vitest config, a setup file or a mock imports: every test file in the package. A config the
+    step cannot read counts as one that imports any file, so write its paths as plain text.
   - A changed config, `package.json`, data or text file in a package, or a file deleted from it that is not a
     test file: the same.
   - A changed root `package.json`, workspace file, runner or TypeScript config, `.env` file or `ci/before-verify.sh`:
     every package that uses Vitest.
   - An import the step cannot follow, such as a path alias or a dynamic import: that test file, whenever a file in a
-    package changes that is not itself a test file. A relative import is followed.
+    package changes that is not itself a test file. A relative import is followed. So is a workspace package's subpath
+    that its `exports` names, and a relative import ending in `?raw`.
 
   At 7200, split the pull request and report it to slipway, without the project's names or figures.
 - **A branch cut before the step arrived** has no `tests-can-fail` script, and `/work-ticket` says so. Merge the
