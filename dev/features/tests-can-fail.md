@@ -499,17 +499,18 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      compared whole. The packages listed are each one compared whole, each one that holds a changed source file, since
      only a listing shows which test files run, and each one with a file under a test name that the change reaches or
      the step cannot follow (#847).
-   - **What the runner loads itself** (#847). A package is compared whole when its runner reaches a changed file, whether
-     or not a test file imports it too, since the runner can hand it to every test. The runner's files are the nearest
-     folder's `vitest.config` and `vite.config`, or the one the call names with `--config`; what they import; the files
-     their options name (`setupFiles`, `globalSetup`, `runner`, `environment`, `snapshotEnvironment`,
-     `snapshotSerializers`, `extends`, `projects`, `workspace` and `alias`), and what a loading flag in `execArgv`
-     names, such as `--import`; the files a flag of the call loads; and each file under `__mocks__/`, with what each of
-     them imports. An entry of `projects` can be a config, a folder, a pattern whose only sign is `*`, or an object. The
-     package is compared whole, once a file outside every test file changed, when the step cannot read an option other
-     than `alias`. The same holds when it cannot follow a config, or a file that an option or a flag names. A value that
-     is not written out, such as a variable, a spread or a function call, is one it cannot read. So are options a config
-     takes from a data file or `JSON.parse`. A package the config imports is not followed.
+   - **What the runner loads itself** (#847). A package is compared whole when its runner reaches a changed file,
+     whether or not a test file imports it too, since the runner can hand it to every test. The runner's files are
+     the nearest folder's `vitest.config` and `vite.config`, or the one the call names with `--config`; what they
+     import; the files their options name (`setupFiles`, `globalSetup`, `runner`, `environment`,
+     `snapshotEnvironment`, `snapshotSerializers`, `extends`, `projects`, `workspace` and `alias`), and what a
+     loading flag in `execArgv` names, such as `--import`; the files a flag of the call loads; and each file under
+     `__mocks__/`, with what each of them imports. An entry of `projects` can be a config, a folder, a pattern whose
+     only sign is `*`, or an object. The package is compared whole, once a file outside every test file changed, when
+     the step cannot read an option that makes the runner load a file. The same holds when it cannot follow a config,
+     or a file that such an option or a flag names. A value that is not written out, such as a variable, a spread or
+     a function call, is one it cannot read. So are options a config takes from a data file or `JSON.parse`. A
+     package the config imports is not followed.
    - **What compares a whole package.** A changed file inside a package that is not JavaScript or TypeScript (a
      `package.json`, a `tsconfig`, data, markdown), a runner config, and a file deleted or renamed away compare every
      test file of that package. A test file under a test name that is not a runnable one, such as a table under
@@ -1102,8 +1103,9 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **Time that ends before the compare starts names less** (#847). When time ends in the install, a listing or a clean run, no
   file is picked yet. The run is `out-of-time`. It does not name the new tests it had already found, or the test files the
   compare would have picked.
-- **A package can be compared whole for a config the step cannot read** (#847). An option it reads only in part, such as one a
-  function returns, counts as one that names any file. Write the path as plain text to have it read.
+- **A package can be compared whole for a config the step cannot read** (#847). An option that makes the runner load a
+  file, and that it reads only in part, such as one a function returns, counts as one that names any file. Write the
+  path as plain text to have it read.
 - **The compare can miss a new test** (#855). A new test can go unjudged, or a call be excused, and the run
   passes. #855 counts the open findings.
 - **Relief for a call already out at the base needs a text only it has** (#722). A call that was out on the base
