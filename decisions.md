@@ -1713,7 +1713,7 @@ findings are open in #658, and a third route is open: a change outside every tes
   outside every package compares nothing.
 - **The compare runs before the new tests are judged.** The owner, 2026-12-24, asked "For #847: which order should the
   test check use?": "Today's order". A run whose time ends in the compare is red. The compare can take the whole limit;
-  #847's second pull request is to compare fewer files. What the compare can still miss is counted in #855 and #658.
+  a later pull request of #847 is to compare fewer files. What the compare can still miss is counted in #855 and #658.
 - **The costs** (#656). Old tests that never fail, in a test file the pull request touches, become findings on that
   pull request: they are fixed, or excused with a dated entry in `ci/exceptions.yaml`. Judging runs every test in the
   file, not only the changed ones. A change outside every test file adds two clean runs of the test files that use it,

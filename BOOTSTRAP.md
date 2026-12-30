@@ -194,8 +194,10 @@ into the pull request's `## Verification`.
   compare is counted and named, with the changed file that picked the most of them. Neither is a pass. If it ran out while
   comparing, or stops at the same place every time, raise the limit with one `- time-limit-seconds: 1800` entry in
   `ci/tests-can-fail.yaml` (60 to 7200). Otherwise run it again. You can also keep a slow folder out in that file, with a
-  reason, but ask the owner first: the file is theirs. These make it compare more files:
+  reason. Ask the owner before either change: the file is theirs. These make it compare more files:
   - A changed source file that no test file you left unchanged imports: every test file in its package.
+  - A changed file that your Vitest config, a setup file or a mock imports: every test file in the package. A config the
+    step cannot read counts as one that imports any file, so write its paths as plain text.
   - A changed config, `package.json`, data or text file in a package, or a file deleted from it that is not a
     test file: the same.
   - A changed root `package.json`, workspace file, runner or TypeScript config, `.env` file or `ci/before-verify.sh`:
