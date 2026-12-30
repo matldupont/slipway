@@ -3,7 +3,6 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { judge, rec } from '../mt1/records.mjs';
 import { plan, vitestPackage } from './compare-plan.mjs';
 
 const uses = (...from) => `import { it, expect } from 'vitest';\n${from.map((f, i) => `import * as m${i} from '${f}';\n`).join('')}it('x', () => {\n  expect(1).toBe(1);\n});\n`;
@@ -22,7 +21,7 @@ const pw = { devDependencies: { vitest: '5.0.3', '@playwright/test': '1.60.0' } 
 const e2e = (files = {}, o = {}) => plan({ files: { ...app(pw), [E2E]: PLAYWRIGHT, [OTHER]: uses(), [THIRD]: uses(), ...files }, changed: [E2E], ...o });
 
 test('a source file changed with its own test compares only the test files the step cannot follow or that can read files, and is named (#847)', () => {
-  assert.deepEqual([own().listed, own().compared, own().less, own().rests], [['app'], {}, [[ROWS, 'own-test', 2]], { [ROWS]: [OWN] }]);
+  assert.deepEqual([own().listed, own().compared, own().less, own().rests, own().left], [['app'], {}, [[ROWS, 'own-test', 2]], { [ROWS]: [OWN] }, { [ROWS]: [OTHER, THIRD] }]);
   const some = own({ [OTHER]: uses('@/rows'), [THIRD]: uses('node:fs'), [`${APP}src/last.test.ts`]: uses() });
   assert.deepEqual([some.compared, some.by[THIRD], some.less], [{ [OTHER]: 'unseen', [THIRD]: 'reads' }, [ROWS], [[ROWS, 'own-test', 1]]]);
   // Nothing was left out, so nothing is named.
@@ -80,11 +79,11 @@ test('a mock of another package a test file reaches into, or of no package, keep
 
 test('a test file is compared when anything it reaches can find, read or run a file (#847)', () => {
   const helper = `${APP}src/helper.ts`;
-  for (const text of ["import 'fs/promises';", "import 'node:child_process';", "import 'node:worker_threads';", "import 'vm';", "import 'node:sqlite';", "import 'fast-glob';", "import 'execa';", "import 'vite';", "import 'vitest/node';", 'export const u = import.meta.url;', 'export const d = import.meta.dirname;', 'export const d = __dirname;', 'export const d = process.cwd();', "export const b = process.getBuiltinModule('fs');", "export const w = new Worker('x');"]) {
+  for (const text of ["import 'fs/promises';", "import 'node:child_process';", "import 'node:worker_threads';", "import 'vm';", "import 'node:sqlite';", "import 'fast-glob';", "import 'execa';", "import 'vite';", "import 'vitest/node';", 'export const u = import.meta.url;', 'export const d = import.meta.dirname;', 'export const d = __dirname;', 'export const d = process.cwd();', "export const b = process.getBuiltinModule('fs');", "export const w = new Worker('x');", "export const p = require.resolve('./x');", 'export const load = require;', 'export const p = `${require.resolve("./x")}`;']) {
     const extra = { devDependencies: { vitest: '5.0.3', 'fast-glob': '3', execa: '9', vite: '8' } };
     assert.deepEqual(own({ ...app(extra), [helper]: `${text}\n`, [OTHER]: uses('./helper') }).compared, { [OTHER]: 'reads' }, text);
   }
-  for (const text of ["import 'node:path';", "import 'node:util';", "import 'react';", 'export const u = 1;']) {
+  for (const text of ["import 'node:path';", "import 'node:util';", "import 'react';", 'export const u = 1;', '// These require a table.', '/* require */', "export const say = 'we require a name';", 'export const say = `we require a name`;']) {
     assert.deepEqual(own({ ...app({ devDependencies: { vitest: '5.0.3', react: '19' } }), [helper]: `${text}\n`, [OTHER]: uses('./helper') }).compared, {}, text);
   }
 });
@@ -150,18 +149,4 @@ test('text alone, which only the later kind of import follows, does not stand fo
 test('a package is still listed for a test file whose later kinds of import are followed to no changed file (#847)', () => {
   const { listed, compared, less } = plan({ files: { ...app(), ...lib({ './kit': './src/kit.ts' }), [`${APP}src/use.test.ts`]: uses('lib/kit'), 'pkgs/core/package.json': JSON.stringify({ name: 'core' }), 'pkgs/core/a.ts': TABLE }, changed: ['pkgs/core/a.ts'] });
   assert.deepEqual([listed, compared, less], [['app'], {}, [[`${APP}src/use.test.ts`, 'exports', 1]]]);
-});
-
-test('the verdict names each file compared less for, and why, and stays green (#847)', () => {
-  const v = judge(rec({ comparedLess: [
-    { file: ROWS, package: 'app', cause: 'own-test', by: [OWN], left: 9 }, { file: E2E, package: 'app', cause: 'browser-test', by: [], left: 9 },
-    { file: OTHER, package: 'app', cause: 'exports', by: [ROWS], left: 1 }, { file: THIRD, package: 'app', cause: 'exports', by: [ROWS], left: 1 }, { file: OWN, package: 'app', cause: 'raw-text', by: [ROWS], left: 1 },
-  ] }));
-  assert.equal(v.exit, 0);
-  assert.deepEqual(v.notes, [
-    `\`${ROWS}\` changed and did not have every test file of \`app\` compared, since its own test changed with it: 9 that neither import it nor can read files were left out.`,
-    `\`${E2E}\` changed and did not have every test file of \`app\` compared, since it is a browser-test file that no test file imports: 9 that neither import it nor can read files were left out.`,
-    `2 test files were not compared, since this step followed their import of a path another package exports to no changed file: \`${OTHER}\`, \`${THIRD}\`.`,
-    `1 test files were not compared, since this step followed their import of a file as raw text to no changed file: \`${OWN}\`.`,
-  ]);
 });

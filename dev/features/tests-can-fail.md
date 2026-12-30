@@ -510,8 +510,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      options name (`setupFiles`, `globalSetup`, `runner`, `environment`, `snapshotEnvironment`, `snapshotSerializers`,
      `extends`, `projects`, `workspace` and `alias`); the files a flag of the call loads; and each file under
      `__mocks__/`, with what each of them imports. An entry of `projects` can be a config, a folder, a pattern whose only
-     sign is `*`, or an object. When the step cannot read an option, but for `alias`, or cannot follow one of these files but
-     for a mock, the package is compared whole once a file outside every test file changed. A value that is not written out,
+     sign is `*`, or an object. The package is compared whole, once a
+     file outside every test file changed, when the step cannot read an option other than `alias`. The same holds when it
+     cannot follow a config, or a file that an option or a flag names. A value that is not written out,
      such as a variable, a spread or a function call, is one it cannot read. A package the config imports is not followed.
    - **Two cases compare fewer files** (the owner's answer, 2026-12-29, D-057, #847). A changed source file no unchanged
      test file reaches does not compare its whole package in either of these:
@@ -704,9 +705,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `uncompared` (`{ file, package, why, by }`,
     each test file time ran out for before both its runs ended: `why` as in `compared`, and `by` the changed files that
     picked it, §3.5), `comparedLess` (`{ file, package, cause, by, left }`, only where a test file was left out by it,
-    §3.5: a changed source file with `cause` `own-test`, `by` its changed tests, or `browser-test`, `by` empty, and `left` how
-    many of its package's test files were not compared; or a test file with `cause` `exports` or `raw-text`, the later kind
-    of import that was followed to no changed file, `exports` for both, and `by` the changed source files), `byHand` (`{ file, name, date, broke, output }`,
+    §3.5: a changed source file with `cause` `own-test`, `by` its changed tests, or `browser-test`, `by` empty, and `left` the
+    test files of its package that were not compared; or a test file with `cause` `exports` or `raw-text`, the later kind
+    of import that was followed to no changed file, `exports` for both, `by` the changed source files, and `left` the test file itself), `byHand` (`{ file, name, date, broke, output }`,
     each test the record of §3.3 proves), `handUnused` (`{ file, why, detail }`, `why` one of `other-version`,
     `no-such-test`, `not-needed`, `not-changed`, and `base-unreadable`, whose `file` is `ci/tests-by-hand.yaml`), `signal` (null, or
     the signal that ended the run).
@@ -1348,7 +1349,7 @@ And   each of the three messages gives the same fix, a higher time-limit-seconds
 ```
 Given a changed source file, its changed test file that imports it, and two other test files of the package that do not
 When  the compare picks its test files
-Then  neither of the two is compared, and the record names the source file as own-test with 2 left out
+Then  neither of the two is compared, and the record names the source file as own-test, with the two in left
 And   one of the two whose imports the step cannot follow is compared as unseen, and one that reaches node:fs as reads
 And   with its test unlisted, kept out, in another package, or importing only the package by name, both are compared
 And   with a second changed source file that has no test, both are compared

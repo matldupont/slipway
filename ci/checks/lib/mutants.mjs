@@ -270,12 +270,6 @@ export function imports(path, text) {
   return paths;
 }
 
-// Whether a file takes a value, not only a type, from exactly `name` in an import of its own.
-export function takesFrom(path, text, name) {
-  const { body } = read(path, text);
-  return (body ?? []).some((n) => n.type === 'ImportDeclaration' && n.importKind !== 'type' && n.source.value === name && n.specifiers.some((s) => s.importKind !== 'type'));
-}
-
 export function reExports(path, text) {
   const program = read(path, text);
   if (program.unreadable) return program;
@@ -292,3 +286,5 @@ export function runnerOptions(path, text) {
   const program = read(path, text);
   return program.unreadable ? program : optionsIn(program, walk);
 }
+// The parser's answer and the walk over it, for a module that asks one question more of a file (§3.5).
+export { read as parsed, walk };

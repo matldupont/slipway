@@ -82,7 +82,7 @@ export function reachOf({ copy, tracked, packages, testFile, load, cache }) {
       text = null;
     }
     const specs = text === null ? { unreadable: true } : safely(imports, file, text);
-    const out = specs.unreadable ? { unseen: true, specs: [], reads: { any: null, config: null } } : { unseen: UNSEEN.test(text), specs, reads: readsFiles(text, specs, isBuiltin) };
+    const out = specs.unreadable ? { unseen: true, specs: [], reads: { any: null, config: null } } : { unseen: UNSEEN.test(text), specs, reads: readsFiles(file, text, specs, isBuiltin) };
     cache.set(file, out);
     return out;
   };

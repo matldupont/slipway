@@ -109,7 +109,7 @@ const underTestName = (file) => isSource(file) && (looksLikeTest(file) || isRunn
  * file reaches, with why and `by`, the changed files that picked it (#847). `listed` maps a package to its calls' listings;
  * `skip(file, pkg)` gives `kept-out` or `excused` for a file the owner took out, which is named with that reason and not
  * run. `less` names what was compared less for, only where a test file was left out by it: a changed source file
- * (`own-test`, `browser-test`), with how many of its package's test files were not compared; and a test file (`exports`,
+ * (`own-test`, `browser-test`), with the test files of its package that were not compared (`left`); and a test file (`exports`,
  * `raw-text`) that uses no changed file, once that later kind of import is followed. `by` holds the changed files the cause
  * rests on: the source's own changed tests, or the changed source files the test file was compared for before.
  */
@@ -150,9 +150,9 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
       else if (read(file).reads.any) pick(pkg, unit, file, 'reads', mine);
       else if (!skip(file, pkg)) left.add(file);
     }
-    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, ...cases.get(s), left: left.size });
+    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, ...cases.get(s), left: [...left] });
   }
-  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, cause: read(file).later, by: sources, left: 1 });
+  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, cause: read(file).later, by: sources, left: [file] });
   return { picked: [...picked.values()], less };
 }
 

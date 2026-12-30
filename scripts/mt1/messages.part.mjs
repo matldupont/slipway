@@ -260,3 +260,16 @@ test('a run out of time says no test was added only when it looked (#847)', () =
   assert.equal(judge(rec({ outOfTime: true })).summary, 'No new test was found before time ran out.');
   assert.equal(judge(rec()).summary, 'No tests were added or changed.');
 });
+
+test('each file compared less for has its line by cause, and one of an unknown cause is still named (#847)', () => {
+  const [ROWS, E2E, A, B, C, D] = ['src/rows.ts', 'e2e/page.e2e.ts', 'src/a.test.ts', 'src/b.test.ts', 'src/c.test.ts', 'src/d.ts'].map((f) => `pkgs/app/${f}`);
+  const less = (file, cause, by, left) => ({ file, package: 'app', cause, by, left });
+  const v = judge(rec({ comparedLess: [less(ROWS, 'own-test', [A], [B, C]), less(E2E, 'browser-test', [], [B]), less(A, 'exports', [ROWS], [A]), less(B, 'exports', [ROWS], [B]), less(C, 'raw-text', [ROWS], [C]), less(D, 'odd', [], [B])] }));
+  assert.equal(v.exit, 0);
+  const line = (file, why, n) => `\`${file}\` changed and did not have every test file of \`app\` compared, since ${why}: ${n} that neither import it nor can read files were left out.`;
+  const followed = (n, what, files) => `${n} test files were not compared, since this step followed their import of ${what} to no changed file: ${files.map((f) => `\`${f}\``).join(', ')}.`;
+  assert.deepEqual(v.notes, [
+    line(ROWS, 'its own test changed with it', 2), line(E2E, 'it is a browser-test file that no test file imports', 1), line(D, 'odd', 1),
+    followed(2, 'a path another package exports', [A, B]), followed(1, 'a file as raw text', [C]),
+  ]);
+});

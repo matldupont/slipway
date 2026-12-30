@@ -5,11 +5,13 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { takesFrom } from './mutants.mjs';
+import { parsed } from './mutants.mjs';
 import { depsOf } from './mutation-reach.mjs';
 import { packageOf, safely } from './mutation-tests.mjs';
 
 const BROWSER = '@playwright/test';
+// Whether a file takes a value, not only a type, from Playwright's own test package in an import of its own.
+const isBrowserTest = (path, text) => (parsed(path, text).body ?? []).some((n) => n.type === 'ImportDeclaration' && n.importKind !== 'type' && n.source.value === BROWSER && n.specifiers.some((s) => s.importKind !== 'type'));
 
 /**
  * The narrowed ones of the `unreached` changed source files, each with why: `own-test` or `browser-test`.
@@ -60,7 +62,7 @@ export function narrowed({ copy, tracked, packages, outside, listed, changedTest
       continue;
     }
     if (!(depsOf(pkg.json).includes(BROWSER) || rootDeps.includes(BROWSER))) continue;
-    if (safely((path, text) => takesFrom(path, text, BROWSER), s, readFileSync(join(copy, s), 'utf8')) !== true) continue;
+    if (safely(isBrowserTest, s, readFileSync(join(copy, s), 'utf8')) !== true) continue;
     // No run lists it and no test file reaches it: not a listed one, which `s` itself would be, and none under a test name.
     anyTest ??= [...new Set([...everyListed, ...[...tracked].filter(isTest)])].filter((t) => tracked.has(t));
     if (!anyTest.some((t) => read(t).files.has(s) || read(t).named.has(pkg))) out.set(s, { cause: 'browser-test', by: [] });

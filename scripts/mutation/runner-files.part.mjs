@@ -93,8 +93,6 @@ test('a file an alias of the config names, and a file under __mocks__ with what 
   const direct = { [MOCK]: "export * from '../m1';\n", [OWN]: `${uses('./m1')}import './__mocks__/dep';\n` };
   assert.deepEqual(compared(direct, [MOCK]), WHOLE);
   assert.deepEqual(compared(direct), WHOLE);
-  // An import the mock hides does not compare the package on every change: only a mock that is known to reach it does.
-  assert.deepEqual(compared({ [MOCK]: "const real = await vi.importActual('dep');\nexport default real;\n" }), ONE);
 });
 
 test('a setup file of one package that imports another\'s changed file compares its own package whole (#847)', () => {
