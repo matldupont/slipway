@@ -79,11 +79,11 @@ test('a mock of another package a test file reaches into, or of no package, keep
 
 test('a test file is compared when anything it reaches can find, read or run a file (#847)', () => {
   const helper = `${APP}src/helper.ts`;
-  for (const text of ["import 'fs/promises';", "import 'node:child_process';", "import 'node:worker_threads';", "import 'vm';", "import 'node:sqlite';", "import 'fast-glob';", "import 'execa';", "import 'vite';", "import 'vitest/node';", 'export const u = import.meta.url;', 'export const d = import.meta.dirname;', 'export const d = __dirname;', 'export const d = process.cwd();', "export const b = process.getBuiltinModule('fs');", "export const w = new Worker('x');", "export const p = require.resolve('./x');", 'export const load = require;', 'export const p = `${require.resolve("./x")}`;']) {
+  for (const text of ["import 'fs/promises';", "import 'node:child_process';", "import 'node:worker_threads';", "import 'vm';", "import 'node:sqlite';", "import 'fast-glob';", "import 'execa';", "import 'vite';", "import 'vitest/node';", 'export const u = import.meta.url;', 'export const d = import.meta.dirname;', 'export const d = __dirname;', 'export const d = process.cwd();', "export const b = process.getBuiltinModule('fs');", "export const w = new Worker('x');", "export const p = require.resolve('./x');", 'export const load = require;', 'export const o = { require };', 'export const o = { [require]: 1 };', 'export const o = { load: require };', 'const { require: r } = globalThis;', 'export const r = module.require;', 'export const p = `${require.resolve("./x")}`;']) {
     const extra = { devDependencies: { vitest: '5.0.3', 'fast-glob': '3', execa: '9', vite: '8' } };
     assert.deepEqual(own({ ...app(extra), [helper]: `${text}\n`, [OTHER]: uses('./helper') }).compared, { [OTHER]: 'reads' }, text);
   }
-  for (const text of ["import 'node:path';", "import 'node:util';", "import 'react';", 'export const u = 1;', '// These require a table.', '/* require */', "export const say = 'we require a name';", 'export const say = `we require a name`;']) {
+  for (const text of ["import 'node:path';", "import 'node:util';", "import 'react';", 'export const u = 1;', '// These require a table.', '/* require */', "export const say = 'we require a name';", 'export const say = `we require a name`;', "export const modes = { allow: 'allow', require: 'require' };"]) {
     assert.deepEqual(own({ ...app({ devDependencies: { vitest: '5.0.3', react: '19' } }), [helper]: `${text}\n`, [OTHER]: uses('./helper') }).compared, {}, text);
   }
 });

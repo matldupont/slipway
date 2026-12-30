@@ -14,11 +14,16 @@ const LOADERS = new Set(['@babel/core', '@playwright/test', '@swc/core', 'esbuil
 // Text that finds a file from where the code sits, or loads code past the import statements.
 const PLACES = /\bimport\.meta\.(?:url|dirname|filename|resolve)\b|\b__(?:dirname|filename)\b|\bprocess\.cwd\b|\bgetBuiltinModule\b|\bWorker\b|\beval\s*\(|\bFunction\s*\(/;
 
-// Whether a file's code holds `require`, never in a comment or a string. A file that cannot be read may.
+// Whether a file's code holds `require`, never in a comment, in a string or as an object's key. A file that cannot be
+// read may.
 function requires(path, text) {
   const program = parsed(path, text);
   let found = Boolean(program.unreadable);
-  if (!found) walk(program, (node) => (found ||= node.type === 'Identifier' && node.name === 'require'));
+  const keys = new Set();
+  if (!found) walk(program, (node) => {
+    if (node.type === 'ObjectExpression') for (const p of node.properties) if (!p.computed && p.key) keys.add(p.key);
+    found ||= node.type === 'Identifier' && node.name === 'require' && !keys.has(node);
+  });
   return found;
 }
 
