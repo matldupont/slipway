@@ -22,7 +22,7 @@ const pw = { devDependencies: { vitest: '5.0.3', '@playwright/test': '1.60.0' } 
 const e2e = (files = {}, o = {}) => plan({ files: { ...app(pw), [E2E]: PLAYWRIGHT, [OTHER]: uses(), [THIRD]: uses(), ...files }, changed: [E2E], ...o });
 
 test('a source file changed with its own test compares only the test files the step cannot follow or that can read files, and is named (#847)', () => {
-  assert.deepEqual([own().listed, own().compared, own().less], [['app'], {}, [[ROWS, 'own-test', 2]]]);
+  assert.deepEqual([own().listed, own().compared, own().less, own().rests], [['app'], {}, [[ROWS, 'own-test', 2]], { [ROWS]: [OWN] }]);
   const some = own({ [OTHER]: uses('@/rows'), [THIRD]: uses('node:fs'), [`${APP}src/last.test.ts`]: uses() });
   assert.deepEqual([some.compared, some.by[THIRD], some.less], [{ [OTHER]: 'unseen', [THIRD]: 'reads' }, [ROWS], [[ROWS, 'own-test', 1]]]);
   // Nothing was left out, so nothing is named.
@@ -35,6 +35,7 @@ test('a source file with no changed test of its own compares its whole package (
   for (const [why, files, o] of [
     ['its test does not import it', { [OWN]: uses() }],
     ['no run lists its test', {}, { lists: (f) => f.endsWith('.test.ts') && f !== OWN }],
+    ['the step cannot read its test', { [OWN]: "import './rows';\nit(" }],
     ['its test is kept out', {}, { out: [OWN] }],
     ['its test is in another package', { [OWN]: uses(), 'pkgs/lib/package.json': vitestPackage('lib'), [`${LIB}src/far.test.ts`]: uses('../../app/src/rows') }, { changed: [ROWS, OWN, `${LIB}src/far.test.ts`] }],
     ['a run of its package lists a test of another package', { [OWN]: uses(), 'pkgs/lib/package.json': vitestPackage('lib'), [`${LIB}src/far.test.ts`]: uses('../../app/src/rows') }, { changed: [ROWS, OWN, `${LIB}src/far.test.ts`], extra: { app: [`${LIB}src/far.test.ts`] } }],
@@ -64,6 +65,17 @@ test('a file the runner can hand to a test keeps the whole package compared (#84
   }
   const mock = `${APP}src/__mocks__/dep.ts`;
   assert.deepEqual(own({ [mock]: TABLE, [OWN]: uses('./__mocks__/dep') }, { changed: [mock, OWN] }).compared, WHOLE, 'the changed file is a mock');
+});
+
+test('a mock of another package a test file reaches into, or of no package, keeps the whole package compared too (#847)', () => {
+  const entry = { ...app({ main: 'src/index.ts' }), [`${APP}src/index.ts`]: 'export {};\n' };
+  const far = (mock, spec = '../../far/src/kit', at = 'pkgs/far/src/__mocks__/kit.ts') => own({ ...entry, 'pkgs/far/package.json': JSON.stringify({ name: 'far' }), 'pkgs/far/src/kit.ts': TABLE, [at]: mock, [OTHER]: uses(spec) });
+  for (const [why, mock] of [['cannot be followed', "import '@/rows';\n"], ['can read files', "import 'node:fs';\n"], ['reaches the changed file', "import '../../../app/src/rows';\n"], ['imports the package by name', "import 'app';\n"]]) {
+    assert.deepEqual([far(mock).compared, far(mock).less], [WHOLE, []], why);
+  }
+  assert.deepEqual(far(TABLE).compared, {}, 'a mock that is followed to no changed file');
+  assert.deepEqual(far("import '@/rows';\n", './rows2').compared, { [OTHER]: 'unseen' }, 'a package no test file here reaches into');
+  assert.deepEqual(far("import '@/rows';\n", '../../far/src/kit', '__mocks__/dep.ts').compared, WHOLE, 'at the root, in no package');
 });
 
 test('a test file is compared when anything it reaches can find, read or run a file (#847)', () => {
@@ -104,7 +116,7 @@ const lib = (exports) => ({ [`${LIB}package.json`]: vitestPackage('lib', { expor
 const kit = (exports, spec = 'lib/kit', files = {}, changed = [ROWS]) => plan({ files: { ...app(), ...lib(exports), [ROWS]: TABLE, [OWN]: uses('./rows'), [OTHER]: uses(spec), ...files }, changed });
 
 test('a package\'s subpath is followed to every file its exports entry names, and else stays one the step cannot follow (#847)', () => {
-  const FOLLOWED = [{ [OWN]: 'imports' }, [[OTHER, 'followed', 1]]];
+  const FOLLOWED = [{ [OWN]: 'imports' }, [[OTHER, 'exports', 1]]];
   for (const entry of ['./src/kit.ts', { import: './src/kit.ts' }, { types: './src/kit.d.ts', node: { default: './src/kit.ts' } }, ['./src/kit.ts']]) {
     const { compared, less } = kit({ './kit': entry });
     assert.deepEqual([compared, less], FOLLOWED, JSON.stringify(entry));
@@ -122,7 +134,8 @@ test('a package\'s subpath is followed to every file its exports entry names, an
 test('a file taken as raw text is followed when it is tracked, as text alone; any other query is not followed (#847)', () => {
   const TEXT = `${APP}src/page.txt`;
   const raw = (spec, files = {}, changed) => kit({}, spec, { [TEXT]: 'hello\n', ...files }, changed);
-  assert.deepEqual([raw('./page.txt?raw').compared, raw('./page.txt?raw').less], [{ [OWN]: 'imports' }, [[OTHER, 'followed', 1]]]);
+  assert.deepEqual([raw('./page.txt?raw').compared, raw('./page.txt?raw').less], [{ [OWN]: 'imports' }, [[OTHER, 'raw-text', 1]]]);
+  assert.deepEqual(raw('./page.txt?raw').rests, { [OTHER]: [ROWS] });
   for (const spec of ['./gone.txt?raw', './page?raw', './page.txt?url', './page.txt?raw&inline', './page.txt?inline', '@/page.txt?raw']) assert.equal(raw(spec).compared[OTHER], 'unseen', spec);
   // The text of a source file is a use of it, and what that file imports is not.
   assert.equal(raw('./rows.ts?raw').compared[OTHER], 'imports');
@@ -136,18 +149,19 @@ test('text alone, which only the later kind of import follows, does not stand fo
 
 test('a package is still listed for a test file whose later kinds of import are followed to no changed file (#847)', () => {
   const { listed, compared, less } = plan({ files: { ...app(), ...lib({ './kit': './src/kit.ts' }), [`${APP}src/use.test.ts`]: uses('lib/kit'), 'pkgs/core/package.json': JSON.stringify({ name: 'core' }), 'pkgs/core/a.ts': TABLE }, changed: ['pkgs/core/a.ts'] });
-  assert.deepEqual([listed, compared, less], [['app'], {}, [[`${APP}src/use.test.ts`, 'followed', 1]]]);
+  assert.deepEqual([listed, compared, less], [['app'], {}, [[`${APP}src/use.test.ts`, 'exports', 1]]]);
 });
 
 test('the verdict names each file compared less for, and why, and stays green (#847)', () => {
   const v = judge(rec({ comparedLess: [
-    { file: ROWS, package: 'app', cause: 'own-test', left: 9 }, { file: E2E, package: 'app', cause: 'browser-test', left: 9 },
-    { file: OTHER, package: 'app', cause: 'followed', left: 1 }, { file: THIRD, package: 'app', cause: 'followed', left: 1 },
+    { file: ROWS, package: 'app', cause: 'own-test', by: [OWN], left: 9 }, { file: E2E, package: 'app', cause: 'browser-test', by: [], left: 9 },
+    { file: OTHER, package: 'app', cause: 'exports', by: [ROWS], left: 1 }, { file: THIRD, package: 'app', cause: 'exports', by: [ROWS], left: 1 }, { file: OWN, package: 'app', cause: 'raw-text', by: [ROWS], left: 1 },
   ] }));
   assert.equal(v.exit, 0);
   assert.deepEqual(v.notes, [
     `\`${ROWS}\` changed and did not have every test file of \`app\` compared, since its own test changed with it: 9 that neither import it nor can read files were left out.`,
     `\`${E2E}\` changed and did not have every test file of \`app\` compared, since it is a browser-test file that no test file imports: 9 that neither import it nor can read files were left out.`,
-    `2 test files were not compared, since this step followed their imports of a file a package exports, or of raw text, to no changed file: \`${OTHER}\`, \`${THIRD}\`.`,
+    `2 test files were not compared, since this step followed their import of a path another package exports to no changed file: \`${OTHER}\`, \`${THIRD}\`.`,
+    `1 test files were not compared, since this step followed their import of a file as raw text to no changed file: \`${OWN}\`.`,
   ]);
 });

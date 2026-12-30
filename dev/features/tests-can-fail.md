@@ -509,8 +509,10 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      `vitest.config` and `vite.config`, or the one the call names with `--config`; what they import; the files their
      options name (`setupFiles`, `globalSetup`, `runner`, `environment`, `snapshotEnvironment`, `snapshotSerializers`,
      `extends`, `projects`, `workspace` and `alias`); the files a flag of the call loads; and each file under
-     `__mocks__/`, with what each of them imports. When the step cannot read an option, but for `alias`, or cannot follow
-     one of these files but for a mock, the package is compared whole once a file outside every test file changed.
+     `__mocks__/`, with what each of them imports. An entry of `projects` can be a config, a folder, a pattern whose only
+     sign is `*`, or an object. When the step cannot read an option, but for `alias`, or cannot follow one of these files but
+     for a mock, the package is compared whole once a file outside every test file changed. A value that is not written out,
+     such as a variable, a spread or a function call, is one it cannot read. A package the config imports is not followed.
    - **Two cases compare fewer files** (the owner's answer, 2026-12-29, D-057, #847). A changed source file no unchanged
      test file reaches does not compare its whole package in either of these:
      - **its own test changed with it** (`own-test`): a changed test file of the same package, which a run lists and which
@@ -522,9 +524,10 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      reaches code that can find, read or run a file. That code is any module of Node's but a short list that opens no
      file, a package on the step's list of ones that find files, run commands or load code, or text such as
      `import.meta.url`, `__dirname` or `process.cwd`. Neither case holds when the package is compared whole for any other
-     reason, when another changed file of it is in neither case, when the step cannot follow a file under `__mocks__/`,
-     or when a mock, a setup file or a runner config reaches such code. For a runner config only Node's modules and the
-     packages that find files count.
+     reason, when another changed file of it is in neither case, or when a setup file or a runner config reaches such
+     code. For a runner config only Node's modules and the packages that find files count. Nor does one hold when a mock
+     cannot be followed, reaches such code, or reaches the changed file. That covers the mocks of the package, of each package
+     its test files reach into, and of no package.
    - **What compares a whole package.** A changed file inside a package that is not JavaScript or TypeScript (a
      `package.json`, a `tsconfig`, data, markdown), a runner config, and a file deleted or renamed away compare every
      test file of that package. A test file under a test name that is not a runnable one, such as a table under
@@ -700,10 +703,10 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     file, §3.5: `why` is `imports`, `package`, `unseen` or `reads`, and `newNames` how many names grew; or one the change reaches
     that was not run: `why` is `kept-out` or `excused`, and `newNames` is null), `uncompared` (`{ file, package, why, by }`,
     each test file time ran out for before both its runs ended: `why` as in `compared`, and `by` the changed files that
-    picked it, §3.5), `comparedLess` (`{ file, package, cause, left }`, only where a test file was left out by it: a
-    changed source file with `cause` `own-test` or `browser-test`, and `left` how many of its package's test files were not
-    compared; or a test file with `cause` `followed`, not compared since the two later kinds of import were followed to no
-    changed file, §3.5), `byHand` (`{ file, name, date, broke, output }`,
+    picked it, §3.5), `comparedLess` (`{ file, package, cause, by, left }`, only where a test file was left out by it,
+    §3.5: a changed source file with `cause` `own-test`, `by` its changed tests, or `browser-test`, `by` empty, and `left` how
+    many of its package's test files were not compared; or a test file with `cause` `exports` or `raw-text`, the later kind
+    of import that was followed to no changed file, `exports` for both, and `by` the changed source files), `byHand` (`{ file, name, date, broke, output }`,
     each test the record of §3.3 proves), `handUnused` (`{ file, why, detail }`, `why` one of `other-version`,
     `no-such-test`, `not-needed`, `not-changed`, and `base-unreadable`, whose `file` is `ci/tests-by-hand.yaml`), `signal` (null, or
     the signal that ended the run).
@@ -770,7 +773,7 @@ zero, in the words of §3: test files stopped at a cap, each with the changes no
 renamed away; changed files that are not tests; test files changed only in whitespace with a test judged;
 test support files left out; and test files not compared, by name. The line of files not compared says how
 many were picked for an import the step cannot follow, when there are any. Each source file in `comparedLess` has a line of its
-own with why and how many test files were left out, and one line names the test files whose `cause` is `followed` (#847). With no test file changed, no new test found, and
+own with why and how many test files were left out, and one line for each kind of import names every test file left out for it (#847). With no test file changed, no new test found, and
 `outOfTime` true or a file in `uncompared`, the summary line is "No new test was found before time ran out."
 
 Exit 2, each with its own message (decision-defaults §4): the run stopped (`stopped`, with its message,
@@ -1121,7 +1124,8 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   compare would have picked.
 - **A test file can find files through a package the step does not know** (#847). In the two cases of §3.5 that compare fewer
   files, a test file is left out when nothing it reaches is known to find, read or run a file. A dependency that does so, and is
-  not on the step's list, is not seen. The run names the changed source file, so what it left out is known.
+  not on the step's list, is not seen. The same holds for a package the runner config imports. The run names the changed
+  source file, so what it left out is known.
 - **A package can be compared whole for a config the step cannot read** (#847). An option it reads only in part, such as one a
   function returns, counts as one that names any file. Write the path as plain text to have it read.
 - **The compare can miss a new test** (#855). A new test can go unjudged, or a call be excused, and the run
@@ -1361,9 +1365,9 @@ And   with only a type imported, `test` taken from a local file, no such depende
 ```
 Given an unchanged test file that imports a workspace package's subpath, and a changed source file it does not use
 When  the package's exports names that subpath, and every file the entry names is tracked
-Then  the test file is not compared, and the record names it as followed
+Then  the test file is not compared, and the record names it as exports
 And   with a pattern, no entry, null, or one untracked target, it is compared as unseen
-And   a relative ?raw import of a tracked file does the same, and any other query is compared as unseen
+And   a relative ?raw import of a tracked file does the same, named as raw-text, and any other query is compared as unseen
 ```
 
 ```

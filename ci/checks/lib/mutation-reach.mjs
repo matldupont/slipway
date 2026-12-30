@@ -51,7 +51,8 @@ export const isSource = (path) => EXTENSIONS.some((e) => path.endsWith(e));
  * glob. `load`, in place of `testFile`, is `[from, spec]`: what one import written in the file `from` reaches.
  *
  * Two kinds of import are followed after all others (#847): a workspace package's subpath its `exports` names, and a
- * file taken as raw text. `plain` is the answer without them, `{ files, named, unseen }`. `reads` names what lets a file
+ * file taken as raw text. `plain` is the answer without them, `{ files, named, unseen }`, and `later` which it
+ * took, `exports` when both, null when neither. `reads` names what lets a file
  * reached find or read others past its imports, null when nothing does (readsFiles).
  */
 export function reachOf({ copy, tracked, packages, testFile, load, cache }) {
@@ -89,6 +90,7 @@ export function reachOf({ copy, tracked, packages, testFile, load, cache }) {
   const raw = new Set();
   // The imports of the two later kinds, each as the step that follows it.
   const later = [];
+  let kind = null;
   const reads = { any: null, config: null };
   const reach = (target) => {
     if (!target) unseen = true;
@@ -101,7 +103,10 @@ export function reachOf({ copy, tracked, packages, testFile, load, cache }) {
   const follow = (file, spec) => {
     if (spec.startsWith('.')) {
       const target = resolve(tracked, file, spec);
-      if (!target && rawText(tracked, file, spec)) later.push(() => raw.add(rawText(tracked, file, spec)));
+      if (!target && rawText(tracked, file, spec)) later.push(() => {
+        kind ??= 'raw-text';
+        raw.add(rawText(tracked, file, spec));
+      });
       else reach(target);
       return;
     }
@@ -111,7 +116,10 @@ export function reachOf({ copy, tracked, packages, testFile, load, cache }) {
       const at = posix.join(pkg.dir, 'package.json');
       const target = spec === pkg.name ? entryOf(tracked, pkg) : resolve(tracked, at, `./${spec.slice(pkg.name.length + 1)}`);
       const targets = target || spec === pkg.name ? null : exported(tracked, pkg, spec);
-      if (targets) later.push(() => targets.forEach(reach));
+      if (targets) later.push(() => {
+        kind = 'exports';
+        targets.forEach(reach);
+      });
       else reach(target);
     } else if (!(isBuiltin(spec) || bare(spec) === 'vitest' || known(file).has(bare(spec)))) unseen = true;
   };
@@ -131,7 +139,7 @@ export function reachOf({ copy, tracked, packages, testFile, load, cache }) {
     later.shift()();
     drain();
   }
-  return { files: new Set([...files, ...raw]), named, unseen, reads, plain };
+  return { files: new Set([...files, ...raw]), named, unseen, reads, plain, later: kind };
 }
 
 // The changed files a reach holds: a changed test file only when a file imports it, any other changed file also when its

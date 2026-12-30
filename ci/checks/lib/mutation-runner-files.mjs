@@ -7,7 +7,7 @@ import { join, posix } from 'node:path';
 import { runnerOptions } from './mutants.mjs';
 import { EXTENSIONS } from './mutation-git.mjs';
 import { isSource, reachOf } from './mutation-reach.mjs';
-import { resolve, safely } from './mutation-tests.mjs';
+import { packageOf, resolve, safely } from './mutation-tests.mjs';
 import { runnerCall } from './runner-call.mjs';
 
 const CONFIG_NAME = /^(?:vitest|vite)\.config\.(?:[cm]?[jt]s)$/;
@@ -43,11 +43,38 @@ function flagsOf(script) {
   return out;
 }
 
+// The configs one entry of `projects` names from a folder, or null for one this step cannot follow: a file, a folder's
+// own, or each of a pattern whose only sign is `*`.
+function projectConfigs(tracked, start, path) {
+  const target = posix.join(start || '.', path).replace(/\/$/, '');
+  if (/[!?{}[\]()]/.test(path)) return null;
+  const parts = target.split(/(\*\*\/|\*)/).map((s) => (s === '**/' ? '(?:.*/)?' : s === '*' ? '[^/]*' : s.replace(/[.+^$|\\]/g, '\\$&')));
+  const named = new RegExp(`^${target === '.' ? '' : parts.join('')}$`);
+  const found = [...tracked].filter((f) => (named.test(f) ? isSource(f) : CONFIG_NAME.test(posix.basename(f)) && named.test(folderOf(f))));
+  return found.length || [...tracked].some((f) => named.test(folderOf(f))) ? found : null;
+}
+
+/**
+ * What the files under a package's `__mocks__/` reach, which the runner hands to a test that asks for a mock: `files` and
+ * `named` as reachOf gives them, and `blind` when one holds an import the step cannot follow, or can find or read files.
+ */
+export function mocksOf({ copy, tracked, packages, pkg, cache }) {
+  const out = { files: new Set(), named: new Set(), blind: false };
+  for (const f of tracked) {
+    if (packageOf(packages, f) !== pkg || !f.split('/').slice(0, -1).includes('__mocks__')) continue;
+    const r = reachOf({ copy, tracked, packages, testFile: f, cache });
+    for (const x of r.files) out.files.add(x);
+    for (const x of r.named) out.named.add(x);
+    if (r.unseen || r.reads.any) out.blind = true;
+  }
+  return out;
+}
+
 /**
  * What the runner loads for one package: `files` and `named` as reachOf gives them, and `unseen` when the step cannot
- * follow all of its config. `blind` is true when the runner can hand a test a changed file with nothing here to show it: a
- * file under `__mocks__/` holds an import the step cannot follow, or a file the runner loads can find or read others. It
- * asks for no compare by itself; it keeps the package from being compared less (mutation-narrow.mjs).
+ * follow all of its config. `blind` is true when a file it loads can find or read others, so the runner can hand a test a
+ * changed file with nothing here to show it. It asks for no compare by itself; it keeps the package from being compared
+ * less (mutation-narrow.mjs).
  * @param {{ copy: string, tracked: Set<string>, packages: object[], pkg: object, scripts: string[], cache: Map<string, object> }} o
  */
 export function runnerReach({ copy, tracked, packages, pkg, scripts, cache }) {
@@ -105,8 +132,9 @@ export function runnerReach({ copy, tracked, packages, pkg, scripts, cache }) {
       loads.push(...read.loads.map((l) => ({ ...l, folder })));
       aliases.push(...read.aliases.map((a) => ({ ...a, folder })));
       for (const c of read.configs) {
-        const found = fileAt(c, folder);
-        if (!found.length || found.some((f) => !isSource(f))) unseen = true;
+        const found = c.project ? starts(c, folder).map((d) => projectConfigs(tracked, d, c.path)).find(Boolean) ?? null : fileAt(c, folder);
+        if (c.project && found) queue.push(...found);
+        else if (!found?.length || found.some((f) => !isSource(f))) unseen = true;
         else queue.push(...found);
       }
     }
@@ -119,10 +147,5 @@ export function runnerReach({ copy, tracked, packages, pkg, scripts, cache }) {
     if (!found.length) load(l.here || /^(?:\.|\/|$)/.test(l.path) ? { files: [], named: [], unseen: true } : reachOf({ ...at, load: [from(pkg.dir), l.path] }));
   }
   for (const a of aliases) for (const f of fileAt(a, a.folder)) load(reachOf({ ...at, testFile: f }));
-  for (const f of tracked) {
-    if ((pkg.dir !== '' && !f.startsWith(`${pkg.dir}/`)) || !f.split('/').slice(0, -1).includes('__mocks__')) continue;
-    const r = add(reachOf({ ...at, testFile: f }));
-    if (r.unseen || r.reads.any) blind = true;
-  }
   return { files, named, unseen, blind };
 }

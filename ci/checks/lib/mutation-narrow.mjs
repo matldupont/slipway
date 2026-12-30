@@ -17,8 +17,8 @@ const BROWSER = '@playwright/test';
  *   changedTests: Set<string>, skip: (file: string, pkg: object) => string | null, unreached: string[],
  *   read: (file: string) => object, isTest: (file: string) => boolean }} o
  *   `read` gives what one test file reaches (mutation-compare.mjs's rule); `outside.blind` holds the packages whose runner
- *   can hand a test a changed file with nothing to show it.
- * @returns {Map<string, string>}
+ *   can hand a test a changed file with nothing to show it, and `outside.mocks` what each package's mocks reach.
+ * @returns {Map<string, { cause: string, by: string[] }>}
  */
 export function narrowed({ copy, tracked, packages, outside, listed, changedTests, skip, unreached, read, isTest }) {
   const out = new Map();
@@ -37,20 +37,33 @@ export function narrowed({ copy, tracked, packages, outside, listed, changedTest
     if (!judged.has(pkg)) judged.set(pkg, [...changedTests].filter((t) => packageOf(packages, t) === pkg && listedIn(pkg).has(t) && !skip(t, pkg)));
     return judged.get(pkg);
   };
+  // A mock is found beside the file a test asks to mock, in whichever package that is: each package a test file of this one
+  // reaches counts, with its mocks, and so do those of no package.
+  const near = new Map();
+  const mocksNear = (pkg) => {
+    if (!near.has(pkg)) {
+      const to = new Set([pkg, null]);
+      for (const t of listedIn(pkg)) for (const p of [...[...read(t).files].map((f) => packageOf(packages, f)), ...read(t).named]) if (p) to.add(p);
+      near.set(pkg, [...to].map((p) => outside.mocks.get(p)));
+    }
+    return near.get(pkg);
+  };
   let anyTest = null;
   for (const s of unreached) {
     const pkg = packageOf(packages, s);
     if (!pkg?.vitest || outside.whole.has(pkg) || outside.blind.has(pkg)) continue;
+    if (mocksNear(pkg).some((m) => m.blind || m.files.has(s) || m.named.has(pkg))) continue;
     // Its own test imports it, by a path followed all the way: importing its package by name says too little.
-    if (testsOf(pkg).some((t) => read(t).plain.files.has(s))) {
-      out.set(s, 'own-test');
+    const by = testsOf(pkg).filter((t) => read(t).plain.files.has(s));
+    if (by.length) {
+      out.set(s, { cause: 'own-test', by });
       continue;
     }
     if (!(depsOf(pkg.json).includes(BROWSER) || rootDeps.includes(BROWSER))) continue;
     if (safely((path, text) => takesFrom(path, text, BROWSER), s, readFileSync(join(copy, s), 'utf8')) !== true) continue;
     // No run lists it and no test file reaches it: not a listed one, which `s` itself would be, and none under a test name.
     anyTest ??= [...new Set([...everyListed, ...[...tracked].filter(isTest)])].filter((t) => tracked.has(t));
-    if (!anyTest.some((t) => read(t).files.has(s) || read(t).named.has(pkg))) out.set(s, 'browser-test');
+    if (!anyTest.some((t) => read(t).files.has(s) || read(t).named.has(pkg))) out.set(s, { cause: 'browser-test', by: [] });
   }
   return out;
 }

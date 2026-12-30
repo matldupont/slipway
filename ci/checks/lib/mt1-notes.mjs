@@ -17,10 +17,13 @@ const LESS = {
   'own-test': 'its own test changed with it',
   'browser-test': 'it is a browser-test file that no test file imports',
 };
+const FOLLOWED = { exports: 'a path another package exports', 'raw-text': 'a file as raw text' };
 function comparedLessLines(r) {
-  const followed = r.comparedLess.filter((l) => l.cause === 'followed');
-  const lines = r.comparedLess.filter((l) => l.cause !== 'followed').map((l) => `${file(l.file)} changed and did not have every test file of \`${e(l.package)}\` compared, since ${LESS[l.cause] ?? e(l.cause)}: ${e(l.left)} that neither import it nor can read files were left out.`);
-  if (followed.length) lines.push(`${followed.length} test files were not compared, since this step followed their imports of a file a package exports, or of raw text, to no changed file: ${names(followed)}.`);
+  const lines = r.comparedLess.filter((l) => !FOLLOWED[l.cause]).map((l) => `${file(l.file)} changed and did not have every test file of \`${e(l.package)}\` compared, since ${LESS[l.cause] ?? e(l.cause)}: ${e(l.left)} that neither import it nor can read files were left out.`);
+  for (const [cause, what] of Object.entries(FOLLOWED)) {
+    const files = r.comparedLess.filter((l) => l.cause === cause);
+    if (files.length) lines.push(`${files.length} test files were not compared, since this step followed their import of ${what} to no changed file: ${names(files)}.`);
+  }
   return lines;
 }
 

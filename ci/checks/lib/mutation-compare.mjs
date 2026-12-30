@@ -13,7 +13,7 @@ import { OutOfTime } from './mutation-judge.mjs';
 import { isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
 import { narrowed } from './mutation-narrow.mjs';
 import { hitsOf, isSource, reachOf } from './mutation-reach.mjs';
-import { runnerReach } from './mutation-runner-files.mjs';
+import { mocksOf, runnerReach } from './mutation-runner-files.mjs';
 import { newTests, packageOf, safely, skippedEntry } from './mutation-tests.mjs';
 import { nameCounts } from './runner-output.mjs';
 
@@ -58,20 +58,24 @@ export function outsideOf(paths, deleted, packages) {
  * The change with what the runner itself loads counted (#847): a package whose runner config, a file that config names
  * or imports, or a file under `__mocks__/` reaches a changed file is compared whole, since the runner can hand it to every
  * test. So is one with a config this step cannot follow, once a file outside every test file changed. `blind` holds
- * the packages that are never compared less (mutation-narrow.mjs). `scriptsOf(pkg)` gives a package's calls.
+ * the packages that are never compared less, and `mocks` what each package's mocks reach (mutation-narrow.mjs). `scriptsOf(pkg)` gives a package's calls.
  */
 export function withRunnerFiles({ copy, tracked, packages, outside, scriptsOf }) {
   const { sources, helpers } = outside;
   const whole = new Map(outside.whole);
   const blind = new Set();
   const cache = new Map();
-  for (const pkg of sources.length || helpers.length ? packages.filter((p) => p.vitest) : []) {
+  // `null` holds the mocks of no package, at the repository's root.
+  const mocks = new Map([[null, mocksOf({ copy, tracked, packages, pkg: null, cache })]]);
+  for (const pkg of sources.length || helpers.length ? packages : []) {
+    mocks.set(pkg, mocksOf({ copy, tracked, packages, pkg, cache }));
+    if (!pkg.vitest) continue;
     const r = runnerReach({ copy, tracked, packages, pkg, scripts: scriptsOf(pkg), cache });
-    const by = [...new Set([...(whole.get(pkg) ?? []), ...(r.unseen ? sources : []), ...hitsOf(r, outside, packages)])];
+    const by = [...new Set([...(whole.get(pkg) ?? []), ...(r.unseen ? sources : []), ...hitsOf(r, outside, packages), ...hitsOf(mocks.get(pkg), outside, packages)])];
     if (by.length) whole.set(pkg, by);
     if (r.blind) blind.add(pkg);
   }
-  return { ...outside, whole, blind };
+  return { ...outside, whole, blind, mocks };
 }
 
 /**
@@ -105,8 +109,9 @@ const underTestName = (file) => isSource(file) && (looksLikeTest(file) || isRunn
  * file reaches, with why and `by`, the changed files that picked it (#847). `listed` maps a package to its calls' listings;
  * `skip(file, pkg)` gives `kept-out` or `excused` for a file the owner took out, which is named with that reason and not
  * run. `less` names what was compared less for, only where a test file was left out by it: a changed source file
- * (`own-test`, `browser-test`), with how many of its package's test files were not compared; and a test file (`followed`)
- * that uses no changed file, once its two later kinds of import are followed.
+ * (`own-test`, `browser-test`), with how many of its package's test files were not compared; and a test file (`exports`,
+ * `raw-text`) that uses no changed file, once that later kind of import is followed. `by` holds the changed files the cause
+ * rests on: the source's own changed tests, or the changed source files the test file was compared for before.
  */
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
@@ -145,9 +150,9 @@ export function compareSet({ copy, tracked, packages, outside, listed, changedTe
       else if (read(file).reads.any) pick(pkg, unit, file, 'reads', mine);
       else if (!skip(file, pkg)) left.add(file);
     }
-    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, cause: cases.get(s), left: left.size });
+    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, ...cases.get(s), left: left.size });
   }
-  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, cause: 'followed', left: 1 });
+  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, cause: read(file).later, by: sources, left: 1 });
   return { picked: [...picked.values()], less };
 }
 

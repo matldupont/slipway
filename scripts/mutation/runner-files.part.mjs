@@ -41,6 +41,24 @@ test('a setup file named in a config the package\'s own imports, extends, or fin
   assert.deepEqual(compared({ ...setup, 'vitest.config.ts': config("setupFiles: './test/setup.ts'"), [`${APP}vitest.config.ts`]: config('globals: true') }), ONE);
 });
 
+test('a project given as a folder, a config or a pattern has its config read, and one with none adds nothing (#847)', () => {
+  const [unit, none] = [`${APP}suites/unit/vitest.config.ts`, `${APP}suites/none/readme.ts`];
+  const files = { [unit]: config("setupFiles: './setup.ts'"), [`${APP}suites/unit/setup.ts`]: "import '../../src/m1';\n", [none]: 'export {};\n', [M3]: 'export const m = 3;\n', [THIRD]: uses('./m3') };
+  for (const entry of ['./suites/unit', 'suites/unit/', './suites/unit/vitest.config.ts', './suites/*', 'suites/**/vitest.config.ts', './suites/*/vitest.*.ts']) {
+    const at = { ...files, [`${APP}vitest.config.ts`]: config(`projects: ['${entry}']`) };
+    assert.deepEqual(compared(at), { ...WHOLE, [THIRD]: 'package' }, entry);
+    assert.deepEqual(compared(at, [M3]), { [THIRD]: 'imports' }, entry);
+  }
+  assert.deepEqual(compared({ ...files, [`${APP}vitest.config.ts`]: config("projects: ['./suites/none']") }), ONE);
+  assert.deepEqual(compared({ ...files, [`${APP}vitest.config.ts`]: config("projects: ['./suites/nones?']") }), { ...WHOLE, [THIRD]: 'package' }, 'a sign other than *');
+  assert.deepEqual(compared({ ...files, [`${APP}vitest.config.ts`]: config("projects: [defineProject({ test: { name: 'a', setupFiles: './suites/unit/setup.ts' } })]") }), { ...WHOLE, [THIRD]: 'package' });
+});
+
+test('a changed setup file that one unchanged test file imports too compares the whole package (#847)', () => {
+  const files = { [SETUP]: 'export const s = 1;\n', [OWN]: uses('../test/setup'), [`${APP}vitest.config.ts`]: config("setupFiles: './test/setup.ts'") };
+  assert.deepEqual(compared(files, [SETUP]), WHOLE);
+});
+
 test('a file the package\'s call names is followed, and a call that moves the root is one the step cannot follow (#847)', () => {
   const call = (script) => compared({ ...setup, [`${APP}package.json`]: vitestPackage('app', { scripts: { test: script } }), [`${APP}ci/unit.config.ts`]: config("setupFiles: './test/setup.ts'") });
   assert.deepEqual(call('vitest run'), ONE);
@@ -51,7 +69,7 @@ test('a file the package\'s call names is followed, and a call that moves the ro
 test('a config the step cannot follow compares the whole package once a file outside every test file changed, never for a test file alone (#847)', () => {
   for (const [value, top] of [
     ['setupFiles: files', "const files = ['./test/setup.ts'];\n"], ["setupFiles: [...files, './test/other.ts']", 'const files = [];\n'], ["setupFiles: process.env.CI ? './a.ts' : './b.ts'"],
-    ["setupFiles: './test/gone.ts'"], ["setupFiles: 'not-a-dependency'"], ["setupFiles() { return './test/setup.ts'; }"], ["projects: ['packages/*']"], ["projects: list", "import { list } from 'vitest';\n"],
+    ["setupFiles: './test/gone.ts'"], ["setupFiles: 'not-a-dependency'"], ["setupFiles() { return './test/setup.ts'; }"], ["projects: ['packages/*']"], ["projects: ['./!(x)']"], ["projects: ['../../../gone']"], ["projects: [unit({ globals: true })]", "import { unit } from 'vitest';\n"], ["projects: list", "import { list } from 'vitest';\n"],
     ['globals: true', "import x from '@/alias';\n"], ['globals: true', "const x = await import('./x.ts');\n"], ['globals: true', 'const c = {};\nc.setupFiles = [];\n'],
   ]) {
     const files = { ...setup, [`${APP}vitest.config.ts`]: config(value, top) };

@@ -52,9 +52,10 @@ function pathsIn(node) {
   }
 }
 
-// A list of projects: each string in it is a config, a folder or a pattern, and an object's own options are read where
-// the walk meets them.
-const projectsIn = (node) => (node.type !== 'ArrayExpression' ? pathsIn(node) : pathsIn({ ...node, elements: node.elements.filter((n) => !['ObjectExpression', 'CallExpression'].includes(n?.type)) }));
+// A list of projects: each string in it is a config, a folder or a pattern (`project`), and an object's own options are
+// read where the walk meets them, also in a call that only types it. Any other call can give anything.
+const inline = (n) => n?.type === 'ObjectExpression' || (n?.type === 'CallExpression' && ['defineProject', 'defineConfig'].includes(callee(n.callee)) && n.arguments[0]?.type === 'ObjectExpression');
+const projectsIn = (node) => pathsIn(node.type === 'ArrayExpression' ? { ...node, elements: node.elements.filter((n) => !inline(n)) } : node)?.map((p) => ({ ...p, project: true })) ?? null;
 
 // The files an `alias` points a name at: an import by that name is handed the file, and the step takes it for a
 // dependency. A value in another form is left out: the step reads no alias to follow an import.
@@ -65,7 +66,7 @@ function aliased(node) {
 
 /**
  * What one config file names, met by `walk` over its nodes.
- * @returns {{ loads: Array<{ option: string, path: string, here: boolean }>, configs: Array<{ path: string, here: boolean }>, roots: Array<{ path: string, here: boolean }>, aliases: Array<{ path: string, here: boolean }>, unread: boolean }}
+ * @returns {{ loads: Array<{ option: string, path: string, here: boolean }>, configs: Array<{ path: string, here: boolean, project?: boolean }>, roots: Array<{ path: string, here: boolean }>, aliases: Array<{ path: string, here: boolean }>, unread: boolean }}
  *   `unread` when an option's value, or a use of one outside an object, is in a form this step does not read.
  */
 export function optionsIn(program, walk) {
