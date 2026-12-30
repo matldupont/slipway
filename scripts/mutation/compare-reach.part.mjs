@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { reachOf } from '../../ci/checks/lib/mutation-compare.mjs';
+import { reachOf } from '../../ci/checks/lib/mutation-reach.mjs';
 import { CART, project, testFile } from './project.mjs';
 
 const KILL = (file, line, has) => ({ failsWhen: [{ file, line, has }] });
