@@ -152,6 +152,15 @@ test('a run that ends in time leaves nothing uncompared (#847)', (t) => {
   assert.deepEqual([record.outOfTime, record.uncompared, record.compared.map((c) => c.file), states(record), ids(record)], [false, [], [X], [['own', 'judged']], []]);
 });
 
+test('a run names in its record the changed source file it compared less for, and passes (#847)', (t) => {
+  const p = project({ base: { [CART_TS]: CART, [ROUTES]: "export const route = 'a';\n", [X]: usesRoutes('x') }, config: { tests: { own: KILL } } });
+  t.after(() => p.remove());
+  p.commit({ [OWN]: testFile(['own']), [CART_TS]: `${CART}// more\n` });
+  const { status, record } = p.run();
+  assert.equal(status, 0, record?.stopped);
+  assert.deepEqual([record.compared, record.comparedLess, ids(record)], [[], [{ file: CART_TS, package: 'app', why: 'own-test', left: 1 }], []]);
+});
+
 test('a package compared whole keeps each changed file that asked for it (#847)', () => {
   const packages = [{ dir: 'pkgs/app', name: 'app', vitest: true, json: {} }, { dir: 'pkgs/api', name: 'api', vitest: true, json: {} }];
   const { whole } = outsideOf(['tsconfig.json', 'pkgs/app/data.json', CART_TS], [`${SRC}gone.ts`], packages);

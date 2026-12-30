@@ -34,11 +34,12 @@ export function plan({ files, changed, deleted = [], lists = (f) => TEST_NAME.te
     // Each package the change lists, and each one holding a changed test file, has its calls listed (ci/mutation.mjs).
     for (const file of changedTests) if (packageOf(packages, file)?.vitest) picked.add(packageOf(packages, file));
     const listed = new Map([...picked].map((pkg) => [pkg, [{ unit: { pkg }, tests: Object.keys(all).filter((f) => packageOf(packages, f) === pkg && lists(f)).map((file) => ({ file })) }]]));
-    const set = compareSet({ copy, tracked, packages, outside, listed, changedTests, skip: (file) => (out.includes(file) ? 'kept-out' : null) });
+    const { picked: set, less } = compareSet({ copy, tracked, packages, outside, listed, changedTests, skip: (file) => (out.includes(file) ? 'kept-out' : null) });
     return {
       listed: [...picked].map((p) => p.name).sort(),
       compared: Object.fromEntries(set.map((s) => [s.file, s.why]).sort(([a], [b]) => (a < b ? -1 : 1))),
       by: Object.fromEntries(set.map((s) => [s.file, s.by])),
+      less: less.map((l) => [l.file, l.why, l.left]).sort(([a], [b]) => (a < b ? -1 : 1)),
     };
   } finally {
     rmSync(copy, { recursive: true, force: true });

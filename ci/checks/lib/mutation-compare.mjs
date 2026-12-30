@@ -11,6 +11,7 @@ import { reportOf } from './mutation-calls.mjs';
 import { baseListing, baseRun, onBase, outAtBase } from './mutation-base.mjs';
 import { OutOfTime } from './mutation-judge.mjs';
 import { isRunnableName, isTestFile, looksLikeTest } from './mutation-git.mjs';
+import { narrowed } from './mutation-narrow.mjs';
 import { hitsOf, isSource, reachOf } from './mutation-reach.mjs';
 import { runnerReach } from './mutation-runner-files.mjs';
 import { newTests, packageOf, safely, skippedEntry } from './mutation-tests.mjs';
@@ -56,77 +57,98 @@ export function outsideOf(paths, deleted, packages) {
 /**
  * The change with what the runner itself loads counted (#847): a package whose runner config, a file that config names
  * or imports, or a file under `__mocks__/` reaches a changed file is compared whole, since the runner can hand it to every
- * test. So is one with a config this step cannot follow, once a file outside every test file changed. `scriptsOf(pkg)`
- * gives a package's calls.
+ * test. So is one with a config this step cannot follow, once a file outside every test file changed. `blind` holds
+ * the packages that are never compared less (mutation-narrow.mjs). `scriptsOf(pkg)` gives a package's calls.
  */
 export function withRunnerFiles({ copy, tracked, packages, outside, scriptsOf }) {
   const { sources, helpers } = outside;
   const whole = new Map(outside.whole);
+  const blind = new Set();
   const cache = new Map();
   for (const pkg of sources.length || helpers.length ? packages.filter((p) => p.vitest) : []) {
     const r = runnerReach({ copy, tracked, packages, pkg, scripts: scriptsOf(pkg), cache });
     const by = [...new Set([...(whole.get(pkg) ?? []), ...(r.unseen ? sources : []), ...hitsOf(r, outside, packages)])];
     if (by.length) whole.set(pkg, by);
+    if (r.blind) blind.add(pkg);
   }
-  return { ...outside, whole };
+  return { ...outside, whole, blind };
 }
 
 /**
  * The one rule for which files a change picks (#847), read by the listing of packages and the picking of test files:
- * what one file reaches of the change (`hits`), why it is picked (null when it is not), and whether it stands for a test
- * that reaches a changed file. Only a file under a test name does: another one a call lists is compared, and leaves the
- * changed file's package compared whole.
+ * what one file reaches of the change (`hits`), and why it is picked (null when it is not). `was` is the same answer
+ * without the two later kinds of import (reachOf's `plain`): it decides which packages are listed, and what counts as
+ * reached, so that following more never lists or compares less by itself. `reached` holds the changed files the file stands
+ * for a test of: only a file under a test name does, and another one a call lists is compared, and leaves the changed
+ * file's package compared whole.
  */
 function reader({ copy, tracked, packages, outside }) {
   const cache = new Map();
-  return (file) => {
-    const r = reachOf({ copy, tracked, packages, testFile: file, cache });
+  const answers = new Map();
+  const rule = (r) => {
     const hits = hitsOf(r, outside, packages);
-    return { hits, why: hits.length ? 'imports' : r.unseen && outside.sources.length ? 'unseen' : null, test: underTestName(file) };
+    return { hits, why: hits.length ? 'imports' : r.unseen && outside.sources.length ? 'unseen' : null };
+  };
+  return (file) => {
+    if (!answers.has(file)) {
+      const r = reachOf({ copy, tracked, packages, testFile: file, cache });
+      const was = rule(r.plain);
+      answers.set(file, { ...r, ...rule(r), was, reached: underTestName(file) ? was.hits : [] });
+    }
+    return answers.get(file);
   };
 }
 const underTestName = (file) => isSource(file) && (looksLikeTest(file) || isRunnableName(file));
 
 /**
- * The test files to compare: each listed one this pull request did not change, that a change outside every test file
- * reaches, with why and `by`, the changed files that picked it (#847). `listed` maps a package to its calls' listings;
+ * The test files to compare (`picked`): each listed one this pull request did not change, that a change outside every test
+ * file reaches, with why and `by`, the changed files that picked it (#847). `listed` maps a package to its calls' listings;
  * `skip(file, pkg)` gives `kept-out` or `excused` for a file the owner took out, which is named with that reason and not
- * run.
+ * run. `less` names what was compared less for, only where a test file was left out by it: a changed source file
+ * (`own-test`, `browser-test`), with how many of its package's test files were not compared; and a test file (`followed`)
+ * that uses no changed file, once its two later kinds of import are followed.
  */
 export function compareSet({ copy, tracked, packages, outside, listed, changedTests, skip }) {
   const { whole, sources, helpers } = outside;
   const read = reader({ copy, tracked, packages, outside });
   const picked = new Map();
   const reached = new Set();
+  const followed = [];
   const pick = (pkg, unit, file, why, by) => picked.set(file, { unit, file, why, by, out: skip(file, pkg) || null });
-  for (const [pkg, calls] of listed) {
-    for (const { unit, tests } of calls) {
-      for (const file of new Set(tests.map((t) => t.file))) {
-        if (picked.has(file) || changedTests.has(file)) continue;
-        if (whole.has(pkg)) {
-          pick(pkg, unit, file, 'package', whole.get(pkg));
-          continue;
-        }
-        if (!sources.length && !helpers.length) continue;
-        const { hits, why, test } = read(file);
-        if (test) for (const s of hits) reached.add(s);
-        if (why) pick(pkg, unit, file, why, hits.length ? hits : sources);
+  const unchanged = function* (pkg) {
+    for (const { unit, tests } of listed.get(pkg)) for (const file of new Set(tests.map((t) => t.file))) if (!picked.has(file) && !changedTests.has(file)) yield { unit, file };
+  };
+  for (const pkg of listed.keys()) {
+    for (const { unit, file } of unchanged(pkg)) {
+      if (whole.has(pkg)) {
+        pick(pkg, unit, file, 'package', whole.get(pkg));
+        continue;
       }
+      if (!sources.length && !helpers.length) continue;
+      const r = read(file);
+      for (const s of r.reached) reached.add(s);
+      if (r.why) pick(pkg, unit, file, r.why, r.hits.length ? r.hits : sources);
+      else if (r.was.why) followed.push({ file, pkg });
     }
   }
   // A changed source file no unchanged test file reaches: its package's every test file is compared, since a test can use
-  // it in a way this step does not follow.
+  // it in a way this step does not follow. In the two cases of mutation-narrow.mjs only a test file that can read files is.
   const unreached = sources.filter((s) => !reached.has(s));
-  for (const [pkg, calls] of listed) {
-    const by = pkg.vitest ? unreached.filter((s) => packageOf(packages, s) === pkg) : [];
-    if (!by.length) continue;
-    for (const { unit, tests } of calls) {
-      for (const file of new Set(tests.map((t) => t.file))) {
-        if (!picked.has(file) && !changedTests.has(file)) pick(pkg, unit, file, 'package', by);
-      }
+  const cases = narrowed({ copy, tracked, packages, outside, listed, changedTests, skip, unreached, read, isTest: underTestName });
+  const less = [];
+  for (const pkg of listed.keys()) {
+    const mine = pkg.vitest ? unreached.filter((s) => packageOf(packages, s) === pkg) : [];
+    const by = mine.filter((s) => !cases.has(s));
+    const left = new Set();
+    for (const { unit, file } of mine.length ? unchanged(pkg) : []) {
+      if (by.length) pick(pkg, unit, file, 'package', by);
+      else if (read(file).reads.any) pick(pkg, unit, file, 'reads', mine);
+      else if (!skip(file, pkg)) left.add(file);
     }
+    if (left.size) for (const s of mine) less.push({ file: s, package: pkg.name, why: cases.get(s), left: left.size });
   }
-  return [...picked.values()];
+  for (const { file, pkg } of followed) if (!picked.has(file) && !skip(file, pkg)) less.push({ file, package: pkg.name, why: 'followed', left: 1 });
+  return { picked: [...picked.values()], less };
 }
 
 /**
@@ -143,7 +165,7 @@ export function reachedPackages({ copy, tracked, packages, outside }) {
   const read = reader({ copy, tracked, packages, outside });
   for (const file of tracked) {
     const pkg = packageOf(packages, file);
-    if (pkg?.vitest && !out.has(pkg) && underTestName(file) && read(file).why) out.add(pkg);
+    if (pkg?.vitest && !out.has(pkg) && underTestName(file) && read(file).was.why) out.add(pkg);
   }
   return out;
 }
@@ -161,7 +183,8 @@ async function baseCounts(ctx, unit, file) {
  * `record.uncompared` names each file whose two runs did not both end, the held calls stay `left-out` unless their base
  * runs had all ended, and judge() marks every new test `out-of-time` (#847).
  */
-export async function compareRuns({ ctx, record, top, set: all, held = [], excused, mechanicalWhy }) {
+export async function compareRuns({ ctx, record, top, set: { picked: all, less }, held = [], excused, mechanicalWhy }) {
+  record.comparedLess = less;
   // A file the owner kept out or excused is named with that reason, and not run.
   for (const { unit, file, out } of all) if (out) record.compared.push({ file, package: unit.pkg.name, why: out, newNames: null });
   const set = all.filter((s) => !s.out);

@@ -45,21 +45,25 @@ function flagsOf(script) {
 
 /**
  * What the runner loads for one package: `files` and `named` as reachOf gives them, and `unseen` when the step cannot
- * follow all of its config. `mocks` is true when a file under `__mocks__/` holds an import the step cannot follow.
+ * follow all of its config. `blind` is true when the runner can hand a test a changed file with nothing here to show it: a
+ * file under `__mocks__/` holds an import the step cannot follow, or a file the runner loads can find or read others. It
+ * asks for no compare by itself; it keeps the package from being compared less (mutation-narrow.mjs).
  * @param {{ copy: string, tracked: Set<string>, packages: object[], pkg: object, scripts: string[], cache: Map<string, object> }} o
  */
 export function runnerReach({ copy, tracked, packages, pkg, scripts, cache }) {
   const files = new Set();
   const named = new Set();
   let unseen = false;
+  let blind = false;
   const at = { copy, tracked, packages, cache };
   const add = (r) => {
     for (const f of r.files) files.add(f);
     for (const n of r.named) named.add(n);
     return r;
   };
-  const load = (r) => {
+  const load = (r, kind = 'any') => {
     if (add(r).unseen) unseen = true;
+    if (r.reads?.[kind]) blind = true;
     return r;
   };
   const from = (dir) => posix.join(dir || '.', 'package.json');
@@ -88,7 +92,7 @@ export function runnerReach({ copy, tracked, packages, pkg, scripts, cache }) {
     if (seen.has(config)) continue;
     seen.add(config);
     // A config's options can sit in a file it imports, and the paths there still start from the runner's folder.
-    for (const file of load(reachOf({ ...at, testFile: config })).files) {
+    for (const file of load(reachOf({ ...at, testFile: config }), 'config').files) {
       if (!isSource(file)) continue;
       const read = safely(runnerOptions, file, readFileSync(join(copy, file), 'utf8'));
       if (read.unreadable || read.unread) {
@@ -115,9 +119,10 @@ export function runnerReach({ copy, tracked, packages, pkg, scripts, cache }) {
     if (!found.length) load(l.here || /^(?:\.|\/|$)/.test(l.path) ? { files: [], named: [], unseen: true } : reachOf({ ...at, load: [from(pkg.dir), l.path] }));
   }
   for (const a of aliases) for (const f of fileAt(a, a.folder)) load(reachOf({ ...at, testFile: f }));
-  let mocks = false;
   for (const f of tracked) {
-    if ((pkg.dir === '' || f.startsWith(`${pkg.dir}/`)) && f.split('/').slice(0, -1).includes('__mocks__')) mocks = add(reachOf({ ...at, testFile: f })).unseen || mocks;
+    if ((pkg.dir !== '' && !f.startsWith(`${pkg.dir}/`)) || !f.split('/').slice(0, -1).includes('__mocks__')) continue;
+    const r = add(reachOf({ ...at, testFile: f }));
+    if (r.unseen || r.reads.any) blind = true;
   }
-  return { files, named, unseen, mocks };
+  return { files, named, unseen, blind };
 }

@@ -12,6 +12,18 @@ function notComparedLines(r) {
   return r.uncompared.length ? [`${r.uncompared.length} test files were not compared before time ran out${unseen ? `, ${unseen} of them picked for an import this step cannot follow` : ''}: ${names(r.uncompared)}.`] : [];
 }
 
+// §3.5, D-057, #847: each file the step compared less for, and why, so a person can see what the run did not look at.
+const LESS = {
+  'own-test': 'its own test changed with it',
+  'browser-test': 'it is a browser-test file that no test file imports',
+};
+function comparedLessLines(r) {
+  const followed = r.comparedLess.filter((l) => l.why === 'followed');
+  const lines = r.comparedLess.filter((l) => l.why !== 'followed').map((l) => `${file(l.file)} changed and did not have every test file of \`${e(l.package)}\` compared, since ${LESS[l.why] ?? e(l.why)}: ${e(l.left)} that neither import it nor can read files were left out.`);
+  if (followed.length) lines.push(`${followed.length} test files were not compared, since this step followed their imports of a file a package exports, or of raw text, to no changed file: ${names(followed)}.`);
+  return lines;
+}
+
 // §4, exit 2: time ran out and the run then stopped, so no finding names what it had not done, or says how to give it time.
 export function unfinishedLines(r) {
   const left = r.tests.filter((t) => t.state === 'out-of-time');
@@ -40,7 +52,7 @@ export function countLines(r) {
   if (out.length) {
     lines.push(`${out.length} test files a change outside every test file reaches were not run, as kept out or excused: ${names(out)}.`);
   }
-  lines.push(...notComparedLines(r));
+  lines.push(...notComparedLines(r), ...comparedLessLines(r));
   if (r.removedTestFiles) lines.push(`${e(r.removedTestFiles)} test files were removed or renamed away.`);
   if (r.notTests.length) lines.push(`${r.notTests.length} changed files under a test name or folder are not tests: ${names(r.notTests)}.`);
   // Only a file with a test in `tests`: under the mechanical excuse, or with no subject, its tests were not judged.

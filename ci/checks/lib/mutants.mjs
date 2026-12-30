@@ -270,6 +270,12 @@ export function imports(path, text) {
   return paths;
 }
 
+// Whether a file takes a value, not only a type, from exactly `name` in an import of its own.
+export function takesFrom(path, text, name) {
+  const { body } = read(path, text);
+  return (body ?? []).some((n) => n.type === 'ImportDeclaration' && n.importKind !== 'type' && n.source.value === name && n.specifiers.some((s) => s.importKind !== 'type'));
+}
+
 export function reExports(path, text) {
   const program = read(path, text);
   if (program.unreadable) return program;
