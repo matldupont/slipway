@@ -1070,10 +1070,10 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **The compare can take the whole limit** (#847). It runs before any new test is judged (the owner's answer, 2026-12-24, D-057).
   A changed source file whose only test is changed too compares its whole package. So does a changed browser-test file under
   a name that is no test name (`page.e2e.ts`). The run is then red. It names each file it did not compare, and each new test it
-  had found and not judged, but for the cases of the next line. A higher limit is the way through. #847's second pull
-  request is to compare fewer files.
-- **What a run says when time runs out is not right in every case** (#847). The run is red in each of these. Each one stays
-  until #847's second pull request.
+  had found and not judged, but for the cases of the next line. A higher limit is the way through. A way to compare fewer
+  files was built and dropped (D-057).
+- **What a run says when time runs out is not right in every case** (#847). The run is red in each of these. None
+  has a fix yet. A higher limit, so that the run ends in time, is the way through.
   - **A process left running.** §3.5 says that the run names each file not compared and each new test. When time ends
     inside a test that started a process outside the runner's group, the test never stops it. The run then ends on exit 2, and
     prints "{n} processes this check started were still running and were stopped" in place of the names. It does not say that
@@ -1727,7 +1727,7 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    `ci/checks/meta/mt1-tests-can-fail.mjs`, and one comment in `ci/checks/lib/mutation-base.mjs`; the fixture named in
    Acceptance, and `uncompared` in every recorded run,
    `ci/fixtures/mt1-green` among them; and "Out of time" in `BOOTSTRAP.md`. The order of a run stays, and the same test files
-   are compared. Comparing fewer is #847's second pull request, which loosens a check and waits for the owner's word.
+   are compared. Comparing fewer was built after it and dropped (D-057).
 
 ## Out of scope
 
