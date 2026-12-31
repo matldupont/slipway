@@ -1072,8 +1072,9 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   a name that is no test name (`page.e2e.ts`). The run is then red. It names each file it did not compare, and each new test it
   had found and not judged, but for the cases of the next line. A higher limit is the way through. A way to compare fewer
   files was built and dropped (D-057).
-- **What a run says when time runs out is not right in every case** (#847). The run is red in each of these. None
-  has a fix yet. A higher limit, so that the run ends in time, is the way through.
+- **What a run says when time runs out is not right in every case** (#889). The run is red in each of these. None
+  has a fix yet: #889 is where they get fixed. A higher limit, so that the run ends in time, is the way through. A
+  limit of 7200 can't go higher: there, split the pull request.
   - **A process left running.** §3.5 says that the run names each file not compared and each new test. When time ends
     inside a test that started a process outside the runner's group, the test never stops it. The run then ends on exit 2, and
     prints "{n} processes this check started were still running and were stopped" in place of the names. It does not say that
