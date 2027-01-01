@@ -38,7 +38,8 @@ set -f # the globs below are git's, never the shell's
 hook=$1
 p=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
 d=$p
-g() { git -C "$d" --no-replace-objects -c core.quotepath=on "$@"; }
+# A commit's parents are read from the commit: no replace ref, and a graft file that cannot exist, so git reads none.
+g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.quotepath=on "$@"; }
 # The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
 addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
 # A folder's top and its repository's common dir, as absolute paths git has resolved; empty when git cannot say. A git
@@ -163,13 +164,16 @@ run() {
   exit 0
 }
 
-# The gate paths as pathspecs, from the base's settings (one list); a rule outside the repository (/tmp, ~/) is skipped.
-globs=$(g cat-file blob "$base:process/harness/settings.json" | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p')
+# The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
+# against a later commit adds that commit's own, and one with none to read is no listing.
+paths() { g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p'; }
+globs=$(paths "$base") own=$globs
 [ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
 # The listing, against the commit $1 (D-060 runs it up to three times): the changed gate files in `changed`, the links among them in
 # `links`, the names git has to quote in `odd`, and every untracked file in `others`.
 list() {
 against=$1
+[ "$against" = "$base" ] || { globs=$(paths "$against") && [ -n "$globs" ] && globs=$own$nl$globs; } || { $lf 'no gate paths to read'; return 1; }
 set --
 for glob in $globs '**/package.json' '**/.gitmodules' '**/.gitattributes'; do
   # Owner-only but not gate code (#163): prose (.md) and slipway's own sync tooling. The base's `**/.claude/**` rule is
@@ -270,32 +274,23 @@ settle 'the base pinned for this session'; keep 'the base pinned for this sessio
 # local origin/HEAD names, and the remote's address is the one SessionStart pinned (no network call), the listing runs
 # against M, the newest first parent of O that HEAD contains and the pin leads to, then against O. Each stands whole, so
 # a mix of two commits' gate files is never believed; untracked files are in all. What git cannot answer adds none.
-u= M= ends=
+u= M= O=
 [ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
-if [ -n "$u" ] && [ "$(addr)" = "$u" ] && O=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
-  [ "$O" != "$base" ] && g merge-base --is-ancestor "$base" "$O" 2>/dev/null; then
+[ -n "$u" ] && [ "$(addr)" = "$u" ] && O=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
+  g merge-base --is-ancestor "$base" "$O" 2>/dev/null || O=
+if [ -n "$O" ] && [ "$O" != "$base" ]; then
   lf=:
   # Every parent of HEAD is left out, so the last commit printed is the oldest HEAD lacks, and its first parent is M.
-  if on=$(g rev-list --first-parent "$O" ^HEAD 2>/dev/null); then
+  if on=$(g rev-list --first-parent "$O" ^HEAD -- 2>/dev/null); then
     on=$(printf '%s\n' "$on" | sed -n '$p') M=$O
     [ -z "$on" ] || M=$(g rev-parse -q --verify "$on^1^{commit}")
-    [ -n "$M" ] && g merge-base --is-ancestor "$base" "$M" 2>/dev/null && g merge-base --is-ancestor "$M" HEAD 2>/dev/null || M=
+    [ -n "$M" ] && g merge-base --is-ancestor "$base" "$M" 2>/dev/null || M=
   fi
   if [ -n "$M" ] && [ "$M" != "$base" ] && list "$M"; then
     w="commit $(g rev-parse --short "$M"), the newest on the default branch that this checkout contains"
     settle "$w"; keep "$w"
   fi
-  if [ "$M" != "$O" ] && list "$O"; then
-    settle "commit $(g rev-parse --short "$O"), which origin/HEAD names"
-    # A merge takes O's copy of each file the checkout left as the merge base has it, but leaves a submodule's checkout
-    # behind. So the block says merging ends the hold only when every gate file that differs from O is tracked,
-    # committed, unchanged since the one merge base, and not a link.
-    since() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$1" --; }
-    [ -z "$links" ] && b=$(g merge-base --all "$O" HEAD 2>/dev/null) && case "$b" in *"$nl"*) false ;; esac &&
-      own=$(since "$b") && own=$own$nl$(since HEAD) &&
-      own=$(printf '%s\n/\n%s\n%s\n%s\n' "$changed$nl$odd" "$own" "$others" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { o[$0] = 1; next } $0 != "" && ($0 in o)') &&
-      [ -z "$own" ] && ends=1
-  fi
+  [ "$M" != "$O" ] && list "$O" && settle "commit $(g rev-parse --short "$O"), which origin/HEAD names"
 fi
 changed=$c1 links=$l1 odd=$o1; sign
 
@@ -313,16 +308,16 @@ if [ "$hook" = trust-gates ]; then
   # A new file each time, never written through a link put where the record goes.
   (umask 077 && rm -f "$state/yes" && set -C && printf '%s\n' "$fp" >"$state/yes") 2>/dev/null || fail 'the yes could not be written'
   n=$(printf '%s\n' "$changed" | sed -n '$=')
-  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. They were compared with %s. The hooks run again in this session until one of them changes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files that differ from %s (%s). The hooks run again in this session; any further change to a gate file needs a new yes."}}\n' "$n" "$(names "$changed")" "$from" "$from" "$(names "$changed")"
+  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. They were compared with %s. The hooks run again in this session. A later change to a gate file can need a new yes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files that differ from %s (%s). The hooks run again in this session; any further change to a gate file needs a new yes."}}\n' "$n" "$(names "$changed")" "$from" "$from" "$(names "$changed")"
   exit 0
 fi
 
-why="gate files in this checkout differ from $from, so their code has not run${ends:+. Merging origin/HEAD ends the hold}"
+why="gate files in this checkout differ from $from, so their code has not run"
 [ -n "$changed" ] && why="$why. Gate files: $(names "$changed")"
 [ -n "$odd" ] && why="$why. Non-ASCII names; on a Mac one may stand in for a gate path like node_modules/: $(names "$odd")"
 if [ -n "$never" ]; then
   why="$why. Ask the owner about them; no yes can cover $never, so once they say yes, run pnpm verify:fast yourself and report its result"
 else
-  why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. Once they are merged and fetched, a new session pins them. In this one the hooks also run once every gate file matches one commit: the pinned base, the newest on the default branch that this checkout contains, or the one origin/HEAD names"
+  why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. Once they are merged and fetched, a new session pins them${O:+. In this one the hooks also run once every gate file matches one commit: the pinned base, the newest on the default branch that this checkout contains, or the one origin/HEAD names}"
 fi
 held "$why"

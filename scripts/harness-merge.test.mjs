@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { TRUST, T, SID, origin, work, git, put, run, BASE, start, unpin, clean, say, commit, pinTo, id, allRun, held, head, fetched, save, at, merge, merged, main, short } from './harness-fixture.mjs';
 
-const MERGE = /Merging origin\/HEAD ends the hold/;
+const RELIEF = /In this one the hooks also run once every gate file matches one commit/;
 const VERIFY = { 'ci/verify.mjs': '// reviewed on main\n' };
 const PKG = { 'package.json': '{ "scripts": { "verify": "node ci/verify.mjs --main" } }\n' };
 const MINE = { 'ci/mine.mjs': '// the session\'s own gate file\n' };
@@ -61,7 +61,7 @@ test('#728: no origin/HEAD, one the pin does not lead to, another address or non
   clean();
   merged(() => {
     rmSync(join(T, '.claude/slipway/sessions', SID, 'url'));
-    held('no address pinned');
+    assert.doesNotMatch(held('no address pinned'), RELIEF, 'the block promises a comparison this session cannot have');
   });
 });
 
@@ -122,7 +122,7 @@ test('#728: a mix of the pin\'s gate files and origin/HEAD\'s is never believed'
     git('-C', work, 'checkout', '-q', BASE, '--', 'package.json'); // the pin's package.json beside main's ci/verify.mjs
     const reason = held('the pin\'s package.json beside origin/HEAD\'s ci/verify.mjs', /Gate files: package\.json \./);
     assert.ok(reason.includes(short(O)), 'the block does not name the commit compared with');
-    assert.doesNotMatch(reason, MERGE, 'the block says to merge a commit already merged');
+    assert.doesNotMatch(reason, /ends the hold/, 'the block promises what a merge may not do');
     const yes = JSON.parse(run(TRUST, say('trust gates')).out);
     assert.match(yes.hookSpecificOutput.additionalContext, /the gate files that differ from commit .* \(package\.json \)/);
     assert.ok(yes.systemMessage.includes(short(O)), 'the yes the owner sees does not name the commit compared with');
@@ -138,7 +138,7 @@ test('#734: main moves on past the commit the checkout is at, by a fetch alone: 
     const reason = held('a gate file that differs from the commit the checkout is at', /Gate files: ci\/verify\.mjs \./);
     assert.ok(reason.includes(short(H)), 'the block does not name the commit compared with');
     assert.doesNotMatch(reason, /this checkout chang/);
-    assert.doesNotMatch(reason, MERGE);
+    assert.match(reason, RELIEF);
   });
 });
 
@@ -196,60 +196,6 @@ test('#734: a merge in progress, and a landed gate file with nothing else moved,
   });
 });
 
-test('#734: the block says a merge ends the hold only when it does', () => {
-  main([{ ...MINE, ...VERIFY }], (O) => {
-    at(BASE);
-    save(MINE, 'the session\'s gate file');
-    assert.match(held('landed beside another, with no yes', /Gate files: ci\/mine\.mjs \./), MERGE);
-    merge(O);
-    allRun('the merge the block advised');
-  });
-  // The session put back what main took from it, so a merge keeps main's other gate file out.
-  main([{ 'src/app.ts': 'export const on = "main";\n' }], (H) => {
-    at(BASE, 'side');
-    save(VERIFY, 'landed through a merge');
-    at(H, 'main-next');
-    merge('--no-ff', 'side');
-    const O = save(MINE, 'main moves on');
-    fetched(O);
-    at('side');
-    save({ ...MINE, 'ci/verify.mjs': '// the gate\n' }, 'the gate file put back');
-    assert.doesNotMatch(held('a landed gate file put back', /Gate files: ci\/mine\.mjs \./), MERGE);
-    merge(O);
-    held('the merge keeps the file put back', /Gate files: ci\/verify\.mjs \./);
-  });
-  // Each side merged the other: two merge bases, so the block does not say what a merge would give.
-  main([VERIFY], (D) => {
-    at(BASE);
-    const C = save(MINE, 'the session\'s gate file');
-    merge(D);
-    at(D, 'main-next');
-    merge(C);
-    fetched(save(PKG, 'main moves on'));
-    at('worker');
-    assert.equal(git('-C', work, 'merge-base', '--all', 'HEAD', 'origin/HEAD').split('\n').length, 2, 'the history has one merge base');
-    assert.doesNotMatch(held('two merge bases', /Gate files: ci\/mine\.mjs \./), MERGE);
-  });
-});
-
-test('#734: the block does not advise a merge over a moved submodule: the merge leaves its checkout behind', () => {
-  const sub = join(work, 'vend/x');
-  const moved = (c, files) => (git('-C', work, 'update-index', '--add', '--cacheinfo', `160000,${c},vend/x`), save(files, 'main moves the submodule'));
-  main([VERIFY], (V) => {
-    git('init', '-q', sub);
-    const [one, two] = ['one', 'two'].map((m) => (git('-C', sub, ...id, 'commit', '-q', '--allow-empty', '-m', m), git('-C', sub, 'rev-parse', 'HEAD')));
-    git('-C', sub, 'checkout', '-q', one);
-    at(V, 'main-next');
-    const H = moved(one, PKG);
-    fetched(moved(two, MINE));
-    at(H);
-    save(MINE, 'the session\'s gate file');
-    assert.doesNotMatch(held('the submodule moved on main', /Gate files: ci\/mine\.mjs \./), MERGE);
-    merge('main-next');
-    held('the submodule\'s checkout, left behind by the merge', /Gate files: vend\/x \./);
-  });
-});
-
 test('#734: a yes over two gate files, one of them landed: it holds when nothing else moved, and a new one is asked when another gate file did', () => {
   const both = { ...MINE, 'ci/other.mjs': '// the session\'s second\n' };
   const yes = (then) => (O) => {
@@ -295,6 +241,38 @@ test('#734: a shallow clone is believed only as far back as git can follow', () 
       held('the history stops after the pin');
     } finally {
       rmSync(shallow, { force: true });
+    }
+  });
+});
+
+test('#734: a gate path main added after the pin counts against main\'s commits', () => {
+  const settings = readFileSync(join(work, 'process/harness/settings.json'), 'utf8');
+  const added = settings.replace(/^( *)"Edit\(/m, '$1"Edit(**/tools/**)",\n$1"Edit(');
+  assert.notEqual(added, settings);
+  main([{ 'process/harness/settings.json': added }, VERIFY], (H) => {
+    at(H);
+    allRun('the commit that added the path');
+    put('tools/build.mjs', '// the session\'s own\n');
+    held('a file on the new gate path', /Gate files: tools\/build\.mjs \./);
+  });
+  main([{ 'process/harness/settings.json': '{}\n' }], (H) => {
+    at(H);
+    held('a commit with no gate paths to read');
+  });
+});
+
+test('#734: a file named HEAD, or a graft file, does not change which commit is believed', () => {
+  main([{ ...VERIFY, HEAD: 'inert\n' }, PKG], (H, O) => {
+    at(H);
+    allRun('a file named HEAD');
+    const grafts = join(work, '.git/info/grafts');
+    at(BASE);
+    const own = save({ 'ci/verify.mjs': '// the session\'s own\n' }, 'the session\'s gate file');
+    try {
+      writeFileSync(grafts, `${O} ${own}\n`);
+      held('a commit that is not main\'s', /Gate files: ci\/verify\.mjs \./);
+    } finally {
+      rmSync(grafts, { force: true });
     }
   });
 });

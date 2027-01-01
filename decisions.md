@@ -1819,13 +1819,14 @@ file that differs from it.
   answer.
 - **The same listing, run up to three times, and never a mix.** Each listing stands whole: every gate file must match
   that one commit. So a mix of two commits' gate files is never believed. Untracked files always count. Names never go
-  back to git. The second and third run only when the one before found something. A block reports the second listing,
+  back to git. The second and third run only when the one before found something, and they count the pin's gate paths and
+  the compared commit's own. A block reports the second listing,
   or the pin's when there is no second, and a yes records the one reported.
 - **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers its files by name and content,
   beside whichever of the three commits the other gate files match. It covers them together. When only some of them
   land and the merge brings another gate-file change, a new yes is needed.
-- **When the block says a merge ends the hold.** Only when every gate file that differs from `origin/HEAD`'s commit is
-  tracked, committed, unchanged since the one merge base, and not a link.
+- **The block never says that a merge ends the hold.** A rename, an ignore rule or a submodule can keep it. The block says
+  which commits the gate files may match instead.
 - **The no-pin decision's comparison is out of date (D-034).** It says a pinned session's moved `origin/HEAD` "counts
   only for a later session". Now it also counts at the next stop, for the gate files it matches.
 
@@ -1846,6 +1847,10 @@ commit, so a project that lands every pull request that way has none.
 
 A session is believed at the newest such commit its checkout contains. A gate-file change the default branch later
 took back stays believed until the session merges the default branch, as the pin's copy always has.
+
+Known limitation: when someone runs `git pull` on the default branch and pushes the merge it makes, the commits the
+branch stood at before can leave its own line. A fetch then holds a checkout at one of them, until it merges the
+default branch.
 
 Declined: checking the ref against the remote with `git ls-remote`, a network call at a stop and a block when offline.
 Declined too: re-pinning the base, a second writer of the pin, which today only a session's first start writes.
