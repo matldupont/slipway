@@ -1799,23 +1799,33 @@ builds one reader of imports for all three.
 ## D-060 — A gate file that matches the local `origin/HEAD` is not the session's change *(decided 2026-12-05)*
 
 The owner, 2026-12-05, in #728. A long-running worker that merged the default branch, with a gate-file change already
-reviewed and merged there, had its hooks held for the rest of the session. Now, once any gate file the session changed
-matches the commit the local `origin/HEAD` names, the gate files are compared with that commit in place of the pin, and
-every one must match it.
+reviewed and merged there, had its hooks held for the rest of the session. Now gate files that match the default
+branch's own commit are not the session's change.
 
-- **This loosens #145, inside that bound.** It holds only when the pin is an ancestor of that commit, and when
+Amended 2027-01-01 (#734): a fetch alone no longer holds the hooks. The gate files are compared with up to three
+commits, each on its own. The hooks run when every gate file matches one of them, or when the owner's yes covers every
+file that differs from it.
+
+1. The pin.
+2. The newest commit on the default branch's own line that the checkout contains. That line is the first parents of the
+   commit the local `origin/HEAD` names.
+3. The commit the local `origin/HEAD` names.
+
+- **This loosens #145, inside that bound.** The second and third count only when the pin is an ancestor of them, and when
   `git ls-remote --get-url origin` gives the address SessionStart pinned beside the base, as a hash. Neither makes a
   network call.
 - **Fails closed.** Each of these leaves every gate file that differs from the pin counted, as before: no
   `origin/HEAD`, a commit the pin does not lead to, another address, or no address pinned. So does anything git cannot
   answer.
-- **The same listing, run twice, and never a mix.** The guard lists the gate files that differ from the pin, then lists
-  them again against that commit. When the second list drops a name of the first, it stands whole: every gate file must
-  then match that commit. Otherwise the first list stands. So a mix of the pin's gate files and that commit's is never
-  believed. Untracked files always count. Names never go back to git. The second pass runs only when the first found
-  something.
-- **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers the files still counted, so a
-  yes given before such a merge still holds after it.
+- **The same listing, run up to three times, and never a mix.** Each listing stands whole: every gate file must match
+  that one commit. So a mix of two commits' gate files is never believed. Untracked files always count. Names never go
+  back to git. The second and third run only when the one before found something. A block reports the second listing,
+  or the pin's when there is no second, and a yes records the one reported.
+- **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers its files by name and content,
+  beside whichever of the three commits the other gate files match. It covers them together. When only some of them
+  land and the merge brings another gate-file change, a new yes is needed.
+- **The block says a merge ends the hold only when it does.** It compares what differs from `origin/HEAD`'s commit with
+  what the checkout changed since the merge base. With two merge bases it says nothing about a merge.
 - **The no-pin decision's comparison is out of date (D-034).** It says a pinned session's moved `origin/HEAD` "counts
   only for a later session". Now it also counts at the next stop, for the gate files it matches.
 
@@ -1828,9 +1838,14 @@ itself (`process/harness/README.md`, the agent's shell and the record).
 Known limitation: a session pins an address only once this change is on its project's default branch, through a sync.
 An older session gets no relief.
 
-Known limitation: a fetch alone can hold the hooks. A gate file the session changed may land on the default branch
-unchanged beside another gate-file change. The session's gate files are then compared with that commit, and the other
-file is still the pin's. Merging the default branch ends the hold (#734).
+Known limitation: the guard believes every commit on the default branch's own line from the pin onward (the first
+parents of the commit `origin/HEAD` names), not only the commits the branch stood at. When one update adds several
+commits to that line (a rebase merge, a fast-forward merge, a direct push of several commits), the commits in
+between are believed too, and CI may never have run on one of them. A merge commit or a squash merge adds one
+commit, so a project that lands every pull request that way has none.
+
+A session is believed at the newest such commit its checkout contains. A gate-file change the default branch later
+took back stays believed until the session merges the default branch, as the pin's copy always has.
 
 Declined: checking the ref against the remote with `git ls-remote`, a network call at a stop and a block when offline.
 Declined too: re-pinning the base, a second writer of the pin, which today only a session's first start writes.
