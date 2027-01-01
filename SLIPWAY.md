@@ -384,6 +384,10 @@ and 4 were not fully scored.
   2026-10-06; the mechanism is #176, #217, #241, #254). A
   feature doc is marked shipped whole even when one section still owes a check (#284, open).
 
+**The second milestone close.** 2026-12-23, on `use-slipway@0.1.13` (the owner's account, 2026-12-31). It was the first
+real run of the consolidation step, whose two counts were read to the owner (#423). The project it ran on had no GitHub
+milestone. The close did not change the PRD, and the milestone closed before its appetite ended.
+
 **Other first uses.**
 
 - `verify` on a real web app: green on the bootstrap PR, and red on a probe PR with a failing test (BOOTSTRAP §3
@@ -409,9 +413,9 @@ BOOTSTRAP §3 probe that will first exercise it. A line about a private reposito
   Verified against: 21929fe 2026-10-07
 - A milestone close that is not the first one's path: a milestone ended as killed, or extended or cut when the
   appetite is over and the gate is not green; a project with a GitHub milestone, where the close lists its open
-  issues, moves them and closes it; a close that changes the PRD. The one real close took none of these. No §3
+  issues, moves them and closes it; a close that changes the PRD. The two real closes took none of these. No §3
   probe covers it; the next real close that takes one is its first test.
-  Verified against: 21929fe 2026-10-07
+  Verified against: f8e126c2 2027-01-01
 - `AGENT.md` against the shipped intake and ticket skills on a real project: slipway's own `AGENT.md` is the
   template. The third real sync filled the project's new skill settings in from the repo without asking (#43),
   but this repository holds no record of the skills' runs there. Probe 11.

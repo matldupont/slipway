@@ -639,6 +639,14 @@ Amended 2026-12-16 (#782; decided by decision-defaults §1 and §5; not the owne
 milestones hold, and `MS1` fails above that count (none with no key) and on any such line in a shaping or active
 milestone. Below it, and in a killed milestone, which is not counted, the line is a warning. `new-project` writes 0.
 
+Amended 2026-12-31 (#423, the owner's answer on the first result). The first milestone built with Fit has closed in a
+real project, and the two counts its consolidation step printed were read to the owner. The result was given to the
+owner and is not recorded here. The owner's answer: the check (F2) and the sync count stay as built. Fit is written
+when a feature is shaped, and a second copy can be written later, in the build; F2 holds only that a Fit is filled, and
+the cold review's question (L-70) reads only what the Fit names. The review is also to ask what a diff builds or
+calculates again that no Fit names: that is #890. The condition of 2026-10-13 was on the first real result, and this
+answer settles it. The counts are still printed at every close.
+
 ## D-037 — A pull request's new tests must each fail on a change to the code; slipway's own mutator checks it, within 5 minutes *(decided 2026-10-08)*
 
 Amends: F-13
