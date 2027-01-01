@@ -1824,8 +1824,8 @@ file that differs from it.
 - **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers its files by name and content,
   beside whichever of the three commits the other gate files match. It covers them together. When only some of them
   land and the merge brings another gate-file change, a new yes is needed.
-- **The block says a merge ends the hold only when it does.** It compares what differs from `origin/HEAD`'s commit with
-  what the checkout changed since the merge base. With two merge bases it says nothing about a merge.
+- **When the block says a merge ends the hold.** Only when every gate file that differs from `origin/HEAD`'s commit is
+  tracked, committed, unchanged since the one merge base, and not a link.
 - **The no-pin decision's comparison is out of date (D-034).** It says a pinned session's moved `origin/HEAD` "counts
   only for a later session". Now it also counts at the next stop, for the gate files it matches.
 

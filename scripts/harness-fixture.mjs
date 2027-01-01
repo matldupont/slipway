@@ -257,5 +257,22 @@ export const main = (steps, then) => {
   }
 };
 export const short = (c) => c.slice(0, 7);
+// #728: main moves on to O with a reviewed gate-file change, and the session's branch, cut from the pin, merges it.
+export const merged = (then, { onMain = () => put('ci/verify.mjs', '// reviewed on main\n'), paths = ['ci/verify.mjs'], merge = true } = {}) => {
+  at(BASE, 'main-next');
+  onMain();
+  git('-C', work, 'add', '-A', '--', ...paths);
+  commit('O, reviewed and merged on main');
+  const O = head();
+  fetched(O);
+  at(BASE);
+  save({ 'src/app.ts': 'export const mine = 1;\n' }, 'the worker\'s own change');
+  if (merge) git('-C', work, ...id, 'merge', '-q', '--no-edit', 'main-next');
+  try {
+    then(O);
+  } finally {
+    back();
+  }
+};
 
 test.after(() => rmSync(T, { recursive: true, force: true }));

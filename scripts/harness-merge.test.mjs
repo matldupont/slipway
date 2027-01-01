@@ -9,31 +9,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { TRUST, T, SID, origin, work, git, put, run, BASE, start, unpin, clean, say, commit, pinTo, id, allRun, held, head, fetched, back, save, at, merge, main, short } from './harness-fixture.mjs';
+import { TRUST, T, SID, origin, work, git, put, run, BASE, start, unpin, clean, say, commit, pinTo, id, allRun, held, head, fetched, save, at, merge, merged, main, short } from './harness-fixture.mjs';
 
 const MERGE = /Merging origin\/HEAD ends the hold/;
 const VERIFY = { 'ci/verify.mjs': '// reviewed on main\n' };
 const PKG = { 'package.json': '{ "scripts": { "verify": "node ci/verify.mjs --main" } }\n' };
 const MINE = { 'ci/mine.mjs': '// the session\'s own gate file\n' };
 const trust = () => JSON.parse(run(TRUST, say('trust gates')).out);
-
-// #728: main moves on to O with a reviewed gate-file change, and the session's branch, cut from the pin, merges it.
-const merged = (then, { onMain = () => put('ci/verify.mjs', '// reviewed on main\n'), paths = ['ci/verify.mjs'], merge = true } = {}) => {
-  at(BASE, 'main-next');
-  onMain();
-  git('-C', work, 'add', '-A', '--', ...paths);
-  commit('O, reviewed and merged on main');
-  const O = head();
-  fetched(O);
-  at(BASE);
-  save({ 'src/app.ts': 'export const mine = 1;\n' }, 'the worker\'s own change');
-  if (merge) git('-C', work, ...id, 'merge', '-q', '--no-edit', 'main-next');
-  try {
-    then(O);
-  } finally {
-    back();
-  }
-};
 
 test('#728: a merge of main that brings a reviewed gate-file change leaves the hooks running; a gate file that differs from both the pin and main still holds them', () => {
   clean();
@@ -247,6 +229,24 @@ test('#734: the block says a merge ends the hold only when it does', () => {
     at('worker');
     assert.equal(git('-C', work, 'merge-base', '--all', 'HEAD', 'origin/HEAD').split('\n').length, 2, 'the history has one merge base');
     assert.doesNotMatch(held('two merge bases', /Gate files: ci\/mine\.mjs \./), MERGE);
+  });
+});
+
+test('#734: the block does not advise a merge over a moved submodule: the merge leaves its checkout behind', () => {
+  const sub = join(work, 'vend/x');
+  const moved = (c, files) => (git('-C', work, 'update-index', '--add', '--cacheinfo', `160000,${c},vend/x`), save(files, 'main moves the submodule'));
+  main([VERIFY], (V) => {
+    git('init', '-q', sub);
+    const [one, two] = ['one', 'two'].map((m) => (git('-C', sub, ...id, 'commit', '-q', '--allow-empty', '-m', m), git('-C', sub, 'rev-parse', 'HEAD')));
+    git('-C', sub, 'checkout', '-q', one);
+    at(V, 'main-next');
+    const H = moved(one, PKG);
+    fetched(moved(two, MINE));
+    at(H);
+    save(MINE, 'the session\'s gate file');
+    assert.doesNotMatch(held('the submodule moved on main', /Gate files: ci\/mine\.mjs \./), MERGE);
+    merge('main-next');
+    held('the submodule\'s checkout, left behind by the merge', /Gate files: vend\/x \./);
   });
 });
 

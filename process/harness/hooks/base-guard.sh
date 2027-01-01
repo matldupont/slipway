@@ -287,10 +287,11 @@ if [ -n "$u" ] && [ "$(addr)" = "$u" ] && O=$(g rev-parse -q --verify 'refs/remo
   fi
   if [ "$M" != "$O" ] && list "$O"; then
     settle "commit $(g rev-parse --short "$O"), which origin/HEAD names"
-    # A merge takes O's copy of each file the checkout left as the one merge base has it. So merging ends the hold when
-    # every gate file that differs from O is tracked, committed and the merge base's.
+    # A merge takes O's copy of each file the checkout left as the merge base has it, but leaves a submodule's checkout
+    # behind. So the block says merging ends the hold only when every gate file that differs from O is tracked,
+    # committed, unchanged since the one merge base, and not a link.
     since() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$1" --; }
-    b=$(g merge-base --all "$O" HEAD 2>/dev/null) && case "$b" in *"$nl"*) false ;; esac &&
+    [ -z "$links" ] && b=$(g merge-base --all "$O" HEAD 2>/dev/null) && case "$b" in *"$nl"*) false ;; esac &&
       own=$(since "$b") && own=$own$nl$(since HEAD) &&
       own=$(printf '%s\n/\n%s\n%s\n%s\n' "$changed$nl$odd" "$own" "$others" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { o[$0] = 1; next } $0 != "" && ($0 in o)') &&
       [ -z "$own" ] && ends=1
