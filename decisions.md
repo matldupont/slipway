@@ -1849,8 +1849,8 @@ A session is believed at the newest such commit its checkout contains. A gate-fi
 took back stays believed until the session merges the default branch, as the pin's copy always has.
 
 Known limitation: when someone runs `git pull` on the default branch and pushes the merge it makes, the commits the
-branch stood at before can leave its own line. A fetch then holds a checkout at one of them, until it merges the
-default branch.
+branch stood at before can leave its own line. A fetch can then hold a checkout at one of them, until it merges the
+default branch. Commits dated earlier than the default-branch commits they build on can do the same.
 
 Declined: checking the ref against the remote with `git ls-remote`, a network call at a stop and a block when offline.
 Declined too: re-pinning the base, a second writer of the pin, which today only a session's first start writes.
