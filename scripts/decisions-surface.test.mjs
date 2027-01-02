@@ -435,7 +435,7 @@ test('a malformed Starts: line is named by K1 as malformed and by DC1 as unreada
   const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'ci');
   const run = (check) => spawnSync(process.execPath, [join(dir, 'checks', 'meta', check), join(dir, 'fixtures', 'known-bad', 'k1', 'test-bad-target')], { encoding: 'utf8' });
   const flat = (s) => s.replace(/\s+/g, ' ');
-  assert.match(flat(run('k1-frame.mjs').stdout), /M1\.20#risk\/test-target: .*PD-1's Starts: line on decisions\.md line 9 is malformed/);
-  assert.match(flat(run('dc1-decisions.mjs').stdout), /decision\/starts\/PD-1: A decision has a Starts: line \(line 9\) that cannot be read/);
+  assert.match(flat(run('k1-frame.mjs').stdout), /PD-1's Starts: line on decisions\.md line 9 is malformed, so it is not read: the form is "Starts: M1\.20 · RISK-n, RISK-n", with nothing else on the line K1 · M1\.20#risk\/test-target/);
+  assert.match(flat(run('dc1-decisions.mjs').stdout), /Warning: A decision has a Starts: line \(line 9\) that cannot be read, so it starts no test milestone\. .*DC1 · decisions\.md#decision\/starts\/PD-1/);
 });
 
