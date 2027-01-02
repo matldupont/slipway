@@ -8,13 +8,15 @@
 # SessionStart path.
 # It runs the working tree's <hook> only when no gate file counts as changed, or the owner's own message has said yes
 # to exactly these gate files. Otherwise that hook does not run: the Stop hook blocks once to say so, SessionStart says
-# so, the advisory hooks stay quiet. A gate file counts when it differs from the pinned commit; once one the checkout
-# changed matches the commit the local origin/HEAD names, when it differs from that commit instead (D-060, #728, below),
-# believed only when the pin leads to it and `git ls-remote --get-url origin` hashes to the pinned `url`.
-# Gate files: the base's own ask-level edit globs (settings.json, #133) but its owner-only prose and tooling, every
-# package.json, everything under a .claude folder but its skills (#173), a skill folder that is a plugin (#373),
-# .gitmodules and .gitattributes, matched ignoring case, and each gate folder itself (`node_modules`, `.claude`), so
-# a link in its place counts (#148).
+# so, the advisory hooks stay quiet. The gate files are compared with up to three commits, each alone: the pin, the
+# newest commit of the default branch the checkout contains, and the one the local origin/HEAD names. All of them must
+# match one, or the yes cover what differs from it (D-060, #728, #734, below). The last two are believed only when the
+# pin leads to them and `git ls-remote --get-url origin` hashes to the pinned `url`.
+# Gate files: the base's own ask-level edit globs (settings.json, #133) but not its owner-only prose, reviews and sync
+# tooling, nor a rule that starts with / or ~. These count too: every package.json, everything under a .claude folder
+# but its skills (#173), a skill folder that is a plugin (#373), .gitmodules and .gitattributes, matched ignoring case,
+# and each gate folder itself (`node_modules`, `.claude`), so a link in its place counts (#148). A comparison with a
+# later commit adds that commit's own globs (D-060).
 # A changed or untracked name git has to quote (non-ASCII, a quote, a control character) counts too: a Mac disk
 # may open `node_moduleſ` as `node_modules`. So does a symlink or a submodule link added, removed or changed at
 # any path: the folder it stands for may hold gate files no pattern can name.
@@ -37,7 +39,10 @@ set -f # the globs below are git's, never the shell's
 hook=$1
 p=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
 d=$p
-g() { git -C "$d" --no-replace-objects -c core.quotepath=on "$@"; }
+# Git is told not to read a replace ref, a graft file (the one named here cannot exist) or the commit-graph file, each
+# of which can give a commit other parents. Whoever can write inside .git has other ways, and can change what the guard
+# reads, its own code included (D-060).
+g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.commitGraph=false -c core.quotepath=on "$@"; }
 # The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
 addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
 # A folder's top and its repository's common dir, as absolute paths git has resolved; empty when git cannot say. A git
@@ -162,13 +167,16 @@ run() {
   exit 0
 }
 
-# The gate paths as pathspecs, from the base's settings (one list); a rule outside the repository (/tmp, ~/) is skipped.
-globs=$(g cat-file blob "$base:process/harness/settings.json" | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p')
+# The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
+# against a later commit adds that commit's own, and one with none to read is no listing.
+paths() { g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p'; }
+globs=$(paths "$base") own=$globs
 [ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
-# The listing, against the commit $1 (D-060 runs it twice): the changed gate files in `changed`, the links among them in
+# The listing, against the commit $1 (D-060 runs it up to three times): the changed gate files in `changed`, the links among them in
 # `links`, the names git has to quote in `odd`, and every untracked file in `others`.
 list() {
 against=$1
+[ "$against" = "$base" ] || { globs=$(paths "$against") && [ -n "$globs" ] && globs=$own$nl$globs; } || { $lf 'no gate paths to read'; return 1; }
 set --
 for glob in $globs '**/package.json' '**/.gitmodules' '**/.gitattributes'; do
   # Owner-only but not gate code (#163): prose (.md) and slipway's own sync tooling. The base's `**/.claude/**` rule is
@@ -215,43 +223,11 @@ links=$(printf '%s\n' "$raw" | grep -E '^:(120000|160000) |^:[0-7]+ (120000|1600
 changed=$(printf '%s\n%s\n' "$changed" "$links" | sed '/^$/d' | grep -v '^"' | LC_ALL=C sort -u)
 odd=$(printf '%s\n%s\n' "$all" "$others" | grep '^"' | sort -u)
 }
-lf=fail; list "$base"
-# D-060 (#728): gate files that match the commit the local origin/HEAD names were reviewed and merged there. When the
-# pin leads to that commit and the remote's address is the one SessionStart pinned (no network call), the listing runs
-# again against it. If it drops a name of the first, the second listing stands whole, so a mix of the pin's and that
-# commit's gate files is never believed; untracked files are in both. Anything else leaves the first listing.
-u= vs=
-[ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
-if [ -n "$changed$odd" ] && [ -n "$u" ] && [ "$(addr)" = "$u" ] && merged=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
-  [ "$merged" != "$base" ] && g merge-base --is-ancestor "$base" "$merged" 2>/dev/null; then
-  gone() { printf '%s\n/\n%s\n' "$2" "$1" | LC_ALL=C awk '$0 == "/" { two = 1; next } !two { in2[$0] = 1; next } $0 != "" && !($0 in in2)'; }
-  c1=$changed l1=$links o1=$odd lf=:
-  list "$merged" && g2=$(gone "$c1$nl$l1$nl$o1" "$changed$nl$links$nl$odd") && [ -n "$g2" ] && vs=1 || { changed=$c1 links=$l1 odd=$o1; }
-fi
-if [ -z "$changed" ] && [ -z "$odd" ]; then
-  [ "$hook" = trust-gates ] && fail 'no gate file counts as changed against the base pinned for this session'
-  # A session that changed nothing (#699, D-058): HEAD is the pinned commit and git status reports nothing, so the Stop
-  # hook refreshes STATE.md and ends before the install check, the caches and the gate. A warning from git is a change.
-  if [ "$hook" = stop-verify.sh ] && [ "$(g rev-parse -q --verify 'HEAD^{commit}')" = "$base" ] &&
-    s=$(g --no-optional-locks -c core.fsmonitor=false status --porcelain --untracked-files=all --ignore-submodules=none 2>&1) && [ -z "$s" ]; then
-    CLAUDE_PROJECT_DIR=$d; export CLAUDE_PROJECT_DIR
-    exec sh "$d/process/harness/hooks/$hook" at-base
-  fi
-  run
-fi
-
-# A file name is the branch's text: an octal escape becomes #NNN, and only these characters reach the message.
-# Five names at most, then how many more, so a list padded with harmless names still says it is longer.
-names() {
-  printf '%s\n' "$1" | head -n 5 | sed 's/\\\([0-7][0-7][0-7]\)/#\1/g; s/[^A-Za-z0-9._/@+#-]/?/g' | tr '\n' ' '
-  n=$(printf '%s\n' "$1" | sed -n '$=')
-  [ "$n" -gt 5 ] && printf 'and %s more ' $((n - 5))
-}
-
 # The fingerprint a yes covers (#145): the pinned base, then every changed gate file by name, kind and content. Each
 # name is looked at as a path on disk and hashed by git as a path (--stdin-paths), never as a pathspec or an option.
 # What a hash cannot pin gets no fingerprint, so no yes: a quoted name, a link (its target is outside the list), a
 # folder or a nested repository where a file goes.
+sign() {
 never= fp= kinds=
 if [ -n "$odd" ]; then never='a name git has to quote'
 elif [ -n "$links" ]; then never='a symlink or a submodule link'
@@ -271,29 +247,80 @@ else
     case "${#fp}" in 40|64) ;; *) fp= ;; esac
   fi
 fi
+}
+yes=
+[ -f "$state/yes" ] && [ ! -L "$state/yes" ] && IFS= read -r yes <"$state/yes"
 
-whose='this checkout changes'
-[ -n "$vs" ] && whose='that differ from the commit origin/HEAD names'
+# One listing decides alone, `$1` naming its commit: the hook runs when nothing counts, or when the recorded yes is its
+# fingerprint. Otherwise this returns, and the next listing is asked. `trust gates` asks only whether nothing counts.
+settle() {
+  if [ -n "$changed$odd" ]; then
+    [ "$hook" != trust-gates ] && [ -n "$yes" ] && sign && [ "$yes" = "$fp" ] && run
+    return 0
+  fi
+  [ "$hook" = trust-gates ] && fail "no gate file counts as changed against $1"
+  # A session that changed nothing (#699, D-058): HEAD is the pinned commit and git status reports nothing, so the Stop
+  # hook refreshes STATE.md and ends before the install check, the caches and the gate. A warning from git is a change.
+  if [ "$hook" = stop-verify.sh ] && [ "$(g rev-parse -q --verify 'HEAD^{commit}')" = "$base" ] &&
+    s=$(g --no-optional-locks -c core.fsmonitor=false status --porcelain --untracked-files=all --ignore-submodules=none 2>&1) && [ -z "$s" ]; then
+    CLAUDE_PROJECT_DIR=$d; export CLAUDE_PROJECT_DIR
+    exec sh "$d/process/harness/hooks/$hook" at-base
+  fi
+  run
+}
+# The listing a block reports and a yes records: the last one kept.
+keep() { c1=$changed l1=$links o1=$odd from=$1; }
+
+lf=fail; list "$base"
+settle 'the base pinned for this session'; keep 'the base pinned for this session'
+# D-060 (#728, #734): the default branch's own commits were reviewed and merged. When the pin leads to the commit O the
+# local origin/HEAD names, and the remote's address is the one SessionStart pinned (no network call), the listing runs
+# against M, the newest first parent of O that HEAD contains and the pin leads to, then against O. Each stands whole, so
+# a mix of two commits' gate files is never believed; untracked files are in all. What git cannot answer adds none.
+u= M= O=
+[ -f "$state/url" ] && [ ! -L "$state/url" ] && [ "$(sed -n '$=' "$state/url")" = 1 ] && IFS= read -r u <"$state/url"
+[ -n "$u" ] && [ "$(addr)" = "$u" ] && O=$(g rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}') &&
+  g merge-base --is-ancestor "$base" "$O" 2>/dev/null || O=
+if [ -n "$O" ] && [ "$O" != "$base" ]; then
+  lf=:
+  # Every parent of HEAD is left out, so the last commit printed is the oldest HEAD lacks, and its first parent is M.
+  if on=$(g rev-list --first-parent "$O" ^HEAD -- 2>/dev/null); then
+    on=$(printf '%s\n' "$on" | sed -n '$p') M=$O
+    [ -z "$on" ] || M=$(g rev-parse -q --verify "$on^1^{commit}")
+    [ -n "$M" ] && g merge-base --is-ancestor "$base" "$M" 2>/dev/null || M=
+  fi
+  if [ -n "$M" ] && [ "$M" != "$base" ] && list "$M"; then
+    w="commit $(g rev-parse --short "$M"), the newest on the default branch that this checkout contains"
+    settle "$w"; keep "$w"
+  fi
+  [ "$M" != "$O" ] && list "$O" && settle "commit $(g rev-parse --short "$O"), which origin/HEAD names"
+fi
+changed=$c1 links=$l1 odd=$o1; sign
+
+# A file name is the branch's text: an octal escape becomes #NNN, and only these characters reach the message.
+# Five names at most, then how many more, so a list padded with harmless names still says it is longer.
+names() {
+  printf '%s\n' "$1" | head -n 5 | sed 's/\\\([0-7][0-7][0-7]\)/#\1/g; s/[^A-Za-z0-9._/@+#-]/?/g' | tr '\n' ' '
+  n=$(printf '%s\n' "$1" | sed -n '$=')
+  [ "$n" -gt 5 ] && printf 'and %s more ' $((n - 5))
+}
+
 if [ "$hook" = trust-gates ]; then
   [ -z "$never" ] || fail "a yes cannot cover $never ($(names "$(printf '%s\n%s\n' "$changed" "$odd" | sed '/^$/d')")): those keep the hooks off until they are merged"
   [ -n "$fp" ] || fail 'the gate files could not be read'
   # A new file each time, never written through a link put where the record goes.
   (umask 077 && rm -f "$state/yes" && set -C && printf '%s\n' "$fp" >"$state/yes") 2>/dev/null || fail 'the yes could not be written'
   n=$(printf '%s\n' "$changed" | sed -n '$=')
-  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. The hooks run again in this session until one of them changes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files %s (%s). The hooks run again in this session; any further change to a gate file needs a new yes."}}\n' "$n" "$(names "$changed")" "$whose" "$(names "$changed")"
+  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. They were compared with %s. The hooks run again in this session. A later change to a gate file can need a new yes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files that differ from %s (%s). The hooks run again in this session; a later change to a gate file can need a new yes."}}\n' "$n" "$(names "$changed")" "$from" "$from" "$(names "$changed")"
   exit 0
 fi
-yes=
-[ -n "$fp" ] && [ -f "$state/yes" ] && [ ! -L "$state/yes" ] && IFS= read -r yes <"$state/yes"
-[ -n "$fp" ] && [ "$yes" = "$fp" ] && run
 
-why="this checkout changes gate files against the base pinned at session start, so their code has not run"
-[ -n "$vs" ] && why="a gate file this checkout changed matches the commit origin/HEAD names, so its gate files are compared with that commit, and these differ from it, so their code has not run. Merging origin/HEAD ends the hold"
+why="gate files in this checkout differ from $from, so their code has not run"
 [ -n "$changed" ] && why="$why. Gate files: $(names "$changed")"
 [ -n "$odd" ] && why="$why. Non-ASCII names; on a Mac one may stand in for a gate path like node_modules/: $(names "$odd")"
 if [ -n "$never" ]; then
   why="$why. Ask the owner about them; no yes can cover $never, so once they say yes, run pnpm verify:fast yourself and report its result"
 else
-  why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. A session started after they are merged pins the new base. A gate file that matches origin/HEAD after a fetch and a merge of it does not count"
+  why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. Once they are merged and fetched, a new session pins them${O:+. In this one the hooks also run once every gate file matches one commit: the pinned base, the newest on the default branch that this checkout contains, or the one origin/HEAD names}"
 fi
 held "$why"

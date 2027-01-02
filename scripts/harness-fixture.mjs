@@ -213,4 +213,66 @@ export const gated = (why) => {
 // The Stop body alone, with no guard in front: what the session would meet without the new exit.
 export const body = () => JSON.parse(spawnSync(process.execPath, [join(work, 'process/harness/hooks/stop-verify.mjs')], { input: '{}', encoding: 'utf8', cwd: work, env: { ...hookEnv, HOME: T, CLAUDE_PROJECT_DIR: work } }).stdout);
 
+// harness-merge: origin/HEAD is moved by its local ref, as a fetch moves it, and put back after.
+export const id = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
+export const allRun = (why) => {
+  reset();
+  for (const h of HOOKS) run(h);
+  assert.deepEqual(marks().sort(), [...HOOKS].sort(), why);
+};
+export const held = (why, named = /Gate files: /) => {
+  reset();
+  for (const h of HOOKS) run(h);
+  assert.deepEqual(marks(), [], `${why}: a hook ran`);
+  const out = stopJson();
+  assert.equal(out.decision, 'block', why);
+  assert.match(out.reason, named, why);
+  return out.reason;
+};
+export const head = () => git('-C', work, 'rev-parse', 'HEAD');
+export const fetched = (c) => git('-C', work, 'update-ref', 'refs/remotes/origin/main', c);
+export const back = () => {
+  fetched(BASE);
+  git('-C', work, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('-C', work, 'remote', 'set-url', 'origin', origin);
+};
+// #734: main after the pin, one commit a step, each a map of path to text; origin/HEAD names the last, as a fetch leaves it.
+export const save = (files, msg) => {
+  for (const [p, body] of Object.entries(files)) put(p, body);
+  git('-C', work, 'add', '--', ...Object.keys(files));
+  commit(msg);
+  return head();
+};
+export const at = (c, branch = 'worker') => git('-C', work, 'checkout', '-q', '-B', branch, c);
+export const merge = (...a) => git('-C', work, ...id, 'merge', '-q', '--no-edit', ...a);
+export const main = (steps, then) => {
+  clean();
+  at(BASE, 'main-next');
+  const line = steps.map((files) => save(files, 'a step on main'));
+  fetched(line.at(-1));
+  try {
+    then(...line);
+  } finally {
+    back();
+  }
+};
+export const short = (c) => c.slice(0, 7);
+// #728: main moves on to O with a reviewed gate-file change, and the session's branch, cut from the pin, merges it.
+export const merged = (then, { onMain = () => put('ci/verify.mjs', '// reviewed on main\n'), paths = ['ci/verify.mjs'], merge = true } = {}) => {
+  at(BASE, 'main-next');
+  onMain();
+  git('-C', work, 'add', '-A', '--', ...paths);
+  commit('O, reviewed and merged on main');
+  const O = head();
+  fetched(O);
+  at(BASE);
+  save({ 'src/app.ts': 'export const mine = 1;\n' }, 'the worker\'s own change');
+  if (merge) git('-C', work, ...id, 'merge', '-q', '--no-edit', 'main-next');
+  try {
+    then(O);
+  } finally {
+    back();
+  }
+};
+
 test.after(() => rmSync(T, { recursive: true, force: true }));
