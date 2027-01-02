@@ -25,6 +25,12 @@ const stopped = (p, want, { mend = false } = {}) => {
   assert.doesNotMatch(record.stopped, /MT1/);
   assert.deepEqual([record.tests, record.notJudged], [[], []]);
 };
+// hiddenInDiff's answer; a git that warns or does not answer has its own next actions in §5.
+const hidden = (...args) => {
+  const why = hiddenInDiff(...args);
+  if (why !== null) assert.match(why, /^(?!.*MT1).*(?:Correct what it warns about in |Make `git [^`]+` answer)/);
+  return why;
+};
 // Commits one file as written, past the attributes that would rewrite the others.
 const only = (p, path, text) => {
   p.write({ [path]: text });
@@ -215,21 +221,21 @@ test('an attribute git does not answer for, or not in time, is a reason to stop'
   p.commit({ [CONFIG]: keepOut('src') });
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'as-shown-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  assert.equal(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG]), null);
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG], 1), /^git did not say/);
-  assert.match(hiddenInDiff(p.root, 'no-such-commit', dir, [CONFIG]), /^git did not say/);
-  assert.match(hiddenInDiff(p.root, 'HEAD', join(dir, 'missing'), [CONFIG]), /^git did not say/);
+  assert.equal(hidden(p.root, 'HEAD', dir, [CONFIG]), null);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG], 1), /^git did not say/);
+  assert.match(hidden(p.root, 'no-such-commit', dir, [CONFIG]), /^git did not say/);
+  assert.match(hidden(p.root, 'HEAD', join(dir, 'missing'), [CONFIG]), /^git did not say/);
   // Git leaves out a line too long for it, with a warning that names no file: the message does. A folder none of the
   // files is in is not named, and a folder's file is named before those of the folders in it.
   const long = `${CONFIG} -diff ${'x'.repeat(2100)}\n`;
   p.commit({ '.gitattributes': '* text\n', 'a/.gitattributes': long, 'ci/.gitattributes': long });
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG]), /^git did not say .*overly long attributes line 1"\. Correct what it warns about in `ci\/\.gitattributes`, then/);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG]), /^git did not say .*overly long attributes line 1"\. Correct what it warns about in `ci\/\.gitattributes`, then/);
   p.commit({ '.gitattributes': long, 'ci/.gitattributes': null, '+x/.gitattributes': '* text\n' });
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG, '+x/package.json']), /Correct what it warns about in `\.gitattributes`, then/);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG, '+x/package.json']), /Correct what it warns about in `\.gitattributes`, then/);
   p.commit({ '.gitattributes': null });
-  assert.equal(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG]), null);
+  assert.equal(hidden(p.root, 'HEAD', dir, [CONFIG]), null);
   p.write({ '.git/info/attributes': long });
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG]), /^git did not say .* in the attributes set on this machine/);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG]), /^git did not say .* in the attributes set on this machine/);
 });
 
 test('what git says is quoted and shortened, and the command named is the one that failed', (t) => {
@@ -237,11 +243,11 @@ test('what git says is quoted and shortened, and the command named is the one th
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'as-shown-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   p.commit({ [CONFIG]: keepOut('src'), 'ci/.gitattributes': `*.md all".judged^${'y'.repeat(300)}\n` });
-  const said = /^git did not say how [^"]*: "([^"]*)"\. Correct what it warns about in `ci\/\.gitattributes`, then/.exec(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG]))?.[1];
+  const said = /^git did not say how [^"]*: "([^"]*)"\. Correct what it warns about in `ci\/\.gitattributes`, then/.exec(hidden(p.root, 'HEAD', dir, [CONFIG]))?.[1];
   assert.ok(said?.startsWith("all'.judged^yyy") && said.length <= 200, said);
   const blob = p.git(['rev-parse', 'HEAD:ci/.gitattributes']).trim();
   rmSync(join(p.root, '.git/objects', blob.slice(0, 2), blob.slice(2)), { force: true });
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG]), /: "[^"]*[a-z][^"]*"\. Make `git cat-file` answer, then/);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG]), /: "[^"]*[a-z][^"]*"\. Make `git cat-file` answer, then/);
 });
 
 test('git\'s calls about attributes share one limit, and running out of it is a reason to stop', (t) => {
@@ -250,7 +256,7 @@ test('git\'s calls about attributes share one limit, and running out of it is a 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   p.commit({ [CONFIG]: keepOut('src'), ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`docs/${i}/.gitattributes`, '* text\n'])) });
   // Each call alone takes a small part of the limit; the 400 of them take more than all of it.
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG], 150), /: "no answer in time"\. Make `git [a-z-]+` answer, then/);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG], 150), /: "no answer in time"\. Make `git [a-z-]+` answer, then/);
 });
 
 test('a package.json or workspace file written out with other text than the commit holds stops the run', (t) => {
