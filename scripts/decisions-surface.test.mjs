@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decisionLines } from '../ci/checks/lib/decision-lines.mjs';
-import { parseDecisions, readDecisions } from '../ci/checks/lib/decisions.mjs';
+import { parseDecisions, readDecisions, testStart } from '../ci/checks/lib/decisions.mjs';
 import { openDecisions } from '../ci/checks/lib/open-decisions.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -428,4 +428,33 @@ test("slipway's own record: §10's Amends lines are in place, and status owes no
   // pinned exactly, so the rewrite fails this line and drops them.
   const later = r.owed().filter((o) => o.id !== 'D-044');
   assert.deepEqual(later.map((o) => [o.id, o.feature, o.docs]), [['D-052', 16, ['dev/features/plain-language.md']], ['D-053', 16, ['dev/features/plain-language.md']]]);
+});
+
+// #503: a Starts: line that cannot be read is named by K1 and warned by DC1, on one fixture. Never red in DC1.
+test('a Starts: line that cannot be read is named by K1 and warned by DC1', () => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'ci');
+  const run = (check) => spawnSync(process.execPath, [join(dir, 'checks', 'meta', check), join(dir, 'fixtures', 'known-bad', 'k1', 'test-bad-target')], { encoding: 'utf8' });
+  const flat = (s) => s.replace(/\s+/g, ' ');
+  assert.match(flat(run('k1-frame.mjs').stdout), /PD-1's Starts: line on decisions\.md line 9 cannot be read: the form is "Starts: M<n> · RISK-n, RISK-n", alone on its line, and the owner says which milestone it starts K1 · M1\.20#risk\/test-target/);
+  assert.match(flat(run('dc1-decisions.mjs').stdout), /Warning: A decision has a Starts: line \(line 9\) that cannot be read, so it starts no test milestone\. .*DC1 · decisions\.md#decision\/starts\/PD-1/);
+});
+
+// #503: which milestone a line that cannot be read is said for, and what DC1 says once per decision.
+test('a Starts: line that cannot be read is said for the milestone it names or for any when it names none, never from a fence', () => {
+  const cause = (lines, id) => {
+    const [e] = parseDecisions(`# Decisions\n\n## PD-1 — x *(decided 2026-07-30)*\n\n${lines}\n`).entries;
+    return testStart({ id, kind: 'test', tests: 'RISK-1', decided: 'PD-1' }, () => e).causes.join();
+  };
+  assert.match(cause('Starts: next week', 'M1.1'), /line 5 cannot be read/, 'a line naming no milestone');
+  assert.match(cause('Starts: M1.1 RISK-1', 'M1.1'), /line 5 cannot be read/, 'a line naming this milestone');
+  assert.match(cause('Starts: M1.2 RISK-1', 'M1.1'), /has no "Starts: M1\.1/, 'a line naming another milestone');
+  assert.match(cause('```\nStarts: next week\n```', 'M1.1'), /has no "Starts: M1\.1/, 'a line in a fence is an example');
+});
+
+test('DC1 warns once for a decision, with the first line and how many cannot be read', () => {
+  inTree({ 'decisions.md': '# Decisions\n\n## PD-1 — x *(decided 2026-07-30)*\n\nStarts: M1.1 RISK-1\nStarts: M1.2 RISK-1\n' }, (root) => {
+    const out = spawnSync(process.execPath, [DC1, root], { encoding: 'utf8' }).stdout;
+    assert.equal(out.match(/^Warning: /gm)?.length, 1, out);
+    assert.match(out, /A decision has 2 Starts: lines that cannot be read, the first on line 5/);
+  });
 });

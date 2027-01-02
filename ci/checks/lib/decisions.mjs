@@ -44,6 +44,9 @@ const POSITION = new RegExp(`\\b(${MILESTONE_ID})(?:['’]s)? (?:Contents )?item
 const DECISION_ID = /\b(P?D)-(\d{1,9})\b/g;
 // `Starts: M1.1 · RISK-1, RISK-2`, exactly: the milestone, a middle dot, then the risks, comma-separated.
 const STARTS = new RegExp(`^Starts: (${MILESTONE_ID}) · (RISK-\\d{1,9}(?:, RISK-\\d{1,9}){0,49})$`);
+// The milestone a `Starts:` line that cannot be read opens with, if it opens with one: it decides which milestone K1
+// reports the line for. One that opens with none is reported for any milestone its decision is named by (#503).
+const STARTS_NAMES = new RegExp(`^Starts:\\s{0,20}(${MILESTONE_ID})(?![\\w.])`, 'i');
 
 function condition(kind, where, line, raw) {
   const text = squash(raw);
@@ -134,7 +137,9 @@ function finish(e) {
     if (b.text.startsWith('Starts:')) {
       const m = !b.cut ? b.text.trimEnd().match(STARTS) : null;
       if (m && b.hider) starts.push({ line: b.line, milestone: milestoneId(m[1]), readable: false, hider: b.hider });
-      else starts.push(m ? { line: b.line, milestone: milestoneId(m[1]), risks: m[2].split(', '), readable: true } : { line: b.line, readable: false });
+      else if (m) starts.push({ line: b.line, milestone: milestoneId(m[1]), risks: m[2].split(', '), readable: true });
+      // `malformed` is a line of another shape, or a cut one; one in a fence is an example.
+      else starts.push({ line: b.line, readable: false, malformed: !b.fenced, names: milestoneId(b.text.match(STARTS_NAMES)?.[1]) });
       continue;
     }
     // A label is read on the line as written: a stray backtick above it in the paragraph never hides it (a code span is
@@ -209,11 +214,13 @@ export function testStart(fm, entryOf) {
   const e = ref && entryOf(`${ref[1].toUpperCase()}-${Number(ref[2])}`);
   const line = e?.starts.find((s) => s.readable && s.milestone === id);
   const hidden = !line && e?.starts.find((s) => s.hider && s.milestone === id);
+  const malformed = !line && e?.starts.find((s) => s.malformed && (!s.names || s.names === id));
   if (!said) causes.push(`it names no decision: starting a test milestone is the owner's call, recorded in decisions.md with a "Starts: ${fm.id} · RISK-n" line and named on a decided: PD-<n> line`);
   else if (!e) causes.push(`decided: names no decision heading in decisions.md`);
   else if (!e.decided) causes.push(`${e.id} is not marked decided or accepted in its heading: the owner decides first`);
   else if (hidden) causes.push(`${e.id}'s Starts: line for ${fm.id} (decisions.md line ${hidden.line}) is not read: line ${hidden.hider.line} above it holds ${hidden.hider.what}, which can hide text in the rendered file; move the decision above line ${hidden.hider.line}, or remove it`);
-  else if (!line) causes.push(`${e.id} has no "Starts: ${fm.id} · RISK-n" line: the owner's decision names the test milestone it starts`);
+  else if (malformed) causes.push(`${e.id}'s Starts: line on decisions.md line ${malformed.line} cannot be read: the form is "Starts: M<n> · RISK-n, RISK-n", alone on its line, and the owner says which milestone it starts`);
+  else if (!line) causes.push(`${e.id} has no "Starts: ${fm.id} · RISK-n" line that stands at the start of its line with no list mark: the owner's decision names the test milestone it starts`);
   else if (t.ids.length) {
     const want = new Set(line.risks);
     const extra = t.ids.filter((r) => !want.has(r));

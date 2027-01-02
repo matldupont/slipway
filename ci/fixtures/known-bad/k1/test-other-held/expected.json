@@ -1,9 +1,9 @@
 {
-  "_note": "#477: a test milestone frees only itself, and only for the risks it names. M1.1 is an active kind: test milestone for RISK-1; M2 is an active mvp. RISK-1 is still held by M2 alone; RISK-4, which M1.1 does not name, is held by both.",
+  "_note": "#477: a test milestone frees only itself, and only for the risks it names. M1.1 is an active kind: test milestone for RISK-1; M2 is an active mvp. RISK-1 is still held by M2 alone; RISK-4, which M1.1 does not name, is held by both: the advice names the holders and offers no test milestone as the way out (#529).",
   "exit": 1,
   "findings": ["RISK-1#risk/unresolved", "RISK-4#risk/unresolved"],
   "details": {
-    "RISK-1#risk/unresolved": "or run its test in a `kind: test` milestone (the owner's call, D-047)",
-    "RISK-4#risk/unresolved": "untested while M1.1, M2 is underway"
+    "RISK-1#risk/unresolved": "untested while M2 is underway: record its Result in FRAME's Risks table, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in the Result. A `kind: test` milestone frees only itself (D-047).",
+    "RISK-4#risk/unresolved": "untested while M1.1, M2 is underway: record its Result in FRAME's Risks table, or record a decision in decisions.md to build ahead (cost if wrong, and what reopens it) and put its id in the Result. A `kind: test` milestone frees only itself (D-047)."
   }
 }

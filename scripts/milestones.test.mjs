@@ -409,7 +409,7 @@ test('the milestone model and the PRD deadline table read a long line of placeho
 
 // #683: a Contents item moved to another milestone ends ` · moved to M<n>#<item>`; it is read; the item owes nothing, and a check line left under it stays unreadable.
 test('a moved item is read by moved(); a check line left under it stays owed as unreadable, and an item with none owes nothing', () => {
-  const [bare, gone] = contents(doc('2. A client books a walk (F-02) · moved to M2.1#2', '   Owed: docs/qa/booking.md — staging'));
+  const [unmoved, gone] = contents(doc('2. A client books a walk (F-02) · moved to M2.1#2', '   Owed: docs/qa/booking.md — staging'));
   assert.equal(moved(gone.text), true);
   assert.equal(moved('A client books a walk (F-02) · moved to M10#12  '), true);
   assert.equal(moved('A client books a walk (F-02) · moved to M2.1'), false);
@@ -419,7 +419,7 @@ test('a moved item is read by moved(); a check line left under it stays owed as 
   assert.deepEqual(owing(contents(doc('2. A client books a walk (F-02) · moved to M2.1#2'))[1]), [], 'a moved item with no check lines owes nothing');
   assert.deepEqual(owing(gone).map((c) => c.kind), ['unreadable'], 'the line under the moved item reads as unreadable, so status and the work order still list it');
   assert.equal(owing(contents(doc('2. A client books a walk (F-02) · #13', '   Owed: docs/qa/booking.md — staging'))[1]).length, 1);
-  assert.deepEqual(owing(bare), []);
+  assert.deepEqual(owing(unmoved), [], 'a started item that was not moved, with no check lines, owes nothing');
 });
 
 // #683: a check line left under a moved item still blocks, and MS1's message says where it goes, not that the item has no issue.
@@ -430,7 +430,9 @@ test('MS1 still reports a check line under a moved item and says to move it to t
     writeFileSync(join(dir, 'docs/milestones/m1.md'), '---\nid: M1\nstatus: shaping\n---\n\n# M1 — x\n\n## Contents\n\n1. Only (F-01) · moved to M2#1\n   Owed: inert-one — staging\n');
     const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/meta/ms1-milestones.mjs'), dir], { encoding: 'utf8' });
     assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(flat(r.stdout), /checks\/unreadable:M1#1.*moved to another milestone.*move this line.*to the item it moved to/);
+    assert.match(flat(r.stdout), /checks\/unreadable:M1#1.*moved to another milestone.*move this line.*to the item it moved to, which needs a " · #n" marker: this item's, when it has one, so a Ran: link still reads/);
+    // #711: the template gives the same instruction, and says which lines pnpm meta guards.
+    assert.match(readFileSync(join(SRC, 'docs/milestones/TEMPLATE.md'), 'utf8'), /That item needs a ` · #n` marker: the moved item's, when it has one, so a `Ran:` link still reads\. `pnpm meta` goes red while a check line \(`Owed:` or `Ran:`\) is left under a moved item\./);
     assert.doesNotMatch(flat(r.stdout), /has no issue yet/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

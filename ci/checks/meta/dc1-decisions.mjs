@@ -25,6 +25,8 @@
 //   <folder>#decision/folder                exit 1: a planning folder that is a link, under one or not a folder, so the
 //                                           decisions that read it are not checked
 //                                           (these five are D-064; status lists each from the same readers)
+//   decisions.md#decision/starts/<id>       a Starts: line that cannot be read, so it starts no test milestone: a warning,
+//                                           never red (K1 names it on the milestone it should start, #503)
 //   info line                               never red: the decisions that say when they reopen or close in prose only, and those
 //                                           waiting on an issue status cannot see, by id and nothing else (build step 4)
 //   broken                                  exit 2: no decisions.md, or one that is not a regular file. A project is
@@ -119,6 +121,21 @@ if (record.strays.length) {
     where: 'decisions.md#decision/stray',
     detail: `${n > 1 ? 'Lines' : 'Line'} ${record.strays.slice(0, 20).join(', ')}${n > 20 ? ` and ${n - 20} more` : ''} of decisions.md ${n > 1 ? 'hold conditions' : 'holds a condition'} under no decision heading that can be read.`,
     fix: "Move each one under its decision's heading, or correct the id or the fence that cut that heading off.",
+  });
+}
+
+// A malformed Starts: line is not a condition, so the lines above never name it (#503). One warning per decision; K1 holds
+// the milestone. A line in a closed ``` fence is an example. A well-formed line that a comment or a fence above it keeps
+// unread is not warned about here.
+for (const e of record.entries) {
+  const [first, ...more] = e.starts.filter((s) => s.malformed);
+  if (!first) continue;
+  warnings.push({
+    where: `decisions.md#decision/starts/${e.id}`,
+    detail: more.length
+      ? `A decision has ${more.length + 1} Starts: lines that cannot be read, the first on line ${first.line}, so they start no test milestone.`
+      : `A decision has a Starts: line (line ${first.line}) that cannot be read, so it starts no test milestone.`,
+    fix: 'Write it as `Starts: M<n> · RISK-n`, alone on its line, when the owner started one.',
   });
 }
 
