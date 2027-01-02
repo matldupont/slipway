@@ -1268,12 +1268,7 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **`ci/before-verify.sh` runs in the copy, so locally it runs beside whatever is already running.** A script
   that starts a service on a fixed port fails there when the developer's own is up. A test that needs a file neither git nor that script provides is red in the copy, and the step stops
   and names it.
-- **A test that another file makes has no call of its own** that §2 reads: one by an imported function that is not named
-  `it` or `test`, or by a method. When the run reports one, it is judged with the rest of its file, and a warning names
-  the file (#632, D-057). What stays open on this class is counted in #658.
-- **The uses of a function that makes tests are counted, not matched** (#658), so the count does not say which use made
-  a test, and it is less exact where one use makes several. A use that makes no test on purpose, or one out on this machine, fails the pull
-  request that changes its file, also when it was out before: make it run, or excuse the file with a date.
+- **Some tests made through a function are not all seen.** #658 counts the open findings.
 - **The forms §2 follows are a short list on purpose** (#658). An honest file that passes `it` to a function, or keeps it in an
   object, fails until it calls `it` by a name or is excused with a date. A longer list would be a guess at what the
   file does when it runs.
@@ -2095,5 +2090,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2027-01-02 · MODIFIED · Version 0.16 → 0.17 (D-041), on #658. §2 follows the other names a file gives `it` and `test`
   through a closed list of forms, and names the uses it cannot follow. §3.5 reads a call through such a name as a test
   call, counts the uses of a function that makes tests, and relieves neither by the base's run. §3.10, §4 and §5 make a
-  use the step cannot follow an `unreadable` finding, with its words. Known limitations say what stays open. Acceptance
-  and the Build map name these rules.
+  use the step cannot follow an `unreadable` finding, with its words. Acceptance and the Build map name these rules.

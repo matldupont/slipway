@@ -105,7 +105,7 @@ test('a local function that makes tests is counted: fewer tests than uses names 
   const at = (names, added = []) => said(newTests(inHelper(HELPED, names), spans('a.test.ts', HELPED), { added: new Set(added), removedAfter: [] }, HELPED));
   assert.deepEqual(at(['a', 'b']), ['the runner reports no test for 1 of the 3 uses of `check`, the function at line 2 that makes them']);
   assert.deepEqual(at(['a', 'b', 'c']), []);
-  assert.deepEqual(at(['a', 'b', 'c', 'c 2']), [], 'one use may make more than one');
+  assert.deepEqual(at(['a', 'b', 'c', 'c 2']), []);
   // None at all: the call inside is named already, and the uses too once the diff touches one.
   assert.deepEqual(at([]), ['the runner reports no test in the call at line 2']);
   assert.equal(at([], [5]).length, 2);
