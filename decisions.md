@@ -1883,8 +1883,9 @@ Why: an imported file is read as instructions, exactly as the file that imports 
 Known limitation: an import by a home (`~/`) or absolute path is not followed, even when it leads back into the
 repository. No pull request can change a home file, and an absolute path differs on every machine.
 
-Known limitation: the base guard and the harness's edit prompts still count no imported file. The guard counts no prose
-at all, `CLAUDE.md` included. The edit prompts are fixed paths.
+Known limitation: the base guard and the harness's edit prompts still count no imported file. The guard skips a rule
+that ends in `.md`, `CLAUDE.md` included, and counts a document under another listed folder. The edit prompts are fixed
+paths.
 
 Known limitation: the reader counts the forms F-19's grammar lists, checked against Claude Code 2.1.322. A form only
 Claude Code's reader accepts is counted on #658 as one class (the owner, 2026-12-06).

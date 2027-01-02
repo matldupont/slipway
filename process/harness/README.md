@@ -75,8 +75,8 @@ The Stop hook takes the full path when one changes. An import it cannot read pla
 
 A name outside ASCII is a path like any other, compared in canonical form. The reader counts the forms F-19's grammar
 lists, checked against Claude Code 2.1.322. Known limitations: an import by a home (`~/`) or absolute path is not followed, even when it
-leads back into the repository. The edit prompts and the base guard count no imported file. The guard counts no prose,
-`CLAUDE.md` included.
+leads back into the repository. The edit prompts and the base guard count no imported file. The guard skips
+a rule that ends in `.md`, `CLAUDE.md` included. A document under another listed folder counts.
 
 **So are the files that change which program a gate command runs, or how pnpm and node start it** (#133), **and the reviews** (#405).
 Each is a gate file here and in the PR check:
@@ -137,7 +137,7 @@ session that moves into a worktree after it starts keeps the tree it started in;
 new one. Git is called with `--no-replace-objects`, so a replace ref cannot swap the
 pinned guard. The guard runs the working tree's hook only when no gate file counts as changed: every one is the pin's,
 or every one matches one commit of the default branch (below). Gate files
-are the paths the base's own `Edit(...)` ask rules list (above). A comparison with a later commit adds the paths that
+are the paths the base's own `Edit(...)` rules list (above), the `allow` and `deny` ones included. A comparison with a later commit adds the paths that
 commit's rules list (D-060). The guard skips a rule that ends in `.md` (the owner-only prose and the reviews), the sync
 tooling (#163) and a rule that starts with `/` or `~` (`~/.claude/slipway/**`). Documents under another listed folder
 count, this file among them. These count too: every `package.json`, everything under a `.claude` folder but its skills
@@ -262,7 +262,14 @@ With no pin (no `origin/HEAD` when the session started, none holding `base-guard
 before this guard was installed, a pin that is not a commit id, or no session id), no hook runs: the Stop hook blocks
 once, telling the agent to run `pnpm verify:fast` itself and report the result, but for the one state D-034 lets end (the
 table below); SessionStart says why, and the advisory hooks stay quiet. A new session pins again;
-`git remote set-head origin --auto` fixes a missing `origin/HEAD`, and `new-project` sets it. With no gate paths read, or a git failure, no hook runs and the Stop and SessionStart hooks say why.
+`git remote set-head origin --auto` fixes a missing `origin/HEAD`, and `new-project` sets it. With no gate paths read, no hook runs and the Stop and SessionStart hooks say why.
+
+When git cannot list the gate files, or runs past the limit of processor time the guard sets on each such call, the
+session is held (#894). No hook runs, the Stop hook blocks once a stop, and no yes is recorded. The Stop and SessionStart
+hooks say why to the agent and to the owner. The hooks run again at the next stop once git answers. A required filter whose tool
+is not on the hook's `PATH` (git-lfs, often) holds the session this way once a file it filters is edited: put the tool on
+that `PATH`.
+`scripts/harness-gate-rules.test.mjs` holds the limit and the git failure.
 
 The harness asks before the agent reaches the pin or the record:
 
@@ -289,7 +296,10 @@ Known limitations:
 | a session at its base with nothing changed (#699, D-058) | the Stop hook refreshes `STATE.md` and ends the turn, with no install check, cache or gate. `HEAD` must be the pinned commit, no gate file may differ, and `git status` must report nothing. The comparison is with the pin, so moving a ref during the session changes nothing. Limits, accepted by the owner: the exit believes `git status`, so a gitignored file, a local git setting, an ignore rule or an index flag can keep a change out of it. Work in a stash or on another branch is not in the tree, so neither this exit nor the gate reads it. CI still gates everything that is committed |
 | a pin gone stale | the pin is the session's, so after a merge and a fetch the session still compares against the old base first. It then compares with the newest default-branch commit the checkout contains, and with the one `origin/HEAD` names (D-060). The hooks stop unless every gate file matches one of the three, or a yes covers what differs from it. The message then says to send the phrase, and that a new session pins the new base once the files are merged. A session that started before its project's guard kept an address pinned none. Its hooks stop on any merged gate file |
 | commits on the default branch's line (#734, D-060) | the guard believes every commit on the default branch's own line from the pin onward (the first parents of the commit `origin/HEAD` names), not only the commits the branch stood at. When one update adds several commits to that line (a rebase merge, a fast-forward merge, a direct push of several commits), the commits in between are believed too, and CI may never have run on one of them. A merge commit or a squash merge adds one commit, so a project that lands every pull request that way has none. A session is believed at the newest such commit its checkout contains. A gate-file change the default branch later took back stays believed until the session merges the default branch, as the pin's copy always has. When someone runs `git pull` on the default branch and pushes the merge it makes, the commits the branch stood at before can leave that line. A fetch can then hold a checkout at one of them, until it merges the default branch. Commits dated earlier than the default-branch commits they build on can do the same |
-| a moved `origin/HEAD` (D-060) | the guard believes the local ref, with no network call. An agent can move `origin/HEAD` to a commit of its own that the pin leads to, past the ask rules above. The gate files that match it are then believed at its next stop. Until this change, only a later session trusted a moved ref. Changing the remote's address ends the relief. A fetch from another address into the ref is a ref move like any other. The guard itself still loads from the pin. More widely, anyone who can write inside `.git` can change what the guard reads, its own code included. The owner accepted that limit on 2027-01-01 (D-060) |
+| a moved `origin/HEAD` (D-060) | the guard believes the local ref, with no network call. An agent can move `origin/HEAD` to a commit of its own that the pin leads to, past the ask rules above. The gate files that match it are then believed at its next stop. Until this change, only a later session trusted a moved ref. Changing the remote's address ends the relief. A fetch from another address into the ref is a ref move like any other. The guard itself still loads from the pin. More widely, anyone who can write inside `.git` can change what the guard reads, its own code included. The owner accepted that limit on 2027-01-01 (D-060). The Stop hook reads the same folder, so the same holds for what it compares (#894) |
+| the limit on git's time (#894) | the limit is on each git call that reads ignore or attributes rules, not on their sum. A shell that refuses a limit of processor time runs the call without one. The Stop command's own `git status`, for a session with no pin, has none. A `git diff` ended by the limit can leave `index.lock` in the repository, and git then refuses to add or commit. Once the cause is fixed and no git is running there, delete that file |
+| the gate paths a yes is checked with (#894) | while a yes stands, the session's gate files are listed with the gate paths it began with. A file on a path added since may not count until a new session pins it |
+| a rule the guard cannot read (#894) | the guard reads the settings as text, and the PR check parses them as JSON. A rule only a JSON parser can read is skipped by the guard, with no message. Neither of the two matches a file to a rule whose path starts with `/` or `~`, so write a gate path without them. The guard counts any string in the settings that is an edit rule, whichever list or field holds it |
 | what a yes cannot cover | a quoted name, a symlink, a submodule link, a folder or a nested repository where a gate file goes: the hooks stay off for that checkout until merged |
 | the session folders | `~/.claude/slipway/sessions/` gains one small folder per session and nothing removes them |
 | the session id | the guard reads it from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for hook commands (checked on 2.1.283); a version that does not set it runs no hook, and the Stop and SessionStart hooks say so. The id survives a manual `/compact` (a live session kept it, 2.1.287, #213), so a long session keeps its pin; an automatic compaction was not tried |
