@@ -243,7 +243,7 @@ export const save = (files, msg) => {
   commit(msg);
   return head();
 };
-export const at = (c, branch = 'worker') => git('-C', work, 'checkout', '-q', '-B', branch, c);
+export const at = (c, branch = 'worker', ...opts) => git('-C', work, 'checkout', '-q', ...opts, '-B', branch, c);
 export const merge = (...a) => git('-C', work, ...id, 'merge', '-q', '--no-edit', ...a);
 export const main = (steps, then) => {
   clean();
@@ -257,6 +257,9 @@ export const main = (steps, then) => {
   }
 };
 export const short = (c) => c.slice(0, 7);
+// The harness settings with more gate paths, each a rule on its own line as the guard reads them.
+export const RULES = 'process/harness/settings.json';
+export const withPaths = (...globs) => readFileSync(join(SRC, RULES), 'utf8').replace(/^( *)"Edit\(/m, (m, s) => globs.map((x) => `${s}"Edit(${x})",\n`).join('') + m);
 // #728: main moves on to O with a reviewed gate-file change, and the session's branch, cut from the pin, merges it.
 export const merged = (then, { onMain = () => put('ci/verify.mjs', '// reviewed on main\n'), paths = ['ci/verify.mjs'], merge = true } = {}) => {
   at(BASE, 'main-next');
