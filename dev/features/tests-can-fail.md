@@ -258,8 +258,8 @@ Nothing else ties it to a version, and §8 says how each of the three is held.
   Such a call is never read as skipped: what its name holds can be chosen as the file runs. One more field,
   `unfollowed`, holds the line of each use in none of the forms, each line once, or null. Examples are `it` passed to a
   function, put in an array or an object, or given to a TypeScript `enum` or `namespace`, and a key worked out as the
-  file runs. Three kinds of use are not in it:
-  - one that only asks about the value, such as `typeof it`, or exports it from the file;
+  file runs. Among the uses not in it are:
+  - one that only asks about the value, such as `typeof it`;
   - a hook or a suite on it (`test.beforeEach`, `test.describe`);
   - a part of Vitest or of the global object that is no test function, such as `v.expect` or `globalThis.fetch`, and a
     key of the global object that is only written or deleted.
