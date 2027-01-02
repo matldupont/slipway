@@ -189,6 +189,18 @@ test('a spent mechanical entry on the base stays spent when the pull request tak
   }
 });
 
+test('exceptions whose first line starts with a blank on the base are read, and the pull request that cleans them is judged', (t) => {
+  for (const lead of ['\ufeff', '\u00a0', '  ']) {
+    const p = start(t);
+    const registry = excuse('tests-can-fail#mechanical')['ci/exceptions.yaml'];
+    p.commit({ 'ci/exceptions.yaml': `${lead}${registry}` });
+    p.git(['branch', '-f', 'main', 'work']);
+    p.commit({ 'ci/exceptions.yaml': registry, [VITEST]: testFile(['a']) });
+    const { record } = p.run();
+    assert.deepEqual([record.stopped, record.mechanical, record.mechanicalSpent, record.tests.length], [null, false, true, 1], JSON.stringify(lead));
+  }
+});
+
 // The base's entry for test `a` as `old` writes it, for the file's present version or an older one; the pull request
 // writes it as it should be, and brings back the file with its tests.
 const cleaned = (t, tests, old, blob = undefined) => {

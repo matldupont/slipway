@@ -7,6 +7,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
+import { excerpt } from './report.mjs';
 import { isSwiftTest } from './skips.mjs';
 
 export const EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'];
@@ -149,7 +150,7 @@ export const blobText = (root, id) => git(root, ['cat-file', 'blob', id]);
 // How many tracked files hold a change not committed: the step judges the last commit, and says what it leaves out.
 export const uncommitted = (root) => git(root, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no']).split('\0').filter((e) => /^[ MADRCTU?!]{2} /.test(e)).length;
 
-// How long git may take to say which attributes a file has.
+// How long git may take, in all its calls, to say which attributes the files have.
 export const ATTR_LIMIT_MS = 30_000;
 // Git prints each of these values as it prints the state of that name, so its answer cannot tell them apart.
 const LIKE_A_STATE = ['linguist-generated=unset', 'linguist-generated=unspecified'];
@@ -158,11 +159,14 @@ const ASK = ['check-attr', '-z', '--cached', 'diff', 'linguist-generated', '--']
  * Why a pull request may not show a change to one of `paths`, as a message, or null (#695): an attribute says the file
  * has no diff, or that it is generated, which GitHub hides. The commit's own `.gitattributes` files are read, from an
  * index of their own in `dir`. An answer that fails, is late, is not whole or comes with a warning is a reason too.
+ * `limitMs` is for all the calls together.
  */
 export function hiddenInDiff(root, rev, dir, paths, limitMs = ATTR_LIMIT_MS) {
+  const end = Date.now() + limitMs;
+  const left = () => Math.max(1, end - Date.now());
   const again = 'then run `pnpm tests-can-fail` again.';
   const from = 'A `.gitattributes` file, or this checkout\'s own `info/attributes`,';
-  const run = gitIn(root, dir, limitMs);
+  const run = gitIn(root, dir, left);
   const files = [];
   let words;
   try {
@@ -173,15 +177,16 @@ export function hiddenInDiff(root, rev, dir, paths, limitMs = ATTR_LIMIT_MS) {
       if (!m[1].startsWith('100')) return `\`${m[3]}\` is not a plain file in this commit, so this step cannot tell which attributes it gives. Save it as a regular file and commit it, ${again}`;
       const text = run(['cat-file', 'blob', m[2]], undefined, 'buffer');
       const held = LIKE_A_STATE.find((v) => text.includes(v));
-      if (held) return `\`${m[3]}\` holds \`${held}\`, which git prints as if the attribute were not there. Write \`-linguist-generated\` in its place, in a comment too, ${again}`;
+      if (held) return `\`${m[3]}\` holds \`${held}\`, which git prints as it prints a state of that attribute, so this step cannot tell them apart. Write \`-linguist-generated\` in its place, in a comment too, ${again}`;
       files.push(m[3]);
     }
     words = run([...ASK, ...paths], undefined, 'utf8', true).split('\0');
     if (words.length !== paths.length * 6 + 1) throw new Error('its answer is not whole');
   } catch (e) {
-    const said = String(e.stderr || e.message).trim().split('\n')[0];
-    const mend = e.warned ? `Correct what it warns about in ${warnedAbout(root, dir, paths, files, limitMs)}` : `Make \`git check-attr --cached diff -- ${paths[0]}\` answer`;
-    return `git did not say how a pull request shows the files that decide what is judged: ${said}. ${mend}, ${again}`;
+    const said = e.code === 'ETIMEDOUT' ? 'no answer in time' : (String(e.stderr ?? '').trim() || e.message).split('\n')[0];
+    const call = e.call && e.call !== 'check-attr' ? e.call : `check-attr --cached diff -- ${paths[0]}`;
+    const mend = e.warned ? `Correct what it warns about in ${warnedAbout(root, dir, paths, files, left)}` : `Make \`git ${call}\` answer`;
+    return `git did not say how a pull request shows the files that decide what is judged: "${excerpt(said, 200)}". ${mend}, ${again}`;
   }
   for (let i = 0; i < words.length - 1; i += 3) {
     const [path, name, value] = words.slice(i, i + 3);
@@ -194,19 +199,20 @@ export function hiddenInDiff(root, rev, dir, paths, limitMs = ATTR_LIMIT_MS) {
 
 // The attribute file git warned about, which its warning may not name. Git reads those of a path's own folders: with an
 // empty index it reads only this machine's, and from the root down the first folder that warns holds the file.
-function warnedAbout(root, dir, paths, files, limitMs) {
+function warnedAbout(root, dir, paths, files, left) {
   const warns = (at, path) => {
     try {
-      gitIn(root, at, limitMs)([...ASK, path], undefined, 'utf8', true);
+      gitIn(root, at, left)([...ASK, path], undefined, 'utf8', true);
       return false;
-    } catch {
-      return true;
+    } catch (e) {
+      return e.warned === true;
     }
   };
+  if (warns(posix.join(dir, 'no-index'), 'x')) return 'the attributes set on this machine, such as this checkout\'s own `info/attributes`';
   const folder = (file) => file.slice(0, -'.gitattributes'.length);
   const read = files.filter((f) => paths.some((p) => p.startsWith(folder(f)))).sort((a, b) => a.length - b.length);
-  const file = warns(posix.join(dir, 'no-index'), 'x') ? undefined : read.find((f) => warns(dir, `${folder(f)}x`));
-  return file ? `\`${file}\`` : 'the attributes set on this machine, such as this checkout\'s own `info/attributes`';
+  const file = read.find((f) => warns(dir, `${folder(f)}x`));
+  return file ? `\`${file}\`` : 'the `.gitattributes` files of this commit';
 }
 
 /**
@@ -273,13 +279,14 @@ export function writeTree(root, rev, dir, copy, other = null) {
   run(['checkout-index', '-a', '-f', `--prefix=${copy}/`]);
 }
 
-const gitIn = (root, dir, timeout = undefined) => {
+// `left`, when given, says how many milliseconds a call may take as it starts.
+const gitIn = (root, dir, left = () => undefined) => {
   const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
-  const options = (input, encoding) => ({ cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20, timeout });
+  const options = (input, encoding) => ({ cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20, timeout: left() });
   return (args, input, encoding = 'utf8', quiet = false) => {
     const r = spawnSync('git', ['--no-replace-objects', '-C', root, ...args], options(input, encoding));
     // `quiet`: a warning is no answer.
-    if (r.error || r.status !== 0 || (quiet && r.stderr.length)) throw Object.assign(r.error ?? new Error(`git ${args[0]} failed: ${r.stderr}`), { stderr: r.stderr, warned: r.status === 0 });
+    if (r.error || r.status !== 0 || (quiet && r.stderr.length)) throw Object.assign(r.error ?? new Error(`git ${args[0]} ended with ${r.signal ?? `code ${r.status}`}: ${r.stderr}`), { stderr: r.stderr, warned: r.status === 0 && !r.error, call: args[0] });
     return r.stdout;
   };
 };

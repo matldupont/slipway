@@ -18,7 +18,7 @@ import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
 import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
-import { asCommitted, changedFiles, changedLines, defaultBranch, hiddenInDiff, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, registryText, revParse, showBlob, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
+import { asCommitted, ATTR_LIMIT_MS, changedFiles, changedLines, defaultBranch, hiddenInDiff, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, registryText, revParse, showBlob, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
 import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
@@ -57,7 +57,7 @@ function sweep(now) {
 
 const ENTRY_KEYS = ['id', 'expires', 'reason', 'owner'];
 export const registryOf = (text) => (text === null ? [] : readList(text, ENTRY_KEYS, { strict: true }));
-const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text, ENTRY_KEYS));
+const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text.trim(), ENTRY_KEYS));
 
 /**
  * @param {{ root?: string, limitSeconds?: number }} [o]  `limitSeconds`, when given, wins over ci/tests-can-fail.yaml (§7)
@@ -186,8 +186,12 @@ async function body(root, record, ctx) {
   const packages = workspacePackages(ctx.copy);
   const manifests = packages.flatMap((p) => fromCommit(p.dir ? `${p.dir}/package.json` : 'package.json'));
   // A pull request shows a change to each of them, and to each file that takes a test out, one it deletes too.
-  const hidden = hiddenInDiff(top, record.head, ctx.dir, [...new Set(['ci/tests-can-fail.yaml', 'ci/exceptions.yaml', BY_HAND, ...roots, ...manifests])]);
-  if (hidden) throw new Stop(esc(hidden));
+  const hidden = hiddenInDiff(top, record.head, ctx.dir, [...new Set(['ci/tests-can-fail.yaml', 'ci/exceptions.yaml', BY_HAND, ...roots, ...manifests])], Math.min(ATTR_LIMIT_MS, ctx.callLimit()));
+  if (hidden) {
+    // Past the run's own limit, the run is out of time.
+    ctx.checkpoint();
+    throw new Stop(esc(hidden));
+  }
   let config = { runs: new Map(), keepOut: [] };
   if (configText !== null) {
     try {

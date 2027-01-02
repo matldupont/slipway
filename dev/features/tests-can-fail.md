@@ -321,11 +321,12 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    is asked for each package's `package.json` too, and for each linked folder on the way to one (#695). The run is exit 2
    in these cases:
 
-   - an attribute takes the diff of one of them away, or marks it as generated;
+   - an attribute, read from the commit, takes the diff of one of them away or marks it as generated;
    - a `.gitattributes` file of the commit holds the text `linguist-generated=unset` or `linguist-generated=unspecified`,
      in a comment too, since git prints these values as it prints a state;
    - a `.gitattributes` file of the commit is not a plain file;
-   - git does not answer, or answers with a warning.
+   - git does not answer, or answers with a warning. All its calls about attributes share one limit of 30 seconds, or
+     what is left of the run when that is less.
 
    A changed test file in a package that does not depend on `vitest` is **not judged**: `other-runner`; one under
    `__tests__/` there whose name is not `*.test.*` or `*.spec.*` is not a test. A changed test file in no
@@ -977,10 +978,10 @@ this step (Known limitations).
   verdict still refuses a record that is not for `HEAD`, which is what a fixture's is held to.
 - The files that can take a test out (`ci/tests-can-fail.yaml`, which also sets the limit, and
   `ci/exceptions.yaml`) are files the harness asks about. The run stops when one of them, or
-  `ci/tests-by-hand.yaml`, holds a character §3.3 refuses, or when an attribute takes its diff away or marks it as
-  generated (#695).
+  `ci/tests-by-hand.yaml`, holds a character §3.3 refuses. It stops too when an attribute, read from the commit, takes
+  the diff of one of them away or marks it as generated (#695).
 - `pnpm-workspace.yaml` and the `package.json` files say which packages there are and how each runs its tests. The run
-  compares each one it reads with the commit's text, and asks for the same attributes (§3.3, §3.4, #695).
+  compares each one it reads with the commit's text, and stops on the same attributes (§3.3, §3.4, #695).
 - A test the step knows it left unjudged is named in every run, with its reason and a count. In a package that uses
   Vitest, a test file under a test name that nothing runs is a finding, not a name on that list.
 - A pull request can excuse its own new tests by adding `tests-can-fail#mechanical` (§3.7), the owner's pick.
@@ -1090,8 +1091,8 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **A change outside every test file is found by comparing runs, by name** (D-057, #685). A change that alters
   what an existing test does, without adding a test, adds nothing new to judge. The base run is the base's tracked
   files, with the head's install and setup. A test file that imports a changed test file only through an import the
-  step cannot follow is not compared for it. 5 findings on comparing runs are counted in #658, beside
-  its 3 others; #684 answered its 2 high findings. Relief for a call already out at the base (#722) reads the same
+  step cannot follow is not compared for it. Findings on comparing runs are among the 18 that #658
+  counts as open; #684 answered its first 2 high findings. Relief for a call already out at the base (#722) reads the same
   base run, with the head's install and setup, so the limits of that run counted in #658 apply to it too.
 - **The compare can take the whole limit** (#847). It runs before any new test is judged (the owner's answer, 2026-12-24, D-057).
   A changed source file whose only test is changed too compares its whole package. So does a changed browser-test file under
@@ -1203,9 +1204,8 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   workspace it is tens of seconds of the budget. A pull request that changes nothing inside a package and none of
   the named root files of §3.5 pays none of it.
 - **The step does not know all that a pull request shows** (#695). It does not count a `diff` driver with a name.
-  Attributes set on the machine can change git's answer. A diff can be too large for GitHub to show. GitHub may read an
-  attribute file otherwise than git does.
-- **Open findings.** #658 counts the findings of #695's reviews that are still open.
+  Attributes set on the machine can change git's answer. A diff can be too large for GitHub to show.
+- **Open findings.** One part of one of #695's findings stays open, by count, in #658, which counts 18 open findings.
 
 ## Acceptance
 
@@ -1843,8 +1843,8 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   `uncompared`, §4 the finding `not-compared`, and §5 its words, with one advice when the compare used the time. Known
   limitations say why the rule on imports the step cannot follow stays, and name #855. The same test files are compared.
   0.11, 0.12 and 0.13 were drafts and were not published.
-- 2027-01-02 · MODIFIED · Version 0.14 → 0.15 (D-041), on #695. §3.3 stops the run when an attribute takes away the diff of a
-  file that decides what is judged, or marks it as generated. It names the characters the list reader refuses. §3.4 holds
+- 2027-01-02 · MODIFIED · Version 0.14 → 0.15 (D-041), on #695. §3.3 stops the run when an attribute, read from the commit,
+  takes away the diff of a file that decides what is judged or marks it as generated. It names the characters the list reader refuses. §3.4 holds
   `pnpm-workspace.yaml` and each `package.json` to the commit's text. §3.7 stops on a `ci/exceptions.yaml` that is not a
-  plain file. The Threat model and Known limitations say so. Known limitations no longer list the 3 security findings of
-  #695, and name #658 for what its reviews leave open.
+  plain file. The Threat model says so. Known limitations no longer list the 3 security findings of #695. They say that
+  one part of one of them stays open, by count, in #658.
