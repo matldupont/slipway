@@ -14,10 +14,10 @@ import { SRC, TRUST, SID, STATE, T, commands, work, git, put, marks, reset, clea
 // #894: the guard's own reader, cut out of its text and run on a settings file. BEFORE is the reader it replaced, which
 // read one rule a line: every rule it found must still be found, in the same order.
 const GUARD = readFileSync(join(SRC, 'process/harness/hooks/base-guard.sh'), 'utf8');
-const reader = GUARD.match(/^paths\(\) \{\n[\s\S]*?\n\}\n/m)[0];
+const reader = GUARD.match(/^paths\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? 'paths() { echo no reader found >&2; }\n';
 const BEFORE = `paths() { g x | sed -n 's/^[[:space:]]*"Edit(\\([^/~][^)]*\\))",\\{0,1\\}[[:space:]]*$/\\1/p'; }\n`;
-const rules = (text, fn = reader) => {
-  const r = spawnSync('/bin/sh', ['-c', `g() { cat "$F"; }\n${fn}paths x`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', F: join(T, 'rules.json') }, input: writeFileSync(join(T, 'rules.json'), text) ?? '' });
+const rules = (text, fn = reader, env = {}) => {
+  const r = spawnSync('/bin/sh', ['-c', `g() { cat "$F"; }\n${fn}paths x`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', F: join(T, 'rules.json'), ...env }, input: writeFileSync(join(T, 'rules.json'), text) ?? '' });
   assert.equal(`${r.status} ${r.stderr}`, '0 ', text.slice(0, 80));
   return r.stdout.split('\n').filter(Boolean);
 };
@@ -45,6 +45,21 @@ test('a gate rule is read wherever it stands on a line, and text that only quote
   assert.deepEqual(rules('{"permissions":{"ask":["Edit(a/**)", "Edit(b c/**)","Bash(x)","Edit(d)"]}}'), ['a/**', 'b c/**', 'd'], 'several on one line');
   assert.deepEqual(rules('["Edit(/tmp/**)", "Edit(~/x)", "Edit( ~/y )", "Edit()", "Edit(a)"]'), ['a'], 'a path outside the repository');
   assert.deepEqual(rules('{"command": "echo \\"Edit(a)\\" \\\\", "ask": ["Edit(b)"]}'), ['b'], 'a rule quoted inside another string');
+});
+
+test('a path that holds a bracket is read whole, and a byte that is not text costs no other rule', () => {
+  assert.deepEqual(rules('["Edit(**/app/(gate)/**)", "Edit(b)"]'), ['**/app/(gate)/**', 'b']);
+  const text = readFileSync(join(SRC, 'process/harness/settings.json'), 'utf8');
+  const at = text.indexOf('"Edit(') + 6;
+  const bad = Buffer.concat([Buffer.from(text.slice(0, at)), Buffer.from([0xff]), Buffer.from(text.slice(at))]);
+  const got = rules(bad, reader, { LANG: 'en_US.UTF-8' });
+  assert.ok(rules(text).length > 1);
+  assert.deepEqual(got.slice(1), rules(text).slice(1));
+});
+
+test('every git call that matches ignore or attributes rules goes through the limit', () => {
+  const calls = GUARD.split('\n').filter((l) => !/^\s*#/.test(l)).flatMap((l) => [...l.matchAll(/\b(g|lim|git -C "[^"]*") (?:-\S+ (?:\S+=\S+ )?)*(diff|status|ls-files -o)\b/g)]);
+  assert.deepEqual(calls.map((m) => `${m[1]} ${m[2]}`), ['lim diff', 'lim ls-files -o', 'lim diff', 'lim status']);
 });
 
 test('a gate rule with a space in its path, or beside another on its line, stops the hooks when its file changes', () => {
@@ -101,6 +116,7 @@ for (const [name, file, body, edited] of [
     assert.equal(out.decision, 'block');
     assert.match(out.reason, /^stop-verify did not run: git (diff|ls-files) failed or ran past its time limit, .* Tell the owner\. /);
     assert.match(out.systemMessage, /^base-guard: git (diff|ls-files) failed or ran past its time limit, /);
+    for (const said of [out.reason, out.systemMessage]) assert.match(said, /stop it if it does not end/);
     assert.doesNotMatch(JSON.stringify(out), /trust gates/, 'the message offers a yes that cannot be recorded');
   });
 }

@@ -12,7 +12,7 @@
 # newest commit of the default branch the checkout contains, and the one the local origin/HEAD names. All of them must
 # match one, or the yes cover what differs from it (D-060, #728, #734, below). The last two are believed only when the
 # pin leads to them and `git ls-remote --get-url origin` hashes to the pinned `url`.
-# Gate files: the base's own ask-level edit globs (settings.json, #133) but not its owner-only prose, reviews and sync
+# Gate files: the base's own edit globs (settings.json, #133; any list they stand in) but not its owner-only prose, reviews and sync
 # tooling, nor a rule that starts with / or ~. These count too: every package.json, everything under a .claude folder
 # but its skills (#173), a skill folder that is a plugin (#373), .gitmodules and .gitattributes, matched ignoring case,
 # and each gate folder itself (`node_modules`, `.claude`), so a link in its place counts (#148). A comparison with a
@@ -143,8 +143,10 @@ held() {
 # What git cannot list is not known to match (#894): held, and the owner sees why too, at a stop and at SessionStart.
 stuck() {
   why="$1 or ran past its time limit, so the gate files could not be compared with the base pinned for this session"
-  note="${note:+$note }base-guard: $why. Running git status in the session's folder can show the cause."
-  held "$why. Tell the owner. Running git status in this folder can show the cause: a damaged index, a broken submodule, a missing filter tool, or an ignore or attributes rule that git cannot finish matching. The hooks run again at the next stop once git can answer"
+  [ "$hook" = trust-gates ] && fail "$why"
+  see='Running git --no-optional-locks status in this folder can show why (stop it if it does not end)'
+  note="${note:+$note }base-guard: $why. $see."
+  held "$why. Tell the owner. $see: a damaged index, a broken submodule, a filter tool missing from the PATH of the hook, or an ignore or attributes rule that git cannot finish matching. If git then says index.lock exists and no git is running here, the time limit left that file, and it can be deleted. The hooks run again at the next stop once git can answer"
 }
 
 # The session's tree (#481), used or nothing runs: missing, a link, not one absolute line, or a folder that is neither
@@ -182,10 +184,10 @@ run() {
 
 # The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
 # against a later commit adds that commit's own, and one with none to read is no listing. Each quote ends a line here, so
-# a rule is read wherever it stands on its own (#894).
+# a rule is read wherever it stands on its own, and a byte that is not text ends nothing (#894).
 paths() {
-  g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | tr '"' '\n' |
-    sed -n 's/[[:space:]]*)$/)/; s/^Edit([[:space:]]*\([^/~)[:space:]][^)]*\))$/\1/p'
+  g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | LC_ALL=C tr '"' '\n' |
+    LC_ALL=C sed -n 's/[[:space:]]*)$/)/; s/^Edit([[:space:]]*\([^/~)[:space:]].*\))$/\1/p'
 }
 globs=$(paths "$base") own=$globs
 [ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
