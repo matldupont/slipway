@@ -18,7 +18,7 @@ import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
 import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
-import { asCommitted, ATTR_LIMIT_MS, changedFiles, changedLines, defaultBranch, hiddenInDiff, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, registryText, revParse, showBlob, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
+import { asCommitted, ATTR_LIMIT_MS, changedFiles, changedLines, defaultBranch, hiddenInDiff, isRunnableName, isTestFile, kindAt, mergeBase, NO_DEFAULT, registryText, revParse, showBlob, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
 import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
@@ -57,7 +57,16 @@ function sweep(now) {
 
 const ENTRY_KEYS = ['id', 'expires', 'reason', 'owner'];
 export const registryOf = (text) => (text === null ? [] : readList(text, ENTRY_KEYS, { strict: true }));
-const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text.trim(), ENTRY_KEYS));
+// A blank before the first entry of the base's copy is dropped, and its line breaks stay, so a line named is the file's.
+const fromFirstLine = (text) => text.trimEnd().replace(/^\s+/, (blank) => blank.replace(/[^\n]/g, ''));
+const baseRegistryOf = (text) => {
+  if (text === null) return [];
+  try {
+    return readBaseList(fromFirstLine(text), ENTRY_KEYS);
+  } catch (e) {
+    throw new Error(`${e.message}. That line is in the file on the default branch, so this step cannot tell which exceptions a pull request adds. Mend it in a pull request with no new test, and merge that one first: this step stops on it too. If it is mended there already, merge the default branch into this one.`);
+  }
+};
 
 /**
  * @param {{ root?: string, limitSeconds?: number }} [o]  `limitSeconds`, when given, wins over ci/tests-can-fail.yaml (§7)
@@ -65,7 +74,8 @@ const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text.trim(),
  */
 export async function runMutation({ root = process.cwd(), limitSeconds, say = () => {} } = {}) {
   const started = Date.now();
-  let deadline = started + (limitSeconds ?? LIMIT_SECONDS) * 1000;
+  // A whole number of milliseconds: a call to git takes no other time limit.
+  let deadline = started + Math.floor((limitSeconds ?? LIMIT_SECONDS) * 1000);
   const record = emptyRecord(limitSeconds ?? LIMIT_SECONDS);
   const groups = new Groups();
   const ctx = { groups, top: null, dir: null, copy: null, env: runnerEnv(), signalled: null, say };
@@ -129,11 +139,13 @@ async function body(root, record, ctx) {
   record.base = mergeBase(top, from, record.head);
   record.uncommitted = uncommitted(top);
   // §7: the commit's limit, read first, so a bad value stops a pull request that changes no test too.
-  // Only a regular file the commit tracks is read, as the full read below does: a symlink or a folder sets nothing.
+  // One that is not a plain file stops the run, as the other two lists do (#901).
   const tracked = trackedFiles(top, record.head);
   let configText = null;
   try {
-    if (tracked.has('ci/tests-can-fail.yaml')) configText = showBlob(top, record.head, 'ci/tests-can-fail.yaml');
+    const kind = kindAt(top, record.head, 'ci/tests-can-fail.yaml');
+    if (kind === 'other') throw new Error('`ci/tests-can-fail.yaml` is not a plain file in this commit, so this step cannot read which tests it keeps out. Save it as a regular file and commit it, then run `pnpm tests-can-fail` again.');
+    if (kind === 'file') configText = showBlob(top, record.head, 'ci/tests-can-fail.yaml');
     const seconds = configText === null ? null : readTimeLimit(configText);
     if (seconds !== null) ctx.setLimit(seconds);
   } catch (e) {

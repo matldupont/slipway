@@ -170,6 +170,25 @@ test('strict names the line and the code of a control character, in a comment to
   assert.throws(() => strict('\ufeff# note\nexceptions: []\n'), named(1, '\ufeff'));
 });
 
+test('a line break inside a line is refused on the base too, with text after it or in a comment line; at the end of another line only the head refuses it', () => {
+  const windows = '# note\r\nexceptions:\r\n\r\n \r \r\n  - id: a\r\n    reason: why\r\n';
+  const base = (src) => readBaseList(src, KEYS);
+  const ids = (read, line) => read(`exceptions:\n${line}\n`).map((e) => e.id);
+  for (const read of [strict, base]) {
+    assert.deepEqual(read(windows).map((e) => [e.id, e.reason, e.line]), [['a', 'why', 5]]);
+    assert.deepEqual(ids(read, '  - id: a\r\r'), ['a'], 'a carriage return that is the last character of its line');
+    for (const c of ['\r', '\u2028', '\u2029']) {
+      for (const line of [`# no${c}te`, `  - id: a${c}b`, `  - id: a ${c} b`, `  - id: a${c}# note`, `${c}  - id: a`]) assert.throws(() => read(`exceptions:\n${line}\n`), /^Error: line 2: cannot read a line with a line break inside it/, JSON.stringify(line));
+      for (const line of [`# note${c} `, `# note${c}${c}`]) assert.throws(() => read(`exceptions:\n${line}\n`), /^Error: line 2: cannot read/, JSON.stringify(line));
+      for (const line of [` ${c} `, ` ${c}# note`]) assert.deepEqual(ids(read, line), [], JSON.stringify(line));
+    }
+  }
+  for (const c of ['\r', '\u2028', '\u2029']) {
+    assert.throws(() => strict(`exceptions:\n  - id: a${c} \n`), named(2, c), code(c));
+    assert.deepEqual(ids(base, `  - id: a${c} `), ['a'], code(c));
+  }
+});
+
 test('strict names the line and the code of a hidden character on a line it reads; a comment and an emoji may hold theirs', () => {
   for (const c of ['\u200b', '\u202e', '\u2066', '\u00ad', '\u2060', '\u2800']) {
     assert.throws(() => strict(`exceptions:\n  - id: a${c}b\n`), named(2, c), code(c));
@@ -219,7 +238,7 @@ test('only the two reads of the base branch\'s copy use readBaseList', () => {
   assert.deepEqual(calls.sort(), [
     'ci/checks/lib/tests-by-hand.mjs: entries = base ? readBaseList(text, KEYS) : readList(text, KEYS, { strict: true });',
     'ci/checks/lib/yaml-list.mjs: export const readBaseList = (src, keys) => read(src, keys, { strict: true, openers: [], seen: false });',
-    'ci/mutation.mjs: const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text.trim(), ENTRY_KEYS));',
+    'ci/mutation.mjs: return readBaseList(fromFirstLine(text), ENTRY_KEYS);',
   ]);
   const byHand = files.flatMap((f) => readFileSync(join(root, f), 'utf8').split('\n').filter((l) => /baseRegistryOf\(|readByHand\(.*base: true/.test(l)).map((l) => l.trim()));
   assert.deepEqual(byHand.sort(), ['before = baseRegistryOf(registryText(top, record.base, { base: true }));', 'before = readByHand(baseText, { base: true }).map(wholeEntry);']);

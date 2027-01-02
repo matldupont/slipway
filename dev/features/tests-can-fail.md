@@ -5,7 +5,7 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.15 (2027-01-02)
+Version: 0.16 (2027-01-02)
 
 Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5, §6 and §8: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
@@ -94,7 +94,7 @@ fixture form runs in the `meta` script on a green record, so W1 holds with no jo
 
 ## Fit
 
-Steps 1–8 are built (#630, #631, #632, #633, #634, #817, #847, #695). Each line says what the build uses.
+Steps 1–9 are built (#630, #631, #632, #633, #634, #817, #847, #695, #901). Each line says what the build uses.
 
 Reuses:
 - Built (#633): the verdict reports through `report()` in `ci/checks/lib/report.mjs`, with PC1's `expected.json` layout
@@ -132,7 +132,7 @@ builds changes and reads Vitest's output to measure, and is not shipped. So each
 
 ## Contract
 
-Verified against: c7763735 2026-12-23 — `ci/ratchet.mjs` (fails a number above its baseline; one named number
+Verified against: 248bcfca 2027-01-02 — `ci/ratchet.mjs` (fails a number above its baseline; one named number
 per baseline; `ci/baselines.json` holds `feature-fit` and `prose`, nothing per file), `ci/verify.mjs` and
 `ci/checks/lib/tasks.mjs` (verify runs `check`, `lint`, `test`, `build` in every package, prints a count of
 skipped-test markers, and runs nothing else), `.github/workflows/ci.yml` (`verify` runs `ci/before-verify.sh`
@@ -151,7 +151,7 @@ warnings never change the exit code; project text is escaped), `ci/checks/lib/ma
 `scripts/mutants.test.mjs`), `ci/exceptions.yaml` and
 `ci/checks/lib/exceptions.mjs` (dated entries by id; FO1 judges every entry whose id does not start
 `pnpm-lock.yaml#`, `docs/milestones#` or `tests-can-fail#`), `ci/checks/lib/yaml-list.mjs` (`readList`: one list of flat mappings, the first key opens
-an item; strict mode throws on a key it was not given), `ci/checks/lib/gate-files.mjs` (the files the harness
+an item; strict mode throws on a key it was not given, and on the characters §3.3 names, but for the base's copy), `ci/checks/lib/gate-files.mjs` (the files the harness
 asks about), `dev/ownership.yaml` (`ci/before-verify.sh` and `ci/exceptions.yaml` are `seeded`), `docs/testing-strategy.md`
 and `process/cold-review.md` (the L-04 prose), `.claude/skills/bootstrap/SKILL.md` (the default app: Vite,
 React, TypeScript, a `test` script of `vitest run`), `.gitignore` (`node_modules/`).
@@ -268,9 +268,21 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    such a file is still `never-run` when no run picks it up. A folder move takes `tests-can-fail#mechanical` (§3.7). A file under `__snapshots__/`, or whose name ends `.snap`, is never one:
    the runner writes it. A test file the pull request deletes, or renames to a name outside the pattern, is
    not a changed test file either: the record counts them, for the summary's "{n} test files were removed or
-   renamed away" (§4). **None, and no change outside every test file that §3.5's compare reads: the run ends
-   here**, the record says so, and the verdict passes with "No tests were added or changed." Nothing is installed
-   and no runner is called.
+   renamed away" (§4).
+
+   **With no changed test file, the run can end early.** The record holds no test, nothing is installed and no runner is
+   called. `ci/mutation.mjs` reads some files before it ends, and can stop on each (#901):
+   - It reads `ci/tests-can-fail.yaml` before the other lists. With no change outside every test file either, it ends there.
+   - Any other change, a readme's too, takes it on. It reads the exceptions (step 7) and the record of proofs by hand
+     (step 3), writes the copy, holds the package files to the commit (step 4), asks git for the attributes and looks for
+     each package `ci/tests-can-fail.yaml` names (step 3). It ends after that when step 5's compare has no package
+     to list.
+
+   `pnpm tests-can-fail` reads the head's `ci/exceptions.yaml` before it starts that run, in every pull request. One it
+   cannot read is exit 2. After the run it judges the dates of the entries whose id starts `tests-can-fail#` (§4). When the
+   run ends early and no date is a finding, it passes with "No tests were added or changed."
+
+   So `pnpm tests-can-fail` is exit 2 on a pull request that changes only a readme when one of those reads stops it.
 3. **How each package's tests are run.** A workspace package (`discoverWorkspace`) is judged when `vitest` is
    among its dependencies. Its runner call is read from its `test` script by `runnerCall()`
    (`ci/checks/lib/runner-call.mjs`, new), so the step judges what CI runs. Two forms are read, and no other:
@@ -314,7 +326,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    is run by those and its `test` script is not read: this is how a package with a `test` and a
    `test:integration` script has both judged. A `keep-out:` names a file or a folder of that package, with a
    `reason:`. A package's entry with both or neither, an unknown package, or a key not named here is exit 2. The
-   file is read as the commit holds it.
+   file is read as the commit holds it. One that is not a plain file at the head (a link, a folder, a submodule) is
+   exit 2, and `ci/mutation.mjs` stops on it before it reads another list (#901). When the `ci` folder itself is a link, the
+   commit holds no such file, and nothing is printed.
 
    Once the copy is written, git is asked for the attributes of `ci/tests-can-fail.yaml`, `ci/exceptions.yaml`,
    `ci/tests-by-hand.yaml`, `pnpm-workspace.yaml` and the root `package.json`, whether the commit holds them or not. It
@@ -350,11 +364,22 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    read. The entry's shape names no language, so another runner's tests can
    use it later.
 
-   At the head, the reader refuses a control character other than a tab anywhere, and another character that does not
-   show on a line it reads (#695). It refuses a blank that is neither a space nor a tab where it would count as one. It allows the joiner
-   and the two presentation marks of an emoji. On the base it refuses none of these by itself, so a pull request that
-   takes one out is judged. When the base's line cannot be read with it, `ci/exceptions.yaml` stops the run, and no entry
-   of this record counts. `ci/exceptions.yaml` is read the same way, and `ci/tests-can-fail.yaml` is read at the head only.
+   At the head, the reader refuses these four kinds of character (#695). A line break has a rule of its own, below them:
+
+   - a control character other than a tab, a line feed or a carriage return, anywhere, in a comment too;
+   - a byte-order mark, anywhere, in a comment too;
+   - another character that does not show, on a line it reads. The joiner and the two presentation marks of an emoji are
+     allowed;
+   - a blank that is neither a space nor a tab, where it would count as one.
+
+   **A line break inside a line** is U+2028, U+2029, or a carriage return with no line feed after it. At the head and on
+   the base, the reader refuses one that has text after it on its line, and one anywhere in a line that is only a comment.
+   In a blank line, and before the `#` of a line that is only a comment, it is a blank. At the end of any other line the
+   base takes it, and the head takes only a carriage return that is the line's last character.
+
+   On the base it refuses none of the four by itself, so a pull request that takes one out is judged. When the base's
+   line cannot be read with it, `ci/exceptions.yaml` stops the run, and no entry of this record counts.
+   `ci/exceptions.yaml` is read the same way, and `ci/tests-can-fail.yaml` is read at the head only.
 
    **An entry counts only in the pull request that adds it**, compared with the merge base, as the mechanical entry does.
    Whole entries are compared, and counted: two equal ones on the base and three at the head add one. An entry already on
@@ -604,7 +629,14 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    something other than what code does (it reads source text, a list of migrations), and it is the second
    way out the `only-crashes` message names (§5). An expired or undated entry excuses nothing and is
    reported. FO1 leaves ids with this prefix to this step, as it leaves `pnpm-lock.yaml#` to LK1. A `ci/exceptions.yaml`
-   that is not a plain file, at the head or on the base, is exit 2 (#695).
+   that is not a plain file, at the head or on the base, is exit 2 (#695). So is one with a line that cannot be read, at
+   either, and the message gives that line's number in the file. For the base's copy the message says that the fault is on
+   the default branch.
+
+   **The pull request that mends the base's copy is exit 2 too** (#901), whatever else it changes, since the base still
+   holds the fault. So it is red (§1), and `/work-ticket` does not mark it ready. Merging it red is the owner's. It holds
+   the mend alone: nothing else in it is judged, so a new test beside the mend would be merged unjudged. Once it is merged,
+   a later pull request is judged when its branch holds that merge.
 
    **A mechanical change** (D-037). A pull request that reformats or renames across many test files, and
    changes nothing they check, takes one entry: `tests-can-fail#mechanical`, with a reason and a date. It
@@ -867,6 +899,26 @@ The fix is printed on its own `Fix:` line.
 
 - a record that is not a plain file at the head (exit 2): `` `ci/tests-by-hand.yaml` is not a plain file in this commit, so
   no proof can be read. Save it as a regular file and commit it. ``
+- a file that decides what is judged, or what is run, cannot be trusted (exit 2, #695, #901). Each message holds
+  the action of its row. It names the file too, but for git with no answer, where it names the git call:
+
+  | the stop of §3.3, §3.4 or §3.7 | the next action |
+  |---|---|
+  | a list at the head holds one of the four kinds of character of §3.3 | `` delete it ``. For a blank: `` type a plain space there, or delete it `` |
+  | one of the three lists is not a plain file at the head | `` Save it as a regular file and commit it `` |
+  | `ci/exceptions.yaml` is not a plain file on the base | `` Save it as a regular file in a pull request with no new test, and merge that one first `` |
+  | a line of the base's `ci/exceptions.yaml` cannot be read | `` Mend it in a pull request with no new test, and merge that one first `` |
+  | a `.gitattributes` is not a plain file | `` Save it as a regular file and commit it `` |
+  | a `.gitattributes` holds one of the two values git prints as a state | `` Write `-linguist-generated` in its place `` |
+  | an attribute takes a file's diff away | `` Take that attribute off this file `` |
+  | an attribute marks a file as generated | `` Take `linguist-generated` off this file `` |
+  | git answers with a warning | `` Correct what it warns about in {the `.gitattributes`, or the attributes set on this machine} `` |
+  | git does not answer | `` Make `git {call}` answer `` |
+  | a `package.json` or `pnpm-workspace.yaml` is a link, or is not in the commit | `` Save the file itself there and commit it `` |
+  | one is written out with other text than the commit holds | `` Take off the `.gitattributes` line that rewrites it `` |
+
+  A line of a list at the head that is refused for another reason is outside the table. Its message gives the list, the
+  line's number, and either the line's text or the reason.
 - `record-no-test`: `` `{file}` has a record in `ci/tests-by-hand.yaml`, and this step finds no test in the file. `` Fix:
   `` Remove its entries, and excuse the file in `ci/exceptions.yaml` with a date if it holds no test. ``
 - proven by hand (count lines): `` {n} tests proven by hand, on the word of `ci/tests-by-hand.yaml`; this step ran none
@@ -910,7 +962,8 @@ Past the budget the verdict warns with both numbers. At the limit the run stops,
 not finished `out-of-time`, and the verdict fails naming each: it is never a pass. A run that stops before it
 marks any (in git's calls about attributes, the install, `ci/before-verify.sh` or a listing) fails on the run itself. So does a run that stops with a
 test file not compared, which it names (§3.5). The limit is
-`--limit-seconds` when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600.
+`--limit-seconds` when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600. It is held to
+the whole millisecond below it (#901).
 `scripts/mutation.test.mjs` passes a small one to prove the stop. So the limit changes only by editing a file the
 harness asks about, or by amending the decision that set it (D-037).
 
@@ -1478,14 +1531,48 @@ Then  each gives a reason to stop; the warning's names the .gitattributes file t
 ```
 
 ```
-Given a list with a control character, in a comment too; one with a character that does not show on a line the reader reads; and one with a blank that is neither a space nor a tab where it would count as one
+Given a list with a control character or a byte-order mark, in a comment too; one with a character that does not show, other than a line break, on a line the reader reads; and one with a blank that is neither a space nor a tab where it would count as one
 When  scripts/yaml-list.test.mjs reads each with readList() in strict mode
 Then  it throws, naming the line and the character's code
 And   such a blank between the words of a value, in quotes or in a comment is text, and a value may hold an emoji with its joiner and its presentation mark
+And   a list with `\r\n` line ends and a carriage return on a blank line is read, with readBaseList() too
+And   a line break inside a line (§3.3) throws, naming the line, with text after it or in a line that is only a comment, with readBaseList() too; at the end of a value with a space after it, only readList() throws
 ```
 
 ```
-Given a ci/tests-can-fail.yaml and a ci/exceptions.yaml, each with a control character in a comment, and a ci/tests-can-fail.yaml with a no-break space before a `#`
+Given git's calls about attributes still unanswered when the run's own limit passes
+When  ci/mutation.mjs runs
+Then  the record has outOfTime true and stopped null, and nothing is installed
+```
+
+```
+Given a pull request that changes only a README.md outside every package that uses Vitest
+When  pnpm tests-can-fail runs
+Then  it exits 0 with "No tests were added or changed.", and the record has no runner call
+And   with `-diff` on a package's package.json already on the base, it exits 2 and names that file
+```
+
+```
+Given a base whose ci/exceptions.yaml has 3 empty lines on top and a line the reader cannot read on line 9, and a pull request that only mends it
+When  pnpm tests-can-fail runs
+Then  it exits 2, and the message names line 9, says that the line is in the file on the default branch, and says to mend it in a pull request with no new test and merge that one first
+And   it does so with a new test beside the mend; the line's text is escaped; and the message on such a line at the head does not name the default branch
+```
+
+```
+Given a ci/tests-can-fail.yaml that is a link, and one that is a folder, with no test changed; and the link beside a new test
+When  ci/mutation.mjs runs on each
+Then  it exits 2, and the message names the file and says to save it as a regular file
+```
+
+```
+Given --limit-seconds 20.0005
+When  ci/mutation.mjs runs
+Then  it judges the tests as with --limit-seconds 20
+```
+
+```
+Given a ci/tests-can-fail.yaml, a ci/exceptions.yaml and a ci/tests-by-hand.yaml, each with a control character in a comment, and a ci/tests-can-fail.yaml with a no-break space before a `#`
 When  ci/mutation.mjs runs on each
 Then  it exits 2, names the file, the line and the character's code, and judges no test
 ```
@@ -1510,6 +1597,14 @@ Given a ci/exceptions.yaml that is a link at the head; and one that is a link on
 When  ci/mutation.mjs runs on each, and pnpm tests-can-fail on the first
 Then  each exits 2, and the message says where it is not a plain file: in this commit, or on the default branch
 And   the second message says to mend it in a pull request with no new test, and to merge that one first
+And   pnpm tests-can-fail exits 2 on that pull request too, when it only saves the file as a plain file
+```
+
+```
+Given the messages of the stops on a file that decides what is judged or what is run, in the cases above
+When  scripts/mutation.test.mjs reads each
+Then  each holds one of the next actions of §5's table and names the file or, when git does not answer, the git call, and none holds "MT1"
+And   the message on a line at the head that is refused for another reason gives the list, the line's number, and either its text or the reason
 ```
 
 ```
@@ -1560,9 +1655,9 @@ Then  the summary prints both shares, 2 of 8 rule-caused and 4 of 8 in all, and 
 ```
 
 ```
-Given every message MT1 and ci/mutation.mjs print in the cases above (the expected.json `details` hold the wording)
+Given MT1's findings and warnings on a record with each finding and each not-judged reason of a Vitest test, its exits 2 on a record it cannot judge, and the run's own messages for a test red twice, a process left running and a ci/before-verify.sh that fails (the expected.json `details` hold the wording)
 When  scripts/mt1.test.mjs checks each
-Then  each holds a file of the project, a test's name where it is about a test, and one of the next actions of §5 ("Assert on", "Set a higher `time-limit-seconds`", "excuse", "Rename or move", "keep it out", "Make it pass", "Run `pnpm tests-can-fail`", "Write the call", "Remove it"), and none holds "MT1"
+Then  each finding and warning names a file of the project, and a test where it is about one; every message holds one of the next actions of §5 ("Assert on", "Set a higher `time-limit-seconds`", "excuse", "Rename or move", "keep it out", "Make it pass", "Run `pnpm tests-can-fail`", "Write the call", "Remove it"), and none holds "MT1"
 And   the step-5 pull request names a reader who did not write them, and records what they could not act on
 ```
 
@@ -1828,6 +1923,8 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    `ci/checks/lib/yaml-list.mjs`, `ci/checks/lib/tests-by-hand.mjs`, `ci/checks/meta/mt1-tests-can-fail.mjs` and one
    message in `scripts/adopt.mjs`. Its tests are in `scripts/mutation/as-shown.part.mjs`,
    `scripts/mutation/by-hand-base.part.mjs`, `scripts/yaml-list.test.mjs` and `scripts/sync.test.mjs`.
+9. **What the last reviews of step 8 left** (#901) — `ci/mutation.mjs`. Its tests are in
+   `scripts/mutation/as-shown.part.mjs`, `scripts/mutation/time-limit.part.mjs` and `scripts/yaml-list.test.mjs`.
 
 ## Out of scope
 
@@ -1918,3 +2015,9 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   `pnpm-workspace.yaml` and each `package.json` to the commit's text. §3.7 stops on a `ci/exceptions.yaml` that is not a
   plain file. The Threat model says so. Known limitations no longer list the 3 security findings of #695, and
   name #658 for the open ones. Acceptance, Verify and the Build map name these stops.
+- 2027-01-02 · MODIFIED · Version 0.15 → 0.16 (D-041), on #901, from the review of 0.15
+  (`docs/reviews/2027-01-02-tests-can-fail-0.15.md`). AR-2: §3.2 says what is read before a run with no changed test file
+  ends. AR-3: §3.7 says that the pull request that mends the base's exceptions is red, and that merging it is the owner's.
+  AR-5: Acceptance holds the run's own limit in git's calls about attributes. AR-6: §5 has the words of the stops, in one
+  table. AR-8: §3.3 names the carriage return and the byte-order mark. AR-9: a `ci/tests-can-fail.yaml` that is not a plain
+  file is exit 2. AR-11: the Contract was read again. §7 says how a limit with a fraction is read.
