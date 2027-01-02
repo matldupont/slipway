@@ -88,11 +88,10 @@ export function placeIn(text) {
   return ({ line, column }) => {
     if (!Number.isInteger(line) || !Number.isInteger(column) || line < 1 || column < 1 || line > starts.length) return null;
     const offset = starts[line - 1] + column - 1;
-    return offset < (line < starts.length ? starts[line] - 1 : text.length) ? offset : null;
+    // A line's end is a place too: a source map can place a call at the line break before its `)` (#658).
+    return offset <= (line < starts.length ? starts[line] - 1 : text.length - 1) ? offset : null;
   };
 }
-// The test call a place is one of the points of, or null.
-const callAt = (calls, offset) => (offset === null ? null : calls.find((c) => c.points.includes(offset)) ?? null);
 
 /**
  * The tests of one changed test file (§3.5), from the runner's report of a clean run (or its listing, under the
@@ -110,8 +109,27 @@ export function newTests(reported, read, { added, removedAfter }, text) {
   const place = placeIn(text);
   // A file spans() trusts no place in: no test is tied to a call by its place.
   const untrusted = read.unreadable ? null : read.untrusted;
-  const owner = reported.map((t) => (untrusted ? null : callAt(calls, place(t))));
-  const marks = (call) => [...added].some((n) => n >= call.first && n <= call.last) || removedAfter.some((n) => n >= call.first && n + 1 <= call.last);
+  // The test call each place is one of the points of.
+  const callAt = new Map();
+  for (const c of calls) for (const p of c.points) if (!callAt.has(p)) callAt.set(p, c);
+  const owner = reported.map((t) => (untrusted ? null : callAt.get(place(t)) ?? null));
+  const owned = new Set(owner);
+  const marksIn = (numbers) => {
+    const sorted = [...numbers].sort((a, b) => a - b);
+    return (first, last) => {
+      let low = 0;
+      let high = sorted.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (sorted[mid] < first) low = mid + 1;
+        else high = mid;
+      }
+      return low < sorted.length && sorted[low] <= last;
+    };
+  };
+  const addedIn = marksIn(added);
+  const removedIn = marksIn(removedAfter);
+  const marks = (call) => addedIn(call.first, call.last) || removedIn(call.first, call.last - 1);
   const groups = reported.map((t, i) => {
     const found = owner[i];
     return { name: t.name, line: found?.first ?? t.line, at: { line: t.line, column: t.column }, run: t.status === undefined || !notRun(t.status), skip: found?.skip === true, read: Boolean(found), ...(found?.via ? { via: true } : {}), untrusted };
@@ -122,23 +140,8 @@ export function newTests(reported, read, { added, removedAfter }, text) {
   const own = (c) => text.slice(c.start, c.end);
   const times = new Map();
   for (const b of calls.map((c) => bare(own(c)))) times.set(b, (times.get(b) ?? 0) + 1);
-  const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owner.includes(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), once: times.get(bare(own(c))) === 1 }));
-  for (const h of read.unreadable ? [] : read.helpers) unreported.push(...helperGaps(h, { calls, owner, untrusted, added }));
+  const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owned.has(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), once: times.get(bare(own(c))) === 1 }));
   return { groups, untrusted, unreported };
-}
-
-// A local function that makes tests (§3.5). The runner places each of its tests at the call inside the function, never
-// at its use, so its uses are counted: fewer tests than uses, and a use made none. With no test at all, the calls inside
-// are named already, so this adds nothing unless the diff touches a use. Never held for the base's run (`once` is
-// false): the count has no text to match there. In a file whose places are not trusted, each changed use is named.
-function helperGaps(helper, { calls, owner, untrusted, added }) {
-  const entry = { line: helper.line, skip: false, untrusted, changed: true, text: '', once: false };
-  const touched = helper.uses.filter((line) => added.has(line));
-  if (untrusted) return touched.map((line) => ({ ...entry, line }));
-  const own = new Set(helper.calls.map((i) => calls[i]));
-  const made = owner.filter((c) => own.has(c)).length;
-  const missing = helper.uses.length - made;
-  return missing > 0 && (made > 0 || touched.length > 0) ? [{ ...entry, helper: { name: helper.name, missing, uses: helper.uses.length } }] : [];
 }
 
 // A call's text with its whitespace taken out: texts that differ only in whitespace are one text (#722).
@@ -154,8 +157,6 @@ export const skippedEntry = (file, g) => (g.untrusted
 // trusted, every changed call is, since the step cannot tell.
 export const unreportedEntry = (file, c) => (c.untrusted
   ? { file, name: null, why: 'narrowed', detail: `this step cannot tell whether the runner ran a test in the call at line ${c.line}, since ${c.untrusted} in the file moves where the runner says a test is` }
-  : c.helper
-  ? { file, name: null, why: 'narrowed', detail: `the runner reports no test for ${c.helper.missing} of the ${c.helper.uses} uses of \`${c.helper.name}\`, the function at line ${c.line} that makes them` }
   : c.skip
   ? { file, name: null, why: 'skipped', detail: `the runner reports no test in the call at line ${c.line}, which says skip` }
   : { file, name: null, why: 'narrowed', detail: `the runner reports no test in the call at line ${c.line}` });

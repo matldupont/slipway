@@ -91,11 +91,11 @@ test('a skip the step cannot read, on the closing line of a test, is reported as
   assert.deepEqual(found.groups.map((g) => [g.name, g.run, g.read]), [['c', true, true], ['d', false, false]]);
 });
 
-test('spans() gives each test call the points Vitest places a test at: its name, each property and each opening parenthesis, and nothing between them (#655)', () => {
+test('spans() gives each test call the points Vitest places a test at: its name, each property, each opening parenthesis and the end of what is called there, and nothing between them (#655, #658)', () => {
   const code = "it('a', f);\nit.skip.each([1])('b', f);\n(0, it)('c', f);\nit.each`\n  x\n  ${1}\n`('d', f);\n";
   const at = (t) => t.points.map((o) => code.slice(o, o + 4));
   const [a, b, c, d] = spans('a.js', code).tests;
-  assert.deepEqual([at(a), at(b), at(c), at(d)], [["('a'", "it('"], ["('b'", "([1]", 'each', 'skip', 'it.s'], ["('c'"], ["('d'", 'each', 'it.e']]);
+  assert.deepEqual([at(a), at(b), at(c), at(d)], [["('a'", "it('"], ["('b'", ")('b", "([1]", 'each', 'skip', 'it.s'], ["('c'", ")('c", "it)("], ["('d'", "`('d", 'each', 'it.e']]);
 });
 
 // Vitest 5.0.3's own places for this text, read off a real run: the tagged tables' rows sit lines below their calls,

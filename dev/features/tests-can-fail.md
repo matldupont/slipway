@@ -230,22 +230,42 @@ Nothing else ties it to a version, and §8 says how each of the three is held.
   and its points: where Vitest can place one of its tests (its name, each property of its chain, each parenthesis
   that opens arguments), and, as `untrusted`, why no place in the file can be trusted: a tagged template anywhere in
   it, or a source map comment (#655). §3.5 and §3.9 use them.
+- **Places in a TypeScript file** (#658). Vitest compiles such a file first, and the source map moves the place of a
+  call that opens its arguments after anything but a name or a property, such as `it.each(rows)(…)`. So that call has
+  two more points: the last character of what it calls, and the one after it. When it chooses what it calls, as
+  `(on ? it : it.skip)(…)` does, its two are the end of the choice and the last link of its last part: that part's
+  name, its property or its closing `)`. Both count only when the step follows that part as `it` or `test`; otherwise
+  only a `)` that ends the choice does. These are the places Vitest 5.0.3 gives on Vite 8 and Vitest 4.1.8 on Vite 7.
+  Nothing between two points is one, so a place inside what an outer call calls is never that outer call's.
+- **The most text read of a test file** is 1,000,000 characters (#658). `spans()` gives `{ unreadable: reason }` for a
+  longer one, so no file holds the step up.
 - **Other names for `it` and `test`** (#658). `spans()` also reads a call through a name the file gives one of them, and
-  marks it `via`. `ci/checks/lib/test-names.mjs` follows the names, by the scopes of the language, through a closed
-  list of forms:
-  - a second name, given once, given again, or chosen by `a ? b : c`, `&&`, `||` or `??`;
-  - `it` or `test` imported from any file by that name, under another local name or not;
-  - all of Vitest under one name (`import * as`, `import()`, `require()`, `import.meta.vitest`), and `it` or `test` on
-    `globalThis`;
+  marks it `via`. `ci/checks/lib/test-names.mjs` follows the names, by the scopes of the language. It starts from a
+  closed list of roots:
+  - `it` and `test` from `vitest`, or where no import gives them;
+  - all of Vitest under one name: `import * as`, its default import, `import()`, `require()`, `vi.importActual()` and
+    `import.meta.vitest`;
+  - the global object, as `globalThis`, `global`, `window` or `self`;
+  - the first parameter of a function given to `describe` or `suite`, to one of their modifiers, or to their `skipIf(…)`
+    or `runIf(…)`, since Vitest hands it the test function. `describe.each` and `describe.for` hand a row instead.
+
+  From a root it follows a closed list of forms:
+  - a second name, given once, given again, given as a default, or chosen by `a ? b : c`, `&&`, `||` or `??`;
+  - a property by its name, or by a key that is a text: `v.it`, `it['skip']`;
   - `test.extend(…)`, `.override(…)` and `.scoped(…)`, and a form such as `it.each(rows)`, each under a name or called at once;
   - a named function of the file that returns a test function.
 
-  Such a call is never read as skipped: what its name holds can be chosen as the file runs. Two more fields:
-  - `helpers`: each named function of the file that makes tests, itself or through another one, with its line, its test
-    calls, and the line of each place outside it that calls it or passes it on.
-  - `unfollowed`: the line of each use of `it` or `test` in none of the forms (passed to a function, put in an array or an
-    object, read by a computed key), or null. A use that only asks about the value, such as `typeof it`, is not one, and
-    neither is an export, a hook or a suite on it (`test.beforeEach`, `test.describe`).
+  Such a call is never read as skipped: what its name holds can be chosen as the file runs. One more field,
+  `unfollowed`, holds the line of each use in none of the forms, each line once, or null. Examples are `it` passed to a
+  function, put in an array or an object, or given to a TypeScript `enum` or `namespace`, and a key worked out as the
+  file runs. Three kinds of use are not in it:
+  - one that only asks about the value, such as `typeof it`, or exports it from the file;
+  - a hook or a suite on it (`test.beforeEach`, `test.describe`);
+  - a part of Vitest or of the global object that is no test function, such as `v.expect` or `globalThis.fetch`, and a
+    key of the global object that is only written or deleted.
+
+  A type-only import and a `declare` bind nothing. An `it` or `test` of another library or file is followed the same
+  way, but a property of it that Vitest does not have is not in `unfollowed`, since that library can hold more.
 - `imports(path, text)` returns the paths a file imports or re-exports from, a type-only import left out, for §3.6.
 - A text holding a line break git does not count (a lone CR, U+2028 or U+2029) is `{ unreadable: reason }` to all
   four: V8 breaks a stack's lines there and git does not, so a crash's line would name another line (#632).
@@ -522,11 +542,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    reason the owner did not give; one whose call the step cannot read for a skip is `narrowed` too (the
    owner's calls, 2026-11-04 and 2026-11-05, #652), a call through another name of `it` or `test` (§2) among them.
 
-   The report places a test that a function of the file makes at the call inside the function, not at its use. So the
-   uses are counted (#658): when the report places fewer tests at a function's calls than the function has uses, one
-   `narrowed` entry names the function, the count and its line. With no test at all, the calls inside are named already, and the count
-   is added when the diff touches a use. In a file whose places are not trusted, each changed use is named as a changed
-   call is. Any other changed test file no call lists is not a test (a helper or a data file
+   Any other changed test file no call lists is not a test (a helper or a data file
    under `__tests__/`, a `*.test.*` file in another language in a package that uses Vitest): it is no
    finding, and the record names it for the summary's "{n} changed files under a test name or folder are not
    tests".
@@ -604,7 +620,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    text the pull request changed, whitespace included, stays `left-out`. A call the base's report places a test in stays `left-out`, and so does every call of an added file, of a file the
    base's call does not list, of a file whose places the base does not trust, or of one whose base report places a test
    in no call the step reads, or in one through another name (§2): with no base run to read, nothing is relieved
-   (decision-defaults §4). The count of a function's uses is never relieved. A base run of the file that does not finish, writes no report or does not load it stops the
+   (decision-defaults §4). A call through another name that was itself out on the base is relieved as any other is. A base run of the file that does not finish, writes no report or does not load it stops the
    run, with the ways out of the compare's base run. A place that is no point
    of a call `spans()` reads belongs to none. A file with a tagged template anywhere in it (an `` it.each`…` ``
    table's rows can be placed lines away) or a source map comment (it moves every place) trusts none of its
@@ -876,7 +892,9 @@ The fix is printed on its own `Fix:` line.
   cannot be seen: {reason}. `` Fix: `` Write each test as `it(...)` or `test(...)` from `vitest`, or excuse the file in
   `ci/exceptions.yaml` with a date. `` For a symlink or a submodule: `` `{file}` is a symlink or a submodule, so this
   step cannot read the tests in it. `` Fix: `` Save it as a regular file, or excuse the file in `ci/exceptions.yaml`
-  with a date. `` For a use the step cannot follow (#658): `` `{file}` uses `it` or `test` in a way this step cannot
+  with a date. `` For a file over the most text read (§2, #658): `` `{file}` was not read, so a test the run leaves out
+  of it cannot be seen: it is over 1,000,000 characters, the most this step reads of a test file. `` Fix: `` Split it
+  into smaller test files, or excuse the file in `ci/exceptions.yaml` with a date. `` For a use the step cannot follow (#658): `` `{file}` uses `it` or `test` in a way this step cannot
   follow, at line {n}{ and {k} more}, so a test left out there cannot be seen. `` Fix: `` Call `it(...)` or `test(...)`
   itself, or through a name or function of this file, or excuse the file in `ci/exceptions.yaml` with a date. `` A
   warning, for a test in no call §2 reads: `` `{file}` holds a test in no call this step reads, such as one that a
@@ -901,8 +919,7 @@ The fix is printed on its own `Fix:` line.
   {package} does not use Vitest"; "it is in no package of the workspace"; "it is skipped", or for a call the runner
   reports no test in "the runner reports no test in the call at line {n}, which says skip"; "the run skips it; its
   call has no skip", for a call it cannot read "the run skips it; the step cannot read its call", and for a call the
-  runner reports no test in "the runner reports no test in the call at line {n}", or for a function of the file (#658)
-  "the runner reports no test for {k} of the {m} uses of `{name}`, the function at line {n} that makes them", or in a file whose places are
+  runner reports no test in "the runner reports no test in the call at line {n}", or in a file whose places are
   not trusted "this step cannot tell whether the runner ran a test in the call at line {n}, since {cause} in the
   file moves where the runner says a test is"; for a call out at the base "the runner reports no test in the call at
   line {n}, nor in the call with its text on the base branch, at line {m}", whose fix is `` Make it run, keep it out in `ci/tests-can-fail.yaml`, or
@@ -1665,22 +1682,31 @@ And   with the killing of the group removed from ci/mutation.mjs, the same case 
 ```
 
 ```
-Given a test file that gives it or test another name by each form of §2, and calls it
+Given a test file that gives it or test another name from each root and by each form of §2, and calls it
 When  scripts/mutation/names.part.mjs calls spans() on it
 Then  each call is a test call marked via and not skip, and unfollowed is null
 And   a parameter, a loop's name, a property or a type called it or test, and a use that only asks about the value, give no test call and unfollowed null
+And   globalThis.fetch, v.vi.fn(), v.expect, and a key of the global object that is only written or deleted give unfollowed null
+And   a use in none of the forms, a key of the global object worked out as the file runs and read, and a describe.each table with it as a row each give the use's line in unfollowed
 ```
 
 ```
-Given a commit that adds a test through a second name, a name a condition chooses, or test.extend, beside a judged test
+Given the places real Vitest gave 36 calls in a TypeScript file, recorded on Vite 8 and on Vite 7, it.each(rows)(…), it.runIf(true)(…) and a name chosen in the call among them
+When  newTests() reads each call with a test at its place
+Then  the test belongs to the call, and no call is unreported, on both
+And   a test at a place inside what an outer call calls leaves the outer call unreported, and so does one in the last part of a choice the step does not follow
+```
+
+```
+Given a test file of 1,000,000 characters and one of 1,000,001
+When  spans() reads each, and MT1 runs with --run on a commit that makes a test file longer than that
+Then  the first is read, the second is unreadable, and MT1 exits 1 with unreadable, saying the limit and to split the file
+```
+
+```
+Given a commit that adds a test through a second name, a name a condition chooses, test.extend, or the function a describe is handed, beside a judged test
 When  MT1 runs with --run
 Then  it exits 0 with 0 findings and 0 warnings while the runner reports the test, and exits 1 with left-out, naming the call's line, when the runner reports none
-```
-
-```
-Given a commit that adds a function of the file that makes one test, and 3 uses of it
-When  MT1 runs with --run
-Then  it exits 0 with 0 findings and 0 warnings while the runner reports 3 tests, and exits 1 with left-out, naming the function, its line and 1 of 3, when it reports 2
 ```
 
 ```
@@ -1695,6 +1721,7 @@ And   MT1 on ci/fixtures/known-bad/mt1/not-followed, whose record has 2 such lin
 Given a base file with a test through another name of it, and an unchanged call the runner reports no test in on the base and the head
 When  MT1 runs with --run on a commit that changes another line of that file
 Then  the call is left-out, as it was before the name was followed, and not out-at-base
+And   with no test through the other name on the base, an unchanged call through it that the base's run leaves out too is out-at-base
 ```
 
 ```
@@ -2088,6 +2115,8 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   table. AR-8: §3.3 names the carriage return and the byte-order mark. AR-9: a `ci/tests-can-fail.yaml` that is not a plain
   file is exit 2. AR-11: the Contract was read again. §7 says how a limit with a fraction is read.
 - 2027-01-02 · MODIFIED · Version 0.16 → 0.17 (D-041), on #658. §2 follows the other names a file gives `it` and `test`
-  through a closed list of forms, and names the uses it cannot follow. §3.5 reads a call through such a name as a test
-  call, counts the uses of a function that makes tests, and relieves neither by the base's run. §3.10, §4 and §5 make a
-  use the step cannot follow an `unreadable` finding, with its words. Acceptance and the Build map name these rules.
+  from a closed list of roots, through a closed list of forms, and names the uses it cannot follow. It gives the places
+  Vitest puts a test at in a TypeScript file, and the most text read of a test file. §3.5 reads a call through such a
+  name as a test call; a base file whose report places a test in one relieves no call. §3.10, §4 and §5 make a use the
+  step cannot follow, and a file too long to read, an `unreadable` finding, with its words. Acceptance and the Build map
+  name these rules.

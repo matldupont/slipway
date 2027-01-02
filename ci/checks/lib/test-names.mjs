@@ -1,67 +1,75 @@
 // The names a test file gives Vitest's `it` and `test` (dev/features/tests-can-fail.md §2): which calls declare a test
-// under another name, which local functions make tests, and where `it` or `test` is used in a way the step cannot
-// follow. The forms it follows are a closed list. Any other use is named, never guessed at. It works on the nodes
-// mutants.mjs's parser gives, imports no parser itself, and runs nothing.
+// under another name, and where `it` or `test` is used in a way the step cannot follow. It starts from a closed list of
+// roots and follows a closed list of forms. From a root, any use that is no form is named, and none is guessed at. It
+// works on the nodes mutants.mjs's parser gives, imports no parser itself, and runs nothing.
 
-import { CALL_FORMS, callChain, isCall, isMember, nameOf, TEST_MODIFIERS, TESTS, WRAPPERS } from './test-calls.mjs';
+import { CALL_FORMS, callChain, isCall, isMember, SUITES, TEST_MODIFIERS, TESTS, unwrap, WRAPPERS } from './test-calls.mjs';
 
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ObjectMethod', 'ClassMethod', 'ClassPrivateMethod']);
 const LOOPS = new Set(['ForInStatement', 'ForOfStatement']);
 const BLOCKS = new Set(['BlockStatement', 'SwitchStatement', 'StaticBlock', 'TSModuleBlock', 'ForStatement', ...LOOPS]);
 // The calls that give a test function: it.extend({…}), and the two that set a fixture's value.
 const MAKERS = new Set(['extend', 'override', 'scoped']);
-// What `it` and `test` hold that declares no test: a suite, whose tests have calls of their own, and the hooks.
-const NO_TEST = new Set(['describe', 'suite', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll', 'aroundEach', 'aroundAll']);
+const HOOKS = new Set(['beforeEach', 'afterEach', 'beforeAll', 'afterAll', 'aroundEach', 'aroundAll']);
+// The global object's own names, `global` being Node's and `window` and `self` a page's: Vitest sets each to the one object.
+const GLOBALS = new Set(['globalThis', 'global', 'window', 'self']);
+const PROMISE = new Set(['then', 'catch', 'finally']);
+const IMPORTERS = new Set(['importActual', 'importMock']);
 // Nodes whose `key` is a name and not a value read, unless it is computed.
 const KEYED = new Set(['ObjectProperty', 'ObjectMethod', 'ClassMethod', 'ClassProperty', 'ClassAccessorProperty']);
 const LABELS = new Set(['LabeledStatement', 'BreakStatement', 'ContinueStatement', 'MetaProperty', 'PrivateName']);
 // Where a value is asked about and goes no further: `if (it)`, `typeof it`, `it;`.
 const ASKED = new Set(['UnaryExpression', 'BinaryExpression', 'IfStatement', 'ExpressionStatement', 'ExportSpecifier', 'ExportDefaultDeclaration']);
 const SKIP_KEYS = new Set(['loc', 'extra', 'comments', 'typeAnnotation', 'typeParameters', 'typeArguments', 'superTypeArguments', 'returnType', 'implements']);
-// The TypeScript nodes that hold code. Any other is a type.
-const TS_CODE = new Set([...WRAPPERS, 'TSInstantiationExpression', 'TSParameterProperty', 'TSModuleDeclaration', 'TSModuleBlock']);
+// The TypeScript nodes that hold code. Any other is a type, and leaves nothing when the file runs.
+const TS_CODE = new Set([...WRAPPERS, 'TSInstantiationExpression', 'TSParameterProperty', 'TSModuleDeclaration', 'TSModuleBlock', 'TSImportEqualsDeclaration', 'TSQualifiedName', 'TSEnumDeclaration', 'TSEnumBody', 'TSEnumMember', 'TSExportAssignment']);
 
 const isNode = (v) => v !== null && typeof v === 'object' && typeof v.type === 'string';
-const isVitest = (source) => source?.type === 'StringLiteral' && source.value === 'vitest';
-const named = (key) => (key.type === 'StringLiteral' ? key.value : key.name ?? null);
+// What a text or a number is when the file's own text says so, or null: 'a', 1, and `a` with nothing worked out in it.
+function literal(node) {
+  const at = node ? unwrap(node) : null;
+  if (at?.type === 'StringLiteral' || at?.type === 'NumericLiteral') return String(at.value);
+  return at?.type === 'TemplateLiteral' && at.expressions.length === 0 ? at.quasis[0].value.cooked ?? null : null;
+}
+const isVitest = (source) => literal(source) === 'vitest';
+// The name of a property's key, `a.b`, `a['b']`, `{ b: … }`, or null when it is worked out as the file runs.
+const keyName = (key, computed) => (computed ? literal(key) : key.type === 'PrivateName' ? `#${key.id.name}` : key.name ?? literal(key));
+const memberName = (node) => (node.type === 'TSQualifiedName' ? node.right.name : keyName(node.property, node.computed));
 
-// Each name a pattern binds: `key` is the property it takes when that is one of the pattern's own, and `rest` is true
-// for what takes all the others.
+// Each name a pattern binds.
 function boundIn(pattern) {
   const out = [];
-  const todo = [{ node: pattern, key: null, rest: false, own: true }];
+  const todo = [pattern];
   while (todo.length) {
-    const { node, key, rest, own } = todo.pop();
-    if (node?.type === 'Identifier') out.push({ id: node, key, rest });
-    else if (node?.type === 'AssignmentPattern') todo.push({ node: node.left, key, rest, own });
-    else if (node?.type === 'TSParameterProperty') todo.push({ node: node.parameter, key, rest, own });
-    else if (node?.type === 'RestElement') todo.push({ node: node.argument, key: null, rest: own, own: false });
-    else if (node?.type === 'ArrayPattern') for (const e of node.elements) todo.push({ node: e, key: null, rest: false, own: false });
-    else if (node?.type === 'ObjectPattern') {
-      for (const p of node.properties) {
-        if (p.type === 'RestElement') todo.push({ node: p, key: null, rest: false, own });
-        // A computed key could be any property, so it takes what `rest` takes.
-        else todo.push({ node: p.value, key: own && !p.computed ? named(p.key) : null, rest: own && p.computed, own: false });
-      }
-    }
+    const node = todo.pop();
+    if (node?.type === 'Identifier') out.push(node);
+    else if (node?.type === 'AssignmentPattern') todo.push(node.left);
+    else if (node?.type === 'TSParameterProperty') todo.push(node.parameter);
+    else if (node?.type === 'RestElement') todo.push(node.argument);
+    else if (node?.type === 'ArrayPattern') todo.push(...node.elements);
+    else if (node?.type === 'ObjectPattern') todo.push(...node.properties.map((p) => (p.type === 'RestElement' ? p : p.value)));
   }
   return out;
 }
 
 /**
  * What binds each name the file reads, by JavaScript's scopes: functions, blocks, loops, classes and imports. Each
- * binding has its `reads`; a name nothing in the file binds is in `free`; `roots` is where Vitest's own names come in;
- * `bindingOf` gives a binding for the identifier that declares or assigns it; `named` gives a local function's. It keeps
- * its own stack, as mutants.mjs's walk does: a deep chain would overflow a recursion.
+ * binding has its `reads`; a name nothing in the file binds is in `free`; `roots` is where Vitest's own names come in,
+ * and `maybe` each name `it` or `test` that a variable or an import of another file gives; `bindingOf` gives a binding
+ * for the identifier that declares, assigns or reads it; `functions` gives a local function's, `functionOf` the
+ * function of a binding, and `around` the function a `return` is in. It keeps its own stack, as mutants.mjs's walk
+ * does: a deep chain would overflow a recursion.
  */
 function scopesOf(program) {
   const parents = new Map();
   const bindingOf = new Map();
   const functions = new Map();
+  const functionOf = new Map();
+  const around = new Map();
   const reads = [];
   const assigned = [];
   const roots = [];
-  const calls = [];
+  const maybe = new Set();
   const scope = (up, isFunction) => {
     const s = { names: new Map(), up };
     s.fn = isFunction ? s : up.fn;
@@ -72,65 +80,89 @@ function scopesOf(program) {
     bindingOf.set(id, s.names.get(id.name));
     return s.names.get(id.name);
   };
+  const own = (fn, binding) => {
+    functions.set(fn, binding);
+    functionOf.set(binding, fn);
+  };
   const top = scope(null, true);
-  const stack = [{ node: program, parent: null, key: null, s: top }];
+  const stack = [{ node: program, parent: null, key: null, s: top, fn: null }];
   while (stack.length) {
-    const { node, parent, key, s } = stack.pop();
+    const { node, parent, key, s, fn } = stack.pop();
     const { type } = node;
-    if (type.startsWith('TS') && !TS_CODE.has(type)) continue;
+    // A type, a `declare` and a type-only import are gone when the file runs, so they bind nothing.
+    if ((type.startsWith('TS') && !TS_CODE.has(type)) || node.declare) continue;
     parents.set(node, { parent, key });
     if (type === 'Identifier') {
-      const label = ((KEYED.has(parent.type) && key === 'key') || (isMember(parent) && key === 'property')) && !parent.computed;
+      const label = (((KEYED.has(parent.type) && key === 'key') || (isMember(parent) && key === 'property')) && !parent.computed)
+        || (parent.type === 'TSQualifiedName' && key === 'right') || (parent.type === 'TSEnumMember' && key === 'id');
       if (!label && !LABELS.has(parent.type) && key !== 'exported' && !bindingOf.has(node)) reads.push({ node, s });
       continue;
     }
     if (type === 'ImportDeclaration') {
+      if (node.importKind === 'type' || node.importKind === 'typeof') continue;
       for (const spec of node.specifiers) {
+        if (spec.importKind === 'type' || spec.importKind === 'typeof') continue;
         const binding = bind(top, spec.local);
-        if (node.importKind === 'type' || spec.importKind === 'type') continue;
-        // `it` or `test` from any file: one that extends `test` for others exports it by that name.
-        if (spec.type === 'ImportSpecifier' && TESTS.has(named(spec.imported))) roots.push({ binding, kind: 'test' });
-        if (spec.type === 'ImportNamespaceSpecifier' && isVitest(node.source)) roots.push({ binding, kind: 'module' });
+        const imported = spec.type === 'ImportSpecifier' ? keyName(spec.imported, false) : null;
+        if (isVitest(node.source)) {
+          if (imported === null || imported === 'default') roots.push({ binding, kind: 'module' });
+          else if (TESTS.has(imported)) roots.push({ binding, kind: 'test' });
+          else if (SUITES.has(imported)) roots.push({ binding, kind: 'suite' });
+        // Another library's, or a file of fixtures: one that extends `test` for others exports it by that name.
+        } else if (TESTS.has(imported)) roots.push({ binding, kind: 'loose' });
+        else if (TESTS.has(binding.name) && spec.type !== 'ImportNamespaceSpecifier') maybe.add(binding);
       }
       continue;
+    }
+    if (type === 'TSImportEqualsDeclaration') {
+      if (node.importKind === 'type') continue;
+      const binding = bind(s, node.id);
+      if (node.moduleReference.type === 'TSExternalModuleReference') {
+        if (isVitest(node.moduleReference.expression)) roots.push({ binding, kind: 'module' });
+        continue;
+      }
     }
     let inner = s;
     if (FUNCTIONS.has(type)) {
       inner = scope(s, true);
-      if (type === 'FunctionDeclaration' && node.id) functions.set(node, bind(s, node.id));
+      if (type === 'FunctionDeclaration' && node.id) own(node, bind(s, node.id));
       if (type === 'FunctionExpression' && node.id) bind(inner, node.id);
-      for (const p of node.params) for (const { id } of boundIn(p)) bind(inner, id);
+      for (const p of node.params) for (const id of boundIn(p)) bind(inner, id);
     } else if (BLOCKS.has(type)) inner = scope(s, type === 'StaticBlock');
     else if (type === 'CatchClause') {
       inner = scope(s, false);
-      for (const { id } of boundIn(node.param)) bind(inner, id);
+      for (const id of boundIn(node.param)) bind(inner, id);
     } else if (type === 'ClassDeclaration' && node.id) bind(s, node.id);
     else if (type === 'ClassExpression' && node.id) bind((inner = scope(s, false)), node.id);
-    else if (type === 'TSModuleDeclaration' && node.id.type === 'Identifier') bind(s, node.id);
+    else if ((type === 'TSModuleDeclaration' && node.id.type === 'Identifier') || type === 'TSEnumDeclaration') bind(s, node.id);
     else if (type === 'VariableDeclaration') {
       for (const d of node.declarations) {
-        for (const { id } of boundIn(d.id)) bind(node.kind === 'var' ? s.fn : s, id);
-        let value = d.init;
-        while (value && WRAPPERS.has(value.type)) value = value.expression;
-        if (d.id.type === 'Identifier' && value && FUNCTIONS.has(value.type)) functions.set(value, bindingOf.get(d.id));
+        for (const id of boundIn(d.id)) {
+          const binding = bind(node.kind === 'var' ? s.fn : s, id);
+          if (TESTS.has(id.name)) maybe.add(binding);
+        }
+        const value = d.init && unwrap(d.init);
+        if (d.id.type === 'Identifier' && value && FUNCTIONS.has(value.type)) own(value, bindingOf.get(d.id));
       }
     }
     if (type === 'AssignmentExpression' || (LOOPS.has(type) && node.left.type !== 'VariableDeclaration')) {
-      for (const { id } of boundIn(node.left)) {
+      for (const id of boundIn(node.left)) {
         bindingOf.set(id, null);
         assigned.push({ id, s });
       }
     }
-    if (isCall(node)) calls.push(node);
-    const required = isCall(node) && node.callee.type === 'Identifier' && node.callee.name === 'require' && isVitest(node.arguments[0]);
-    const inSource = isMember(node) && node.object.type === 'MetaProperty' && nameOf(node) === 'vitest';
-    if (required || inSource || (type === 'ImportExpression' && isVitest(node.source))) roots.push({ node, kind: 'module' });
+    if (type === 'ReturnStatement') around.set(node, fn);
+    const within = FUNCTIONS.has(type) ? node : fn;
+    const { callee } = node;
+    const importer = isCall(node) && ((callee.type === 'Identifier' && callee.name === 'require') || callee.type === 'Import' || (isMember(callee) && IMPORTERS.has(memberName(callee))));
+    if ((importer && isVitest(node.arguments[0])) || (type === 'ImportExpression' && isVitest(node.source))) roots.push({ node, kind: 'module' });
+    if (type === 'MetaProperty' && node.meta.name === 'import') roots.push({ node, kind: 'meta' });
     for (const [k, value] of Object.entries(node)) {
       // `export { a } from` names another file's exports, and reads none of this file's names.
       if (SKIP_KEYS.has(k) || k.endsWith('Comments') || (k === 'specifiers' && node.source)) continue;
       if (Array.isArray(value)) {
-        for (const item of value) if (isNode(item)) stack.push({ node: item, parent: node, key: k, s: inner });
-      } else if (isNode(value)) stack.push({ node: value, parent: node, key: k, s: inner });
+        for (const item of value) if (isNode(item)) stack.push({ node: item, parent: node, key: k, s: inner, fn: within });
+      } else if (isNode(value)) stack.push({ node: value, parent: node, key: k, s: inner, fn: within });
     }
   }
   const lookup = (name, from) => {
@@ -141,21 +173,49 @@ function scopesOf(program) {
   const free = [];
   for (const { node, s } of reads) {
     const binding = lookup(node.name, s);
-    if (binding) binding.reads.push(node);
-    else free.push(node);
+    if (binding) {
+      binding.reads.push(node);
+      bindingOf.set(node, binding);
+    } else free.push(node);
   }
-  return { parents, bindingOf, functions, free, roots, calls };
+  return { parents, bindingOf, functions, functionOf, around, free, roots, maybe };
+}
+
+// What a value is on its way from a root:
+//   test    Vitest's `it` or `test`, or one made from it
+//   loose   an `it` or `test` of another library or file, which can hold more than Vitest's does
+//   suite   `describe` or `suite`
+//   module  all of Vitest, `awaited` where its import is awaited; global  the global object; meta  `import.meta`
+// and, before a call gives it, `form …` (it.each, it.extend) and `make …` (a local function that returns one).
+const QUIET = 'quiet';
+const RED = 'red';
+// What the property `name` of a value is: its kind, QUIET when it has nothing to do with a test, or RED when the step
+// cannot tell. `name` is null for a key worked out as the file runs.
+function held(kind, name) {
+  if (kind === 'suite') return TEST_MODIFIERS.has(name) ? 'suite' : name === 'skipIf' || name === 'runIf' ? 'form suite' : QUIET;
+  if (name === null) return RED;
+  if (kind === 'meta') return name === 'vitest' ? 'module' : QUIET;
+  if (kind === 'module' || kind === 'awaited' || kind === 'global') {
+    // Vite moves the place of a call written on the same line as the import it awaits, so no test is read there.
+    if (TESTS.has(name)) return kind === 'awaited' ? RED : 'test';
+    if (SUITES.has(name)) return 'suite';
+    if (kind === 'global') return GLOBALS.has(name) ? 'global' : QUIET;
+    return PROMISE.has(name) ? RED : QUIET;
+  }
+  if (kind !== 'test' && kind !== 'loose') return RED;
+  if (TEST_MODIFIERS.has(name)) return kind;
+  if (CALL_FORMS.has(name) || MAKERS.has(name)) return `form ${kind}`;
+  if (SUITES.has(name)) return 'suite';
+  return HOOKS.has(name) || kind === 'loose' ? QUIET : RED;
 }
 
 /**
- * Follows each of Vitest's names from where it comes in to where it is used. `calls` holds each call that declares a
- * test; `unfollowed` each use that is none of the forms. What a value is, on its way: `test`, a test function; `form`,
- * a property of one that takes a call before the test's (it.each, it.extend); `factory`, a local function that returns
- * a test function; `module`, all of Vitest; `global`, the global object.
+ * Follows each root to where its value is used. `calls` holds each call that declares a test; `unfollowed` each use
+ * that is none of the forms; `isTest` says whether a node's value is a test function the step followed there.
  */
-function follow({ parents, bindingOf, functions, free, roots }) {
+function follow({ parents, bindingOf, functions, functionOf, around, free, roots, maybe }) {
   const calls = new Set();
-  const unfollowed = [];
+  let unfollowed = [];
   const queue = [];
   const give = (binding, kind) => {
     if (binding.kinds.has(kind)) return;
@@ -163,75 +223,123 @@ function follow({ parents, bindingOf, functions, free, roots }) {
     for (const node of binding.reads) queue.push({ node, kind });
   };
   // A name or a pattern that takes the value: false when it cannot be followed there.
-  const bindTo = (target, kind) => {
-    if (target.type === 'Identifier') {
+  const take = (target, kind) => {
+    if (target?.type === 'AssignmentPattern') return take(target.left, kind);
+    if (target?.type === 'TSParameterProperty') return take(target.parameter, kind);
+    const quiet = kind === 'suite' || kind === 'global' || kind === 'meta';
+    if (target?.type === 'Identifier') {
       const binding = bindingOf.get(target);
       if (binding) give(binding, kind);
-      return Boolean(binding);
+      return Boolean(binding) || quiet;
     }
-    if (target.type !== 'ObjectPattern') return false;
-    if (kind === 'factory' || kind === 'form') return false;
+    if (target?.type !== 'ObjectPattern') return quiet;
     let followed = true;
-    for (const { id, key, rest } of boundIn(target)) {
-      if (kind === 'test') followed &&= NO_TEST.has(key);
-      else if (TESTS.has(key) && bindingOf.get(id)) give(bindingOf.get(id), 'test');
-      else if (TESTS.has(key) || (rest && kind === 'module')) followed = false;
+    for (const p of target.properties) {
+      const next = p.type === 'RestElement' ? (kind === 'suite' ? QUIET : RED) : held(kind, keyName(p.key, p.computed));
+      // A part taken off a test function is no form, and a pattern on `it` or `test` is taken apart no further.
+      const part = next !== QUIET && next !== 'suite' && (kind === 'test' || kind === 'loose');
+      if (next === RED || next.startsWith('form ') || part) followed = false;
+      else if (next !== QUIET && !take(p.value, next)) followed = false;
     }
     return followed;
   };
-  // A local function that gives back a test function is a factory; of any other function, nothing is known.
-  const returned = (at, kind) => {
-    let fn = at;
-    while (fn && !FUNCTIONS.has(fn.type)) fn = parents.get(fn).parent;
-    const binding = fn && !fn.async && !fn.generator ? functions.get(fn) : null;
-    if (binding && kind === 'test') give(binding, 'factory');
-    return Boolean(binding) && kind === 'test';
+  // A name a namespace exports is read through the namespace, where the step does not look.
+  const exported = (node) => {
+    const { parent } = parents.get(node);
+    return parent?.type === 'ExportNamedDeclaration' && parents.get(parent).parent.type === 'TSModuleBlock';
   };
-  const climb = (from, start) => {
-    let at = from;
-    let kind = start;
-    for (;;) {
-      const { parent, key } = parents.get(at);
-      const { type } = parent;
-      if (WRAPPERS.has(type) || type === 'TSInstantiationExpression') at = parent;
-      else if (type === 'SequenceExpression') {
-        if (parent.expressions.at(-1) !== at) return true;
-        at = parent;
-      } else if (isMember(parent) && key === 'object') {
-        const name = nameOf(parent);
-        if (kind === 'module' || kind === 'global') {
-          if (!TESTS.has(name)) return kind === 'global' || (name !== null && name !== 'then');
-          kind = 'test';
-        } else if (kind !== 'test') return false;
-        else if (CALL_FORMS.has(name) || MAKERS.has(name)) kind = 'form';
-        else if (!TEST_MODIFIERS.has(name)) return NO_TEST.has(name);
-        at = parent;
-      } else if (isCall(parent) && key === 'callee') {
-        if (kind === 'test') {
-          calls.add(parent);
-          return true;
-        }
-        if (kind !== 'form' && kind !== 'factory') return true;
-        kind = 'test';
-        at = parent;
-      } else if (type === 'TaggedTemplateExpression' && key === 'tag') {
-        if (kind !== 'form') return false;
-        kind = 'test';
-        at = parent;
-      } else if (type === 'ConditionalExpression') {
-        if (key === 'test') return true;
-        at = parent;
-      } else if (type === 'LogicalExpression') {
-        if (key === 'left' && parent.operator === '&&') return true;
-        at = parent;
-      } else if (type === 'AwaitExpression') at = parent;
-      else if (type === 'VariableDeclarator') return bindTo(parent.id, kind) || kind === 'global';
-      else if (type === 'AssignmentPattern') return bindTo(parent.left, kind) || kind === 'global';
-      else if (type === 'AssignmentExpression' && key === 'right') {
-        if (!bindTo(parent.left, kind)) return kind === 'global';
-        at = parent;
-      } else if (type === 'ReturnStatement' || (type === 'ArrowFunctionExpression' && key === 'body')) return returned(parent, kind) || kind === 'global';
-      else return ASKED.has(type) || kind === 'global';
+  // A local function that gives back a test function makes one at each call; of any other function, nothing is known.
+  const returned = (fn, kind) => {
+    const binding = fn && !fn.async && !fn.generator ? functions.get(fn) : null;
+    if (!binding || (kind !== 'test' && kind !== 'loose')) return false;
+    let at = fn;
+    while (at !== null && at.type !== 'VariableDeclaration' && at.type !== 'FunctionDeclaration') at = parents.get(at).parent;
+    if (at === null || exported(at)) return false;
+    give(binding, `make ${kind}`);
+    return true;
+  };
+  // Vitest hands a suite's function the test function as its first argument. A table's suite gets a row instead.
+  const suiteCalled = (call) => {
+    for (const arg of call.arguments) {
+      const at = unwrap(arg);
+      const fn = at.type === 'Identifier' ? functionOf.get(bindingOf.get(at)) : FUNCTIONS.has(at.type) ? at : null;
+      const first = fn?.params[0];
+      if (first && first.type !== 'RestElement' && !take(first, 'test')) unfollowed.push(first);
+      else if (first?.type === 'RestElement') unfollowed.push(first);
+    }
+  };
+  // What the value is at each node it reaches, and what came of it: two ways to one node end the same, so a chain of
+  // thousands is climbed once.
+  const reached = new Map();
+  const step = (at, was) => {
+    const { parent, key } = parents.get(at);
+    const { type } = parent;
+    // A name given the awaited module holds the module.
+    const kind = was === 'awaited' && (type === 'VariableDeclarator' || type === 'AssignmentExpression') ? 'module' : was;
+    const quiet = kind === 'global' || kind === 'suite' || kind === 'meta';
+    const same = { at: parent, kind };
+    if (kind.startsWith('form ')) {
+      // A form holds nothing by itself: Vitest's own code breaks on `const each = it.each`.
+      if (WRAPPERS.has(type)) return same;
+      const called = (isCall(parent) && key === 'callee') || (type === 'TaggedTemplateExpression' && key === 'tag');
+      return called ? { at: parent, kind: kind.slice(5) } : false;
+    }
+    if (WRAPPERS.has(type) || type === 'TSInstantiationExpression') return same;
+    if (type === 'AwaitExpression') return kind === 'module' ? { at: parent, kind: 'awaited' } : quiet;
+    if (type === 'SequenceExpression') return parent.expressions.at(-1) === at ? same : true;
+    if (type === 'ConditionalExpression') return key === 'test' ? true : same;
+    if (type === 'LogicalExpression') return key === 'left' && parent.operator === '&&' ? true : same;
+    if ((isMember(parent) && key === 'object') || (type === 'TSQualifiedName' && key === 'left')) {
+      const { parent: up, key: side } = parents.get(parent);
+      // Written or deleted, not read: `globalThis[name] = value`, `delete globalThis[name]`.
+      if (quiet && ((up.type === 'AssignmentExpression' && side === 'left' && up.operator === '=') || (up.type === 'UnaryExpression' && up.operator === 'delete'))) return true;
+      const next = held(kind, memberName(parent));
+      if (next === RED) return false;
+      if (next === QUIET) return true;
+      if (next === 'form loose' && memberName(parent) !== 'extend' && MAKERS.has(memberName(parent))) {
+        // Another library's `scoped` can declare a test: it.scoped('x', fn).
+        const given = isCall(up) && side === 'callee' ? up.arguments[0] : null;
+        if (!given || ['StringLiteral', 'TemplateLiteral'].includes(unwrap(given).type)) return true;
+      }
+      return { at: parent, kind: next };
+    }
+    if (isCall(parent) && key === 'callee') {
+      if (kind === 'test' || kind === 'loose') calls.add(parent);
+      else if (kind === 'suite') suiteCalled(parent);
+      else if (kind.startsWith('make ')) return { at: parent, kind: kind.slice(5) };
+      return true;
+    }
+    if (type === 'VariableDeclarator') return take(parent.id, kind) && (quiet || !exported(parents.get(parent).parent));
+    if (type === 'AssignmentPattern') return take(parent.left, kind);
+    if (type === 'AssignmentExpression' && key === 'right') return take(parent.left, kind) ? same : false;
+    if (type === 'ReturnStatement') return returned(around.get(parent), kind) || quiet;
+    if (type === 'ArrowFunctionExpression' && key === 'body') return returned(parent, kind) || quiet;
+    return ASKED.has(type) || quiet;
+  };
+  const climb = (node, start) => {
+    const path = [];
+    let at = { at: node, kind: start };
+    let end = null;
+    while (end === null) {
+      const before = reached.get(at.at)?.get(at.kind);
+      if (before !== undefined) end = before;
+      else {
+        path.push(at);
+        const next = step(at.at, at.kind);
+        if (typeof next === 'boolean') end = next;
+        else at = next;
+      }
+    }
+    for (const p of path) {
+      if (!reached.has(p.at)) reached.set(p.at, new Map());
+      reached.get(p.at).set(p.kind, end);
+    }
+    return end;
+  };
+  const run = () => {
+    while (queue.length) {
+      const { node, kind } = queue.pop();
+      if (!climb(node, kind)) unfollowed.push(node);
     }
   };
   for (const { binding, node, kind } of roots) {
@@ -240,64 +348,30 @@ function follow({ parents, bindingOf, functions, free, roots }) {
   }
   for (const node of free) {
     if (TESTS.has(node.name)) queue.push({ node, kind: 'test' });
-    else if (node.name === 'globalThis' || node.name === 'global') queue.push({ node, kind: 'global' });
+    else if (SUITES.has(node.name)) queue.push({ node, kind: 'suite' });
+    else if (GLOBALS.has(node.name)) queue.push({ node, kind: 'global' });
   }
-  for (let i = 0; i < queue.length; i += 1) if (!climb(queue[i].node, queue[i].kind)) unfollowed.push(queue[i].node);
-  return { calls, unfollowed };
+  run();
+  // A variable or an import of another file named `it` or `test` is one when a test is called through it. Any other is
+  // the file's own value, such as a row called `test`, and nothing is said of it.
+  for (const binding of maybe) {
+    if (binding.kinds.has('test') || binding.kinds.has('loose')) continue;
+    const before = { calls: calls.size, unfollowed: unfollowed.length };
+    give(binding, 'loose');
+    run();
+    if (calls.size === before.calls) unfollowed = unfollowed.slice(0, before.unfollowed);
+  }
+  const isTest = (node) => Boolean(reached.get(node)?.has('test') || reached.get(node)?.has('loose'));
+  return { calls, unfollowed, isTest };
 }
 
 /**
  * What the file's own names for `it` and `test` are (§2).
  * `calls`: each call that declares a test through a name or a form callChain() does not read, by its node.
- * `helpers`: each named local function that makes tests, as `{ name, node, uses, calls }`: the places outside itself
- * that call it or pass it on, and the test calls it makes, those of a helper it uses included.
  * `unfollowed`: each place `it` or `test` is used in none of the forms, as its node.
+ * `isTest`: whether the step followed `it` or `test` to a node, so that node's value is a test function.
  */
 export function testNames(program) {
-  const scopes = scopesOf(program);
-  const { parents, functions } = scopes;
-  const { calls, unfollowed } = follow(scopes);
-  const isPlain = (node) => TESTS.has(callChain(node)?.base);
-  const around = (node) => {
-    for (let at = parents.get(node)?.parent; at; at = parents.get(at).parent) if (functions.has(at)) return functions.get(at);
-    return null;
-  };
-  // Each local function with the test calls in it, then what each uses, until none is added.
-  const makes = new Map();
-  const through = new Map();
-  const add = (map, binding, item) => (map.has(binding) ? map.get(binding).push(item) : map.set(binding, [item]));
-  for (const call of scopes.calls) {
-    const binding = calls.has(call) || isPlain(call) ? around(call) : null;
-    if (binding) add(makes, binding, call);
-  }
-  const nodeOf = new Map([...functions].map(([node, binding]) => [binding, node]));
-  const within = (node, binding) => {
-    for (let at = node; at; at = parents.get(at).parent) if (functions.get(at) === binding) return true;
-    return false;
-  };
-  const used = new Map();
-  const todo = [...makes.keys()];
-  const helpers = new Set(todo);
-  for (let i = 0; i < todo.length; i += 1) {
-    const uses = todo[i].reads.filter((n) => !ASKED.has(parents.get(n).parent.type) && !within(n, todo[i]));
-    used.set(todo[i], uses);
-    for (const user of new Set(uses.map(around))) {
-      if (!user) continue;
-      add(through, user, todo[i]);
-      if (!helpers.has(user)) {
-        helpers.add(user);
-        todo.push(user);
-      }
-    }
-  }
-  const reached = (binding) => {
-    const seen = new Set([binding]);
-    for (const b of seen) for (const next of through.get(b) ?? []) seen.add(next);
-    return [...seen].flatMap((b) => makes.get(b) ?? []);
-  };
-  return {
-    calls: new Set([...calls].filter((c) => !isPlain(c))),
-    helpers: todo.map((b) => ({ name: b.name, node: nodeOf.get(b), uses: used.get(b), calls: reached(b) })).filter((h) => h.uses.length),
-    unfollowed,
-  };
+  const { calls, unfollowed, isTest } = follow(scopesOf(program));
+  return { calls: new Set([...calls].filter((c) => !TESTS.has(callChain(c)?.base))), unfollowed, isTest };
 }

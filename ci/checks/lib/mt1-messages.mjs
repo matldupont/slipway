@@ -7,6 +7,7 @@
 
 import { codeSpan, escapeControl } from './report.mjs';
 import { isSwiftTest } from './skips.mjs';
+import { TOO_LONG_REASON } from './test-calls.mjs';
 
 export const e = (v) => escapeControl(String(v ?? ''));
 export const file = (f) => codeSpan(e(f));
@@ -236,6 +237,12 @@ export const unreadableTest = (u) => (Array.isArray(u.lines) && u.lines.length
     where: e(`${u.file}#unreadable`),
     detail: `${file(u.file)} is a symlink or a submodule, so this step cannot read the tests in it.`,
     fix: `Save it as a regular file, ${EXCUSE}.`,
+  }
+  : u.reason === TOO_LONG_REASON
+  ? {
+    where: e(`${u.file}#unreadable`),
+    detail: `${file(u.file)} was not read, so a test the run leaves out of it cannot be seen: ${TOO_LONG_REASON}.`,
+    fix: `Split it into smaller test files, ${EXCUSE}.`,
   }
   : {
     where: e(`${u.file}#unreadable`),

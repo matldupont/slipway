@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CART, project, testFile } from '../mutation/project.mjs';
+import { MOST_TEXT } from '../../ci/checks/lib/test-calls.mjs';
 import { CHANGED, EXCEPTION, FILE, mt1, removeAll } from './run.part.mjs';
 import { judge, rec, test as judged } from './records.mjs';
 
@@ -40,16 +41,24 @@ for (const [what, names] of [
   });
 }
 
-test('a local function that makes tests is judged with no warning, and a use left out is a finding that names it (#658)', (t) => {
-  // The runner places each of its tests at the `it` inside the function, on line 7.
-  const inside = { line: 7, column: 25 };
-  const p = start(t, OLD, { aliases: ['check'], placeAt: { one: inside, two: inside, three: inside } });
-  const file = (off) => `${OLD}const check = (n, f) => it(n, f);\n${call('check', 'one')}${call('check', 'two')}${off}${call('check', 'three')}`;
-  let r = verdict(p, { [FILE]: file('') });
+test('a test made with the function a suite is handed is judged with no warning, and one left out is a finding (#658)', (t) => {
+  const p = start(t, OLD, { aliases: ['check'], unlistedAliases: true });
+  const suite = (off) => `${OLD}describe('s', (check) => {\n${off}${call('check')}});\n`;
+  let r = verdict(p, { [FILE]: suite('') });
   assert.deepEqual(r.is, [0, [], []], r.out);
-  r = verdict(p, { [FILE]: file(OFF) });
+  r = verdict(p, { [FILE]: suite(OFF) });
   assert.deepEqual(r.is, [1, [`${FILE}#left-out`], []], r.out);
-  assert.match(r.json.findings[0].detail, /the runner reports no test for 1 of the 3 uses of `check`, the function at line 7 that makes them\.$/);
+  assert.match(r.json.findings[0].detail, /the runner reports no test in the call at line 8\.$/);
+});
+
+test('a test file over the most text the step reads is a finding that says to split it (#658)', (t) => {
+  const p = start(t, OLD);
+  const r = verdict(p, { [FILE]: `${OLD}${'// more\n'.repeat(MOST_TEXT / 8)}` });
+  assert.deepEqual(r.is, [1, [`${FILE}#unreadable`], []], r.out);
+  const [f] = r.json.findings;
+  assert.match(f.detail, /was not read, so a test the run leaves out of it cannot be seen: it is over 1,000,000 characters, the most this step reads of a test file\.$/);
+  assert.match(f.fix, /^Split it into smaller test files, or excuse the file in `ci\/exceptions\.yaml` with a date\.$/);
+  for (const said of [f.detail.replace(FILE, ''), f.fix]) assert.ok(said.length <= 160, `${said.length}: ${said}`);
 });
 
 test('it used in a way the step cannot follow is a finding beside judged tests, and a dated entry excuses its file (#658)', (t) => {
@@ -66,6 +75,13 @@ test('a base file with a test through another name relieves no call, as before i
   const p = start(t, base, { aliases: ['check'] });
   const r = verdict(p, { [FILE]: `${base}// touched\n` });
   assert.deepEqual(r.is, [1, [`${FILE}#left-out`], []], r.out);
+});
+
+test('a call through another name that was out on the base too is relieved, as any other call is (#658, #722)', (t) => {
+  const base = `${OLD}const check = it;\n${OFF}${call('check')}`;
+  const p = start(t, base, { aliases: ['check'] });
+  const r = verdict(p, { [FILE]: `${base}// touched\n` });
+  assert.deepEqual(r.is, [0, [], [`${FILE}#not-judged/out-at-base`]], r.out);
 });
 
 test('the finding says how many more places there are, and its two sentences fit (#658)', () => {

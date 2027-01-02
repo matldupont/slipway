@@ -3,7 +3,7 @@
 // re-exports from. This is the only file that imports the parser. Pure: it reads text it is handed.
 
 import { parse } from './vendor/babel-parser.mjs';
-import { body, callChain, skips, SUITES, TESTS } from './test-calls.mjs';
+import { body, callChain, isCall, isMember, MOST_TEXT, skips, SUITES, TESTS, TOO_LONG_REASON, WRAPPERS } from './test-calls.mjs';
 import { testNames } from './test-names.mjs';
 
 const NOT_SOURCE = 'not JavaScript or TypeScript';
@@ -206,15 +206,17 @@ const isExpectCall = (node) => node.type === 'CallExpression' && node.callee.typ
 
 // The places Vitest can give a test of this call: V8 places a call at its name when the callee is a name, at the
 // property when it is a member, and at the parenthesis that opens its arguments otherwise; a chain (it.skip.each(rows))
-// has one of each link. Nothing between them is a place (#655).
-function pointsOf(call, text) {
+// has one of each link. Nothing between them is a place (#655). A TypeScript file is compiled first, and its source map
+// moves the third kind: to the callee's last character or the one after it, or, when the callee chooses its name
+// (a ? it : it.skip), to the last link of its last part (§2, #658).
+function pointsOf(call, text, isTest) {
   const out = [];
   for (let at = call; at;) {
-    if (at.type === 'CallExpression' || at.type === 'OptionalCallExpression') {
-      out.push(text.indexOf('(', at.callee.end));
+    if (isCall(at)) {
+      out.push(text.indexOf('(', at.callee.end), ...movedPoints(at.callee, text, isTest));
       at = at.callee;
     } else if (at.type === 'TaggedTemplateExpression') at = at.tag;
-    else if (at.type === 'MemberExpression' || at.type === 'OptionalMemberExpression') {
+    else if (isMember(at)) {
       out.push(at.property.start);
       at = at.object;
     } else if (at.type === 'Identifier') {
@@ -222,21 +224,37 @@ function pointsOf(call, text) {
       at = null;
     } else at = at.expression ?? null;
   }
-  return out;
+  return [...new Set(out)];
+}
+
+// The places a source map moves a call to, when its callee is no plain name or property. The parser's end of a callee
+// leaves out the parentheses around it, so the character after it is its own `)`, or the blank or line break before
+// that. Of a callee that chooses its name, the last part counts only when the step followed it as `it` or `test`: a
+// place in any other part can be another call's.
+const CHOICES = new Set(['ConditionalExpression', 'LogicalExpression', 'SequenceExpression']);
+const isPlainLink = (node) => node.type === 'Identifier' || (isMember(node) && !node.computed);
+function movedPoints(callee, text, isTest) {
+  let at = callee;
+  while (WRAPPERS.has(at.type)) at = at.expression;
+  if (isPlainLink(at)) return [];
+  if (!CHOICES.has(at.type)) return [at.end - 1, at.end];
+  const { end } = at;
+  while (CHOICES.has(at.type) || WRAPPERS.has(at.type)) at = at.alternate ?? at.right ?? at.expressions?.at(-1) ?? at.expression;
+  if (!isTest(at)) return text[end] === ')' ? [end] : [];
+  return [end, at.type === 'Identifier' ? at.start : isPlainLink(at) ? at.property.start : at.end - 1];
 }
 
 // The lines of each test call and each expect call, a test call's offsets in the text and the points Vitest can place
 // its tests at, and why no place in the file can be trusted, if one cannot (§3.5). A test is `skip` when its own call, or a describe whose function it sits in, skips it
 // (test-calls.mjs's SKIPS; §3.5, §3.8). A call through another name the file gives `it` or `test` (test-names.mjs) is a
-// test call too, marked `via`. It is never `skip`: what its name holds can be chosen as the file runs. `helpers` is each
-// local function that makes tests, with the lines of its uses and its test calls, by their place in `tests`.
-// `unfollowed` is each use of `it` or `test` this step cannot follow, by its line, or null.
+// test call too, marked `via`. It is never `skip`: what its name holds can be chosen as the file runs.
+// `unfollowed` is the line of each use of `it` or `test` this step cannot follow, each line once, or null.
 export function spans(path, text) {
+  if (text.length > MOST_TEXT) return { unreadable: TOO_LONG_REASON };
   const program = read(path, text);
   if (program.unreadable) return program;
   const lineAt = lineIndex(text);
   const names = testNames(program);
-  const indexOf = new Map();
   const tests = [];
   const expects = [];
   const skipping = [];
@@ -247,19 +265,18 @@ export function spans(path, text) {
     if (node.type === 'TaggedTemplateExpression') tagged = true;
     const plain = chain !== null && TESTS.has(chain.base);
     if (plain || names.calls.has(node)) {
-      indexOf.set(node, tests.length);
-      tests.push({ ...at(node), skip: plain && skips(chain), via: !plain, points: pointsOf(node, text) });
+      tests.push({ ...at(node), skip: plain && skips(chain), via: !plain, points: pointsOf(node, text, names.isTest) });
     } else if (chain && SUITES.has(chain.base)) {
       const fn = skips(chain) && body(node);
-      if (fn) skipping.push(at(fn));
+      // In source order, so the outer one first: one inside it adds nothing.
+      if (fn && fn.start >= (skipping.at(-1)?.[1] ?? 0)) skipping.push([fn.start, fn.end]);
     } else if (isExpectCall(node)) expects.push(at(node));
   });
   const lines = ({ first, last }) => ({ first, last });
-  const unfollowed = names.unfollowed.map((node) => lineAt(node.start)).sort((a, b) => a - b);
+  const unfollowed = [...new Set(names.unfollowed.map((node) => lineAt(node.start)))].sort((a, b) => a - b);
   return {
-    tests: tests.map((t) => ({ ...lines(t), start: t.start, end: t.end, points: t.points, skip: t.skip || (!t.via && skipping.some((s) => s.start <= t.start && t.end <= s.end)), ...(t.via ? { via: true } : {}) })),
+    tests: tests.map((t) => ({ ...lines(t), start: t.start, end: t.end, points: t.points, skip: t.skip || (!t.via && inside(skipping, t.start)), ...(t.via ? { via: true } : {}) })),
     expects: expects.map(lines),
-    helpers: names.helpers.map((h) => ({ name: h.name, line: lineAt(h.node.start), uses: h.uses.map((node) => lineAt(node.start)), calls: h.calls.map((node) => indexOf.get(node)) })),
     unfollowed: unfollowed.length ? unfollowed : null,
     // A file whose places Vitest can give away from their calls: a tagged template anywhere in it (its rows land lines
     // away), or a source map comment (it moves every place). The step trusts no place in it (#655).
