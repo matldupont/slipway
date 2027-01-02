@@ -2090,10 +2090,17 @@ test("writeReviewDir: hostile names arrive as data, texts as plain numbered file
 
 test("writeReviewDir: a failure part-way leaves no folder behind", () => {
   const { clone, base } = hostilePR();
-  const listReviewDirs = () => readdirSync(realpathSync(tmpdir())).filter((n) => n.startsWith(REVIEW_DIR_PREFIX)).sort();
-  const before = listReviewDirs();
-  assert.throws(() => writeReviewDir(clone, base, "0".repeat(40))); // a head this clone does not have
-  assert.deepEqual(listReviewDirs(), before);
+  // A temp folder of this test's own: other runs make and delete review folders in the shared one.
+  const ownTmp = workspaceMkdtemp("tmp-");
+  const sharedTmp = process.env.TMPDIR;
+  process.env.TMPDIR = ownTmp;
+  try {
+    assert.throws(() => writeReviewDir(clone, base, "0".repeat(40))); // a head this clone does not have
+    assert.deepEqual(readdirSync(ownTmp), []);
+  } finally {
+    if (sharedTmp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = sharedTmp;
+  }
 });
 
 test("cleanupReviewDir: deletes only a review folder this script made", () => {
