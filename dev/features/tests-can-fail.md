@@ -368,8 +368,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
      allowed;
    - a blank that is neither a space nor a tab, where it would count as one.
 
-   It takes a carriage return just before a line feed, and on a line that is otherwise blank. It refuses one that stands
-   between two characters of a line with text, a comment too, at the head and on the base.
+   It takes a carriage return just before a line feed, and on a line that is otherwise blank. It refuses one with
+   text before it and after it on the same line, in a comment too, at the head and on the base.
 
    On the base it refuses none of the four by itself, so a pull request that takes one out is judged. When the
    base's line cannot be read with it, `ci/exceptions.yaml` stops the run, and no entry of this record counts.
