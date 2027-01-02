@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { changedFiles } from '../../ci/checks/lib/mutation-git.mjs';
 import { handProofs } from '../../ci/checks/lib/tests-by-hand.mjs';
-import { start, SWIFT, swift } from './by-hand-project.mjs';
+import { excuse, start, SWIFT, swift, VITEST } from './by-hand-project.mjs';
+import { testFile } from './project.mjs';
 
 test('a record the base tracks and git cannot show stops the run: it is never taken for no record', (t) => {
   const p = start(t);
@@ -173,4 +174,53 @@ test('when the record on the base cannot be read, the pull request that mends it
   p.commit({ [SWIFT]: swift('a') });
   p.commit({ 'ci/tests-by-hand.yaml': `entries:\n${good}${gone}${again}` });
   assert.equal(p.step().status, 0, 'the next pull request');
+});
+
+// The characters are written as escapes: none shows in an editor.
+test('a spent mechanical entry on the base stays spent when the pull request takes a blank off its line', (t) => {
+  for (const c of ['\u00a0', '\u00a0# note', '\u000b# note', '\u000c# note', '\ufeff# note']) {
+    const p = start(t);
+    const registry = excuse('tests-can-fail#mechanical')['ci/exceptions.yaml'];
+    p.commit({ 'ci/exceptions.yaml': registry.replace('mechanical', `mechanical${c}`) });
+    p.git(['branch', '-f', 'main', 'work']);
+    p.commit({ 'ci/exceptions.yaml': registry, [VITEST]: testFile(['a']) });
+    const { record } = p.run();
+    assert.deepEqual([record.stopped, record.mechanical, record.mechanicalSpent], [null, false, true], JSON.stringify(c));
+  }
+});
+
+test('exceptions whose first line starts with a blank on the base are read, and the pull request that cleans them is judged', (t) => {
+  for (const lead of ['\ufeff', '\u00a0', '  ']) {
+    const p = start(t);
+    const registry = excuse('tests-can-fail#mechanical')['ci/exceptions.yaml'];
+    p.commit({ 'ci/exceptions.yaml': `${lead}${registry}` });
+    p.git(['branch', '-f', 'main', 'work']);
+    p.commit({ 'ci/exceptions.yaml': registry, [VITEST]: testFile(['a']) });
+    const { record } = p.run();
+    assert.deepEqual([record.stopped, record.mechanical, record.mechanicalSpent, record.tests.length], [null, false, true, 1], JSON.stringify(lead));
+  }
+});
+
+// The base's entry for test `a` as `old` writes it, for the file's present version or an older one; the pull request
+// writes it as it should be, and brings back the file with its tests.
+const cleaned = (t, tests, old, blob = undefined) => {
+  const p = start(t);
+  p.commit({ [SWIFT]: swift(...tests) });
+  const entry = p.entries(SWIFT, ['a']);
+  p.prove((blob ? p.entries(SWIFT, ['a'], blob) : entry).replace('returned 0', old));
+  p.commit({ [SWIFT]: null });
+  p.git(['branch', '-f', 'main', 'work']);
+  p.commit({ [SWIFT]: swift(...tests) });
+  p.prove(entry);
+  const { record } = p.run();
+  assert.deepEqual([record.stopped, record.handUnused], [null, []]);
+  return record.notJudged.map((n) => [n.name, n.why]);
+};
+
+test('an old entry the pull request cleans leaves the second test of its file owed a proof', (t) => {
+  for (const blob of [undefined, 'a'.repeat(40)]) assert.deepEqual(cleaned(t, ['a', 'b'], 'returned\u200b 0', blob), [['b', 'not-proven']]);
+});
+
+test('an old entry that only loses a blank at the end of a field is not one the pull request adds', (t) => {
+  assert.deepEqual(cleaned(t, ['a'], 'returned 0\u00a0'), [[null, 'other-runner']]);
 });

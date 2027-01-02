@@ -26,7 +26,7 @@ import { expiryProblem, loadRegistry, TESTS_CAN_FAIL_PREFIX as PREFIX } from '..
 import { trustedGit } from '../lib/manifest.mjs';
 import * as m from '../lib/mt1-messages.mjs';
 import { escapeControl, escapeOutput, report } from '../lib/report.mjs';
-import { showFile } from '../lib/mutation-git.mjs';
+import { registryText } from '../lib/mutation-git.mjs';
 import { emptyRecord, registryOf, runMutation } from '../../mutation.mjs';
 
 const ID = 'MT1';
@@ -145,7 +145,7 @@ async function main(arg) {
     }
     try {
       // The commit's, as the run reads it (§3.7): a change not committed excuses nothing and hides no expiry.
-      registry = registryOf(showFile(root, head, 'ci/exceptions.yaml'));
+      registry = registryOf(registryText(root, head));
     } catch (e) {
       return brokenOnly(m.e(`ci/exceptions.yaml: ${e.message}`));
     }

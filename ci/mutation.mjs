@@ -18,14 +18,14 @@ import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
 import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
-import { changedFiles, changedLines, defaultBranch, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
+import { asCommitted, ATTR_LIMIT_MS, changedFiles, changedLines, defaultBranch, hiddenInDiff, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, registryText, revParse, showBlob, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
 import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
-import { handProofs } from './checks/lib/tests-by-hand.mjs';
+import { BY_HAND, handProofs } from './checks/lib/tests-by-hand.mjs';
 import { readTestsCanFail, readTimeLimit, runnerCall, unreadableScript } from './checks/lib/runner-call.mjs';
 import { isRecordedMajor } from './checks/lib/runner-output.mjs';
-import { readList } from './checks/lib/yaml-list.mjs';
+import { readBaseList, readList } from './checks/lib/yaml-list.mjs';
 
 export const BUDGET_SECONDS = 120;
 export const LIMIT_SECONDS = 600;
@@ -55,7 +55,9 @@ function sweep(now) {
   }
 }
 
-export const registryOf = (text) => (text === null ? [] : readList(text, ['id', 'expires', 'reason', 'owner'], { strict: true }));
+const ENTRY_KEYS = ['id', 'expires', 'reason', 'owner'];
+export const registryOf = (text) => (text === null ? [] : readList(text, ENTRY_KEYS, { strict: true }));
+const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text.trim(), ENTRY_KEYS));
 
 /**
  * @param {{ root?: string, limitSeconds?: number }} [o]  `limitSeconds`, when given, wins over ci/tests-can-fail.yaml (§7)
@@ -148,8 +150,8 @@ async function body(root, record, ctx) {
   let registry;
   let before;
   try {
-    registry = registryOf(showFile(top, record.head, 'ci/exceptions.yaml'));
-    before = registryOf(showFile(top, record.base, 'ci/exceptions.yaml'));
+    registry = registryOf(registryText(top, record.head));
+    before = baseRegistryOf(registryText(top, record.base, { base: true }));
   } catch (e) {
     throw new Stop(`ci/exceptions.yaml: ${esc(e.message)}`);
   }
@@ -172,7 +174,24 @@ async function body(root, record, ctx) {
   ctx.copy = join(ctx.dir, 'copy');
   ctx.say(`copying ${record.head.slice(0, 12)} to ${ctx.dir}`);
   writeCopy(top, record.head, ctx.dir, ctx.copy);
+  // The files that say which packages there are and how each runs its tests are read from the copy, so they are the
+  // commit's own (#695).
+  const fromCommit = (path) => {
+    const found = asCommitted({ root: top, rev: record.head, dir: ctx.dir, copy: ctx.copy, tracked, path });
+    if (found.why) throw new Stop(esc(found.why));
+    return found.paths;
+  };
+  const roots = ['pnpm-workspace.yaml', 'package.json'];
+  roots.forEach(fromCommit);
   const packages = workspacePackages(ctx.copy);
+  const manifests = packages.flatMap((p) => fromCommit(p.dir ? `${p.dir}/package.json` : 'package.json'));
+  // A pull request shows a change to each of them, and to each file that takes a test out, one it deletes too.
+  const hidden = hiddenInDiff(top, record.head, ctx.dir, [...new Set(['ci/tests-can-fail.yaml', 'ci/exceptions.yaml', BY_HAND, ...roots, ...manifests])], Math.min(ATTR_LIMIT_MS, ctx.callLimit()));
+  if (hidden) {
+    // Past the run's own limit, the run is out of time.
+    ctx.checkpoint();
+    throw new Stop(esc(hidden));
+  }
   let config = { runs: new Map(), keepOut: [] };
   if (configText !== null) {
     try {
