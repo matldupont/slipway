@@ -36,11 +36,11 @@ export function readByHand(text, { base = false } = {}) {
 }
 
 // The entries of the head that the base does not hold, whole entry by whole entry and counted: two equal ones on the base
-// and three at the head add one. The base's are read as strictly as the head's, but for a
-// character a person cannot see (readBaseList). When they cannot be, the answer is null and no
-// entry counts: which ones the pull request adds is not known, and mending one line can change how the entry above it
-// reads. The pull request that mends the record is not stopped, and one warning says its entries prove nothing. A hidden
-// character in the base's is left out of the comparison (#695), so taking it out adds no entry.
+// and three at the head add one. The base's are read as strictly as the head's, but for a character a person cannot see
+// (readBaseList), which is left out of the comparison, so taking it out adds no entry (#695). When they cannot be read,
+// the answer is null and no entry counts: which ones the pull request adds is not known, and mending one line can change
+// how the entry above it reads. The pull request that mends the record is not stopped, and one warning says its entries
+// prove nothing.
 const HIDDEN = new RegExp(UNSAFE.source, 'gv');
 const wholeEntry = (entry) => JSON.stringify(KEYS.map((k) => entry[k]?.replace(HIDDEN, '') ?? null));
 function added(head, baseText) {

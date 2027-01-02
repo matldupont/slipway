@@ -5,7 +5,7 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.14 (2026-12-29)
+Version: 0.15 (2027-01-02)
 
 Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5, §6 and §8: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
@@ -312,7 +312,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    is run by those and its `test` script is not read: this is how a package with a `test` and a
    `test:integration` script has both judged. A `keep-out:` names a file or a folder of that package, with a
    `reason:`. A package's entry with both or neither, an unknown package, or a key not named here is exit 2. The
-   file is read as the commit holds it.
+   file is read as the commit holds it. The run is exit 2 when a `.gitattributes` file of the commit gives
+   `ci/tests-can-fail.yaml`, `ci/exceptions.yaml` or `ci/tests-by-hand.yaml` a `diff` other than set, or marks it
+   `linguist-generated`, or when git does not say.
 
    A changed test file in a package that does not depend on `vitest` is **not judged**: `other-runner`; one under
    `__tests__/` there whose name is not `*.test.*` or `*.spec.*` is not a test. A changed test file in no
@@ -417,7 +419,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    file's other tests too.
 4. **The copy.** The tree of `HEAD` is written out by git into `<tmp>/tests-can-fail-<random>/`
    (`git read-tree HEAD` into an index file of its own there, then `git checkout-index -a --prefix`), so
-   nothing is registered in the project's `.git` and its index is not touched. Dependencies are installed
+   nothing is registered in the project's `.git` and its index is not touched. `pnpm-workspace.yaml`, the root
+   `package.json` and each package's are compared with the commit, `\r\n` read as `\n`; one that differs, or is not a
+   plain file, is exit 2. Dependencies are installed
    there with `pnpm install --frozen-lockfile --offline`; a failed install is exit 2 with its last lines.
    Then `ci/before-verify.sh` is run in the copy, when the commit has one, with the step's environment and
    `GITHUB_ENV` set to a file in the temporary folder; each `NAME=value` line it appends there is added to
@@ -1817,3 +1821,7 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   `uncompared`, §4 the finding `not-compared`, and §5 its words, with one advice when the compare used the time. Known
   limitations say why the rule on imports the step cannot follow stays, and name #855. The same test files are compared.
   0.11, 0.12 and 0.13 were drafts and were not published.
+- 2027-01-02 · MODIFIED · Version 0.14 → 0.15 (D-041), on #695. §3.3 stops the run when a `.gitattributes` file can keep a file that
+  takes tests out from showing its changes in a pull request, and §3.4 when `pnpm-workspace.yaml` or a `package.json` is
+  written out with other text than the commit holds. The list reader refuses a character a person cannot see. The Threat
+  model says so, and Known limitations no longer list the 3 security findings of #695.
