@@ -9,7 +9,8 @@ import { esc, Stop } from './mutation-calls.mjs';
 import { blobText, kindAt, showBlob } from './mutation-git.mjs';
 import { isSwiftTest } from './skips.mjs';
 import { swiftTestNames } from './swift-tests.mjs';
-import { readList } from './yaml-list.mjs';
+import { UNSAFE } from './report.mjs';
+import { readBaseList, readList } from './yaml-list.mjs';
 
 export const BY_HAND = 'ci/tests-by-hand.yaml';
 const KEYS = ['file', 'blob', 'test', 'date', 'broke', 'output'];
@@ -18,10 +19,10 @@ const KEYS = ['file', 'blob', 'test', 'date', 'broke', 'output'];
 const says = (v, k) => typeof v === 'string' && (k === 'test' ? v.trim() !== '' : /[\p{L}\p{N}]/u.test(v) && v.trim().toLowerCase() !== 'null');
 
 /** The entries, read strictly: an unknown line, or an entry with a field missing or blank, throws with its line. */
-export function readByHand(text) {
+export function readByHand(text, { base = false } = {}) {
   let entries;
   try {
-    entries = readList(text, KEYS, { strict: true });
+    entries = base ? readBaseList(text, KEYS) : readList(text, KEYS, { strict: true });
   } catch (e) {
     throw new Error(`${BY_HAND}: ${e.message}`);
   }
@@ -37,12 +38,14 @@ export function readByHand(text) {
 // The entries of the head that the base does not hold, whole entry by whole entry and counted: two equal ones on the base
 // and three at the head add one. The base's are read as the head's are. When they cannot be, the answer is null and no
 // entry counts: which ones the pull request adds is not known, and mending one line can change how the entry above it
-// reads. The pull request that mends the record is not stopped, and one warning says its entries prove nothing.
-const wholeEntry = (entry) => JSON.stringify(KEYS.map((k) => entry[k] ?? null));
+// reads. The pull request that mends the record is not stopped, and one warning says its entries prove nothing. The base's
+// may hold a hidden character the head's may not (#695): it is left out of the comparison, so taking it out adds no entry.
+const HIDDEN = new RegExp(UNSAFE.source, 'gv');
+const wholeEntry = (entry) => JSON.stringify(KEYS.map((k) => entry[k]?.replace(HIDDEN, '') ?? null));
 function added(head, baseText) {
   let before;
   try {
-    before = readByHand(baseText).map(wholeEntry);
+    before = readByHand(baseText, { base: true }).map(wholeEntry);
   } catch {
     return null;
   }

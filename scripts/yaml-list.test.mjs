@@ -4,12 +4,13 @@
 // Internal: `pnpm meta` runs it in slipway, never in a project.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { loadRegistry } from '../ci/checks/lib/exceptions.mjs';
-import { readList, scalar } from '../ci/checks/lib/yaml-list.mjs';
+import { readBaseList, readList, scalar } from '../ci/checks/lib/yaml-list.mjs';
 
 const KEYS = ['id', 'expires', 'reason', 'owner'];
 const ENTRY = '  - id: a\n    reason: why\n    owner: me\n    expires: 2099-01-01\n';
@@ -116,4 +117,96 @@ test('openers: a named key opens an item of its own in that call only, and is re
   const got = readList(src, KEYS, { strict: true, openers: ['limit'] });
   assert.deepEqual(got.map((e) => [e.limit, e.id, e.line]), [['5', undefined, 2], [undefined, 'a', 3]]);
   assert.throws(() => readList(src, KEYS, { strict: true }), /cannot read/);
+});
+
+// #695. Written as escapes: none of these shows in an editor.
+const BLANKS = ['\u00a0', '\u1680', '\u2000', '\u2009', '\u200a', '\u202f', '\u205f', '\u3000'];
+const strict = (src) => readList(src, KEYS, { strict: true });
+const code = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+const named = (line, c) => (e) => {
+  assert.ok(e.message.startsWith(`line ${line}: cannot read`) && e.message.includes(code(c)) && !e.message.includes(c), JSON.stringify(e.message));
+  assert.match(e.message, /delete it/);
+  return true;
+};
+
+test('strict names the line and the code of a blank that is no space or tab, wherever it would be read as one', () => {
+  for (const c of BLANKS) {
+    for (const [line, src] of [
+      [2, `exceptions:\n  - id: a${c}#b\n`],
+      [2, `exceptions:\n  - id: a${c}\n`],
+      [2, `exceptions:\n  - id: a${c}  # note\n`],
+      [2, `exceptions:\n  - id: a ${c} # note\n`],
+      [2, `exceptions:\n  - id:${c}a\n`],
+      [2, `exceptions:\n  - id: ${c}"a"\n`],
+      [2, `exceptions:\n  - id: "a"${c}# note\n`],
+      [2, `exceptions:\n  -${c}id: a\n`],
+      [2, `exceptions:\n ${c}- id: a\n`],
+      [3, `exceptions:\n  - id: a\n${c}   reason: why\n`],
+      [1, `exceptions:${c}[]\n`],
+      [1, `exceptions: [${c}]\n`],
+      [1, `exceptions:${c}\n`],
+      [1, `${c}# note\nexceptions: []\n`],
+    ]) assert.throws(() => strict(src), named(line, c), `${code(c)} ${JSON.stringify(src)}`);
+  }
+});
+
+test('strict still throws for an opening quote with no closing one, after any blank', () => {
+  for (const c of BLANKS) for (const raw of [`${c}"a`, `${c}"a # b`, `"a${c}# b`]) assert.throws(() => strict(`exceptions:\n  - id: ${raw}\n`), /^Error: line 2: cannot read/, `${code(c)} ${JSON.stringify(raw)}`);
+});
+
+test('a blank between the words of a value, in quotes or in a comment is text', () => {
+  for (const c of BLANKS) {
+    const [e] = strict(`# \u00e0 faire${c}: voir${c}\nexceptions:\n  - id: a # une note${c}!\n    reason: \u00e0 faire${c}: voir la suite # fin\n    owner: "${c}moi${c}"\n`);
+    assert.deepEqual([e.id, e.reason, e.owner], ['a', `\u00e0 faire${c}: voir la suite`, `${c}moi${c}`], code(c));
+  }
+});
+
+test('strict names the line and the code of a control character, in a comment too, and of a byte-order mark', () => {
+  for (const c of ['\0', '\x07', '\v', '\f', '\x1b', '\x7f', '\x85', '\ufeff']) {
+    assert.throws(() => strict(`# note${c}\nexceptions: []\n`), named(1, c), code(c));
+    assert.throws(() => strict(`exceptions:\n  - id: a${c}\n`), named(2, c), code(c));
+  }
+  assert.throws(() => strict('\ufeffexceptions: []\n'), named(1, '\ufeff'));
+  assert.throws(() => strict('\ufeff# note\nexceptions: []\n'), named(1, '\ufeff'));
+});
+
+test('strict names the line and the code of a hidden character on a line it reads; a comment and an emoji may hold theirs', () => {
+  for (const c of ['\u200b', '\u202e', '\u2066', '\u00ad', '\u2060', '\u2800']) {
+    assert.throws(() => strict(`exceptions:\n  - id: a${c}b\n`), named(2, c), code(c));
+    assert.throws(() => strict(`exceptions:\n  - id: a # note${c}\n`), named(2, c), code(c));
+    assert.deepEqual(strict(`# note${c}\nexceptions: []\n`), [], code(c));
+  }
+  const emoji = '\u{1f469}\u200d\u{1f4bb} \u2764\ufe0f';
+  assert.equal(strict(`exceptions:\n  - id: a\n    reason: ${emoji}\n`)[0].reason, emoji);
+});
+
+test('a line with 200,000 blanks that are no space is answered in under 3 seconds', () => {
+  for (const src of [`exceptions:\n  - id: a${'\u00a0'.repeat(200000)}x\n`, `exceptions:\n  - id: a${'\u00a0'.repeat(200000)}\n`]) {
+    const t = Date.now();
+    try {
+      strict(src);
+    } catch {
+      // the second one throws
+    }
+    assert.ok(Date.now() - t < 3000, `took ${Date.now() - t} ms`);
+  }
+});
+
+test('readBaseList reads what strict read before it refused a character, and is strict about the rest', () => {
+  for (const c of [...BLANKS, '\ufeff']) assert.deepEqual(readBaseList(`# note\0\nexceptions:\n  - id: a${c}\n    reason: b${c}# c\n`, KEYS).map((e) => [e.id, e.reason]), [['a', 'b']], code(c));
+  assert.throws(() => readBaseList('exceptions:\n  - idd: a\n', KEYS), /line 2: cannot read/);
+  assert.throws(() => readBaseList('exceptions:\n  - id: "a\n', KEYS), /line 2: cannot read a value that opens with a quote/);
+});
+
+test('only the two reads of the base branch\'s copy use readBaseList', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const files = ['ci', 'scripts', 'process', '.claude'].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map((f) => join(d, f)).filter((f) => /\.[mc]?[jt]s$/.test(f) && !/\.test\.mjs$|node_modules|^\.claude\/worktrees/.test(f)));
+  const calls = files.flatMap((f) => readFileSync(join(root, f), 'utf8').split('\n').filter((l) => l.includes('readBaseList') && !l.startsWith('import ') && !l.startsWith('//')).map((l) => `${f}: ${l.trim()}`));
+  assert.deepEqual(calls.sort(), [
+    'ci/checks/lib/tests-by-hand.mjs: entries = base ? readBaseList(text, KEYS) : readList(text, KEYS, { strict: true });',
+    'ci/checks/lib/yaml-list.mjs: export const readBaseList = (src, keys) => read(src, keys, { strict: true, openers: [], seen: false });',
+    'ci/mutation.mjs: const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text, ENTRY_KEYS));',
+  ]);
+  const byHand = files.flatMap((f) => readFileSync(join(root, f), 'utf8').split('\n').filter((l) => /baseRegistryOf\(|readByHand\(.*base: true/.test(l)).map((l) => l.trim()));
+  assert.deepEqual(byHand.sort(), ["before = baseRegistryOf(showFile(top, record.base, 'ci/exceptions.yaml'));", 'before = readByHand(baseText, { base: true }).map(wholeEntry);']);
 });

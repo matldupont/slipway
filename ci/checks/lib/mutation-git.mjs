@@ -3,7 +3,7 @@
 // Every call goes through trustedGit's environment, and nothing here writes to the project or its .git.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
@@ -142,6 +142,50 @@ export const blobText = (root, id) => git(root, ['cat-file', 'blob', id]);
 // How many tracked files hold a change not committed: the step judges the last commit, and says what it leaves out.
 export const uncommitted = (root) => git(root, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no']).split('\0').filter((e) => /^[ MADRCTU?!]{2} /.test(e)).length;
 
+// How long git may take to say which attributes a file has.
+export const ATTR_LIMIT_MS = 30_000;
+const SHOWN = { diff: ['unspecified', 'set'], 'linguist-generated': ['unspecified', 'unset', 'false'] };
+/**
+ * Why a pull request may not show a change to one of `paths`, as a message, or null (#695): the commit's own
+ * `.gitattributes` files, read from an index of their own in `dir`, mark it as having no diff or as generated, which
+ * GitHub hides. An answer git does not give in full, or in time, is a reason too.
+ */
+export function hiddenInDiff(root, rev, dir, paths, limitMs = ATTR_LIMIT_MS) {
+  if (!paths.length) return null;
+  const names = Object.keys(SHOWN);
+  const again = 'then run `pnpm tests-can-fail` again.';
+  let words;
+  try {
+    const run = gitIn(root, dir, limitMs);
+    run(['read-tree', rev]);
+    words = run(['check-attr', '-z', '--cached', ...names, '--', ...paths]).split('\0');
+  } catch {
+    words = [];
+  }
+  for (const path of paths) {
+    for (const name of names) {
+      const [at, attr, value] = words.splice(0, 3);
+      if (at !== path || attr !== name) return `git did not say how a pull request shows \`${path}\`, which can keep a test from being judged. Check that \`git check-attr --cached diff -- ${path}\` answers, ${again}`;
+      if (!SHOWN[name].includes(value)) return `A \`.gitattributes\` file gives \`${path}\` the attribute \`${name}\` with the value \`${value}\`, so a pull request may not show a change to it. Take that attribute off this file, ${again}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Why `path` in the copy is not what the commit holds, as a message, or null (#695): a file git rewrites as it writes it
+ * out (an encoding, a filter), or a link. `\r\n` counts as `\n`. A path the copy does not have is no reason.
+ */
+export function notAsCommitted({ root, rev, dir, copy, tracked, path }) {
+  const at = posix.join(copy, path);
+  if (!there(at)) return null;
+  const again = 'then run `pnpm tests-can-fail` again.';
+  if (!tracked.has(path)) return `\`${path}\` is not a plain file in this commit, so this step cannot tell what it runs. Save it as a regular file and commit it, ${again}`;
+  const text = (buf) => buf.toString('latin1').replaceAll('\r\n', '\n');
+  if (text(readFileSync(at)) === text(gitIn(root, dir)(['cat-file', 'blob', `${rev}:${path}`], undefined, 'buffer'))) return null;
+  return `\`${path}\` is written out with other text than this commit holds, so this step would run what a pull request does not show. Take off the \`.gitattributes\` line that rewrites it, ${again}`;
+}
+
 // §3.4: the tree of head written out into `copy` through an index file of its own in `dir`, so nothing is registered
 // in the project's .git and its index is not touched.
 export const writeCopy = (root, head, dir, copy) => writeTree(root, head, dir, copy);
@@ -173,9 +217,9 @@ export function writeTree(root, rev, dir, copy, other = null) {
   run(['checkout-index', '-a', '-f', `--prefix=${copy}/`]);
 }
 
-const gitIn = (root, dir) => {
+const gitIn = (root, dir, timeout = undefined) => {
   const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
-  return (args, input, encoding = 'utf8') => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20 });
+  return (args, input, encoding = 'utf8') => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20, timeout });
 };
 const namesAt = (run, rev) => new Set(treeOf(run, rev).map((e) => e.path));
 

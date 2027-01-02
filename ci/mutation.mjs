@@ -18,14 +18,14 @@ import { escapeOutput } from './checks/lib/report.mjs';
 import { spans } from './checks/lib/mutants.mjs';
 import { argvOf, CALL_LIMIT_MS, esc, leftMessage, listTests, reportOf, runnerEnv, setupMessage, Stop, vitestVersion } from './checks/lib/mutation-calls.mjs';
 import { compareRuns, compareSet, outsideOf, reachedPackages } from './checks/lib/mutation-compare.mjs';
-import { changedFiles, changedLines, defaultBranch, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
+import { changedFiles, changedLines, defaultBranch, hiddenInDiff, isRunnableName, isTestFile, mergeBase, NO_DEFAULT, notAsCommitted, revParse, showBlob, showFile, trackedFiles, uncommitted, writeCopy } from './checks/lib/mutation-git.mjs';
 import { judge, OutOfTime } from './checks/lib/mutation-judge.mjs';
 import { Groups, killPids, lastLines, namingFolder } from './checks/lib/mutation-processes.mjs';
 import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, workspacePackages } from './checks/lib/mutation-tests.mjs';
-import { handProofs } from './checks/lib/tests-by-hand.mjs';
+import { BY_HAND, handProofs } from './checks/lib/tests-by-hand.mjs';
 import { readTestsCanFail, readTimeLimit, runnerCall, unreadableScript } from './checks/lib/runner-call.mjs';
 import { isRecordedMajor } from './checks/lib/runner-output.mjs';
-import { readList } from './checks/lib/yaml-list.mjs';
+import { readBaseList, readList } from './checks/lib/yaml-list.mjs';
 
 export const BUDGET_SECONDS = 120;
 export const LIMIT_SECONDS = 600;
@@ -55,7 +55,9 @@ function sweep(now) {
   }
 }
 
-export const registryOf = (text) => (text === null ? [] : readList(text, ['id', 'expires', 'reason', 'owner'], { strict: true }));
+const ENTRY_KEYS = ['id', 'expires', 'reason', 'owner'];
+export const registryOf = (text) => (text === null ? [] : readList(text, ENTRY_KEYS, { strict: true }));
+const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text, ENTRY_KEYS));
 
 /**
  * @param {{ root?: string, limitSeconds?: number }} [o]  `limitSeconds`, when given, wins over ci/tests-can-fail.yaml (§7)
@@ -149,7 +151,7 @@ async function body(root, record, ctx) {
   let before;
   try {
     registry = registryOf(showFile(top, record.head, 'ci/exceptions.yaml'));
-    before = registryOf(showFile(top, record.base, 'ci/exceptions.yaml'));
+    before = baseRegistryOf(showFile(top, record.base, 'ci/exceptions.yaml'));
   } catch (e) {
     throw new Stop(`ci/exceptions.yaml: ${esc(e.message)}`);
   }
@@ -170,9 +172,19 @@ async function body(root, record, ctx) {
 
   ctx.dir = realpathSync(mkdtempSync(join(tmpdir(), PREFIX)));
   ctx.copy = join(ctx.dir, 'copy');
+  // The files that take a test out are ones a pull request shows (#695).
+  const hidden = hiddenInDiff(top, record.head, ctx.dir, ['ci/tests-can-fail.yaml', 'ci/exceptions.yaml', BY_HAND].filter((p) => tracked.has(p)));
+  if (hidden) throw new Stop(esc(hidden));
   ctx.say(`copying ${record.head.slice(0, 12)} to ${ctx.dir}`);
   writeCopy(top, record.head, ctx.dir, ctx.copy);
+  // So are the files that say which packages there are and how each runs its tests, read below from the copy.
+  const asCommitted = (path) => {
+    const why = notAsCommitted({ root: top, rev: record.head, dir: ctx.dir, copy: ctx.copy, tracked, path });
+    if (why) throw new Stop(esc(why));
+  };
+  ['pnpm-workspace.yaml', 'package.json'].forEach(asCommitted);
   const packages = workspacePackages(ctx.copy);
+  for (const p of packages) asCommitted(p.dir ? `${p.dir}/package.json` : 'package.json');
   let config = { runs: new Map(), keepOut: [] };
   if (configText !== null) {
     try {
