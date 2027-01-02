@@ -185,7 +185,7 @@ test('git\'s calls about attributes share one limit, and running out of it is a 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   p.commit({ [CONFIG]: keepOut('src'), ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`docs/${i}/.gitattributes`, '* text\n'])) });
   // Each call alone takes a small part of the limit; the 400 of them take more than all of it.
-  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG], 700), /: "no answer in time"\. Make `git [a-z-]+` answer, then/);
+  assert.match(hiddenInDiff(p.root, 'HEAD', dir, [CONFIG], 150), /: "no answer in time"\. Make `git [a-z-]+` answer, then/);
 });
 
 test('a package.json or workspace file written out with other text than the commit holds stops the run', (t) => {
