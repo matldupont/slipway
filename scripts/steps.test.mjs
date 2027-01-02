@@ -207,7 +207,7 @@ test('an active test milestone passes K1 on its own risk, and status lists only 
     assert.equal(frame(), 'framed · risks: RISK-1 scheduled (#9), RISK-2 untested · M1.1 underway with it untested — pnpm meta is red until it has a Result');
     // #529: the build-ahead line says a test milestone frees only itself, and offers none as the way out.
     const status = () => spawnSync(process.execPath, [join(SRC, 'ci', 'status.mjs'), dir], { encoding: 'utf8', env: { ...process.env, CHECK_TODAY: '2026-03-20', TZ: 'UTC' } }).stdout;
-    assert.match(status(), /put its id in the risk's Result\. A `kind: test` milestone frees only itself \(D-047\)\./);
+    assert.match(status(), /put its id in the risk's Result \(a `kind: test` milestone frees only itself, D-047\)\./);
     assert.doesNotMatch(status(), /or run its test in a `kind: test` milestone/);
     set('M1.1-concierge.md', 'active');
     // Without the owner's Starts: line, the decision starts nothing: K1 holds M1.1 for RISK-1, and status agrees.
@@ -218,8 +218,8 @@ test('an active test milestone passes K1 on its own risk, and status lists only 
     assert.equal(unstarted.status, 1);
     assert.match(flat(unstarted.stdout), /RISK-1#risk\/unresolved: value risk untested while M1\.1 is underway/);
     assert.match(flat(unstarted.stdout), /M1\.1#risk\/test-target: .*PD-1 has no "Starts: M1\.1 · RISK-n" line/);
-    // #529: the same sentence when the holder is the test milestone itself.
-    assert.match(status(), /until it has a result\. A `kind: test` milestone frees only itself \(D-047\)\./);
+    // #529: no route is offered when the holder is the test milestone itself.
+    assert.match(status(), /until it has a result\. It /);
     assert.doesNotMatch(status(), /run its test in a `kind: test` milestone|until its test runs/);
     assert.equal(frame(), 'framed · risks: RISK-1 scheduled (#9), RISK-2 untested · M1.1 underway with it untested — pnpm meta is red until it has a Result');
     writeFileSync(decisions, record);
@@ -248,7 +248,7 @@ test('an active test milestone passes K1 on its own risk, and status lists only 
     assert.match(flat(red.stdout), /RISK-1#risk\/unresolved: value risk untested while M2 is underway/);
     // #529: RISK-1's test runs in M1.1, and M2 is still held: neither message says running it there frees M2.
     assert.match(flat(red.stdout), /put its id in the Result\. A `kind: test` milestone frees only itself \(D-047\)\./);
-    assert.match(status(), /until it has a result\. A `kind: test` milestone frees only itself \(D-047\)\./);
+    assert.match(status(), /until it has a result\. It /);
     assert.equal(frame(), 'framed · risks: RISK-1 scheduled (#9), being tested in M1.1, RISK-2 untested · M2 underway with it untested — pnpm meta is red until it has a Result');
   } finally {
     rmSync(dir, { recursive: true, force: true });

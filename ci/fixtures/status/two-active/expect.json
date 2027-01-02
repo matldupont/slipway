@@ -15,7 +15,7 @@
     "Step 7 · Learn: each milestone. You."
   ],
   "attention": [
-    "(you) Test the untested value risks (RISK-2, RISK-3). M2 is underway with it untested, so the checks stay red until it has a result. A `kind: test` milestone frees only itself (D-047). It can start now, after the steps above. It blocks the checks, which stay red until it has a result. It waits on nothing."
+    "(you) Test the untested value risks (RISK-2, RISK-3). M2 is underway with it untested, so the checks stay red until it has a result. It can start now, after the steps above. It blocks the checks, which stay red until it has a result. It waits on nothing."
   ],
   "parallel": [
     "(you or an agent) File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md. Status did not read open pull requests, so check them for the same files first. It blocks the checks, once a milestone past the skeleton is underway. It waits on nothing."
