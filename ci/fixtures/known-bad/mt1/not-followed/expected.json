@@ -10,6 +10,6 @@
  ],
  "warnings": [],
  "details": {
-  "pkgs/app/src/cart.test.ts#unreadable": "uses `it` or `test` in a way this step cannot follow, or reads a global by a computed key, at line 7 and 1 more, so a test left out there cannot be seen."
+  "pkgs/app/src/cart.test.ts#unreadable": "uses `it`, `test` or a computed key of a global in a way this step cannot follow, at line 7 and 1 more."
  }
 }

@@ -229,8 +229,8 @@ export const spentMechanical = () => ({
 export const unreadableTest = (u) => (Array.isArray(u.lines) && u.lines.length
   ? {
     where: e(`${u.file}#unreadable`),
-    detail: `${file(u.file)} uses \`it\` or \`test\` in a way this step cannot follow, or reads a global by a computed key, at line ${e(u.lines[0])}${u.lines.length > 1 ? ` and ${u.lines.length - 1} more` : ''}, so a test left out there cannot be seen.`,
-    fix: `Call \`it(...)\` or \`test(...)\` itself or through a name or function of this file, write the key as text, ${EXCUSE}.`,
+    detail: `${file(u.file)} uses \`it\`, \`test\` or a computed key of a global in a way this step cannot follow, at line ${e(u.lines[0])}${u.lines.length > 1 ? ` and ${u.lines.length - 1} more` : ''}.`,
+    fix: `Write \`it(...)\` or \`test(...)\` itself, or through a name or function of this file, and the key as text, ${EXCUSE}.`,
   }
   : u.link
   ? {

@@ -5,7 +5,7 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.17 (2027-01-02)
+Version: 0.18 (2027-01-02)
 
 Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5, §6 and §8: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
@@ -896,9 +896,9 @@ The fix is printed on its own `Fix:` line.
   step cannot read the tests in it. `` Fix: `` Save it as a regular file, or excuse the file in `ci/exceptions.yaml`
   with a date. `` For a file over the most text read (§2, #658): `` `{file}` was not read, so a test the run leaves out
   of it cannot be seen: it is over 1,000,000 characters, the most this step reads of a test file. `` Fix: `` Split it
-  into smaller test files, or excuse the file in `ci/exceptions.yaml` with a date. `` For a use the step cannot follow (#658): `` `{file}` uses `it` or `test` in a way this step cannot
-  follow, or reads a global by a computed key, at line {n}{ and {k} more}, so a test left out there cannot be seen. ``
-  Fix: `` Call `it(...)` or `test(...)` itself or through a name or function of this file, write the key as text, or
+  into smaller test files, or excuse the file in `ci/exceptions.yaml` with a date. `` For a use the step cannot follow (#658): `` `{file}` uses `it`, `test` or a computed key of a
+  global in a way this step cannot follow, at line {n}{ and {k} more}. `` The path is not counted in the 160 characters.
+  Fix: `` Write `it(...)` or `test(...)` itself, or through a name or function of this file, and the key as text, or
   excuse the file in `ci/exceptions.yaml` with a date. `` A
   warning, for a test in no call §2 reads: `` `{file}` holds a test in no call this step reads, such as one that a
   function of another file makes. `` Fix: `` Write each test as `it(...)` or `test(...)` from `vitest`, or
@@ -2126,3 +2126,6 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   name as a test call; a base file whose report places a test in one relieves no call. §3.10, §4 and §5 make a use the
   step cannot follow, and a file too long to read, an `unreadable` finding, with its words. Acceptance and the Build map
   name these rules.
+- 2027-01-02 · MODIFIED · Version 0.17 → 0.18 (D-041), on #658. §5 has shorter words for a use the step cannot follow:
+  the first finding was over 160 characters with its path, and its fix did not start with a verb of the list. No rule
+  moves.
