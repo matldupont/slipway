@@ -106,8 +106,8 @@ Reuses:
   `loadRegistry()`, which reads the file on disk; `ci/tests-can-fail.yaml` the same way.
 - Built (#817): reads `ci/tests-by-hand.yaml` with the same `readList()` in strict mode, judges its `date` with
   `expiryProblem()`, and compares it with the merge base as §3.7 does for the mechanical entry.
-- Built (#695): reads the base's copy of those two records with `readBaseList()`, which is strict mode without its
-  rules on characters that do not show.
+- Built (#695): reads the base's copy of `ci/exceptions.yaml` and `ci/tests-by-hand.yaml` with `readBaseList()`,
+  which is strict mode without its rules on characters that do not show.
 - Built (#633): the `meta` script runs the verdict on a green record, `ci/fixtures/mt1-green`, as `s1-status.mjs` runs
   on `ci/fixtures/status`, so W1 finds it run with no job of its own.
 - Not reused: W1's reading of root scripts. The step reads a package's `test` script with its own reader
@@ -350,10 +350,11 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    read. The entry's shape names no language, so another runner's tests can
    use it later.
 
-   At the head, the reader refuses a control character anywhere, and another character that does not show on a line it
-   reads (#695). It refuses a blank that is neither a space nor a tab where it would count as one. It allows the joiner
-   and the two presentation marks of an emoji. It takes all of these on the base, so the pull request that takes one out
-   is judged. `ci/exceptions.yaml` is read the same way, and `ci/tests-can-fail.yaml` is read at the head only.
+   At the head, the reader refuses a control character other than a tab anywhere, and another character that does not
+   show on a line it reads (#695). It refuses a blank that is neither a space nor a tab where it would count as one. It allows the joiner
+   and the two presentation marks of an emoji. On the base it refuses none of these by itself, so a pull request that
+   takes one out is judged. When the base's line cannot be read with it, `ci/exceptions.yaml` stops the run, and no entry
+   of this record counts. `ci/exceptions.yaml` is read the same way, and `ci/tests-can-fail.yaml` is read at the head only.
 
    **An entry counts only in the pull request that adds it**, compared with the merge base, as the mechanical entry does.
    Whole entries are compared, and counted: two equal ones on the base and three at the head add one. An entry already on
@@ -907,9 +908,9 @@ too. The stop is the figure of
 
 Past the budget the verdict warns with both numbers. At the limit the run stops, marks every new test it has
 not finished `out-of-time`, and the verdict fails naming each: it is never a pass. A run that stops before it
-marks any (in the install, `ci/before-verify.sh` or a listing) fails on the run itself. So does a run that stops with a
+marks any (in git's calls about attributes, the install, `ci/before-verify.sh` or a listing) fails on the run itself. So does a run that stops with a
 test file not compared, which it names (§3.5). The limit is
-`--limit-seconds` when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600.
+`--limit-seconds`, in whole seconds, when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600.
 `scripts/mutation.test.mjs` passes a small one to prove the stop. So the limit changes only by editing a file the
 harness asks about, or by amending the decision that set it (D-037).
 
