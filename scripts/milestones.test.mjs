@@ -431,6 +431,8 @@ test('MS1 still reports a check line under a moved item and says to move it to t
     const r = spawnSync(process.execPath, [join(SRC, 'ci/checks/meta/ms1-milestones.mjs'), dir], { encoding: 'utf8' });
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(flat(r.stdout), /checks\/unreadable:M1#1.*moved to another milestone.*move this line.*to the item it moved to, and give that item this item's " · #n" marker, so a Ran: link still reads/);
+    // #711: the template gives the same instruction, and says which lines pnpm meta guards.
+    assert.match(readFileSync(join(SRC, 'docs/milestones/TEMPLATE.md'), 'utf8'), /Give that item the moved item's ` · #n` marker, so a `Ran:` link still reads\. `pnpm meta` goes red while a check line \(`Owed:` or `Ran:`\) is left under a moved item\./);
     assert.doesNotMatch(flat(r.stdout), /has no issue yet/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
