@@ -54,8 +54,7 @@ const unclosed = (v) => {
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufeff]/;
 const TOP_KEY = /^[\w-]+:\s*(\[\s*\])?$/;
-const ODD_BLANK = /\p{Zs}/gu;
-const isOdd = (c) => c !== ' ';
+const ODD_BLANK = /[\p{Zs}--[\x20]]/gv;
 const code = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 
 // What one line is read as: nothing, a `- key: value`, an indented `key: value`, or another line.
@@ -73,9 +72,9 @@ function parts(line) {
 // The first blank of a line that is neither a space nor a tab and is read as one, or null. Each such character is
 // swapped for one that is never a blank, and the line is read again: it was text when the reading is the same.
 function oddBlank(line) {
-  const at = [...line.matchAll(ODD_BLANK)].filter((m) => isOdd(m[0])).map((m) => m.index);
+  const at = [...line.matchAll(ODD_BLANK)].map((m) => m.index);
   if (!at.length) return null;
-  const mark = (s) => s.replace(ODD_BLANK, (c) => (isOdd(c) ? '\ue000' : c));
+  const mark = (s) => s.replace(ODD_BLANK, '\ue000');
   const read = JSON.stringify(parts(line));
   if (JSON.stringify(parts(mark(line))) === mark(read)) return null;
   const alone = (i) => JSON.stringify(parts(`${line.slice(0, i)}\ue000${line.slice(i + 1)}`));

@@ -954,7 +954,11 @@ this step (Known limitations).
 - There is no record to forge in a file: the run hands it to the verdict inside one process (§1). The
   verdict still refuses a record that is not for `HEAD`, which is what a fixture's is held to.
 - The files that can take a test out (`ci/tests-can-fail.yaml`, which also sets the limit, and
-  `ci/exceptions.yaml`) are files the harness asks about.
+  `ci/exceptions.yaml`) are files the harness asks about. The run stops when one of them, or
+  `ci/tests-by-hand.yaml`, holds a character a person cannot see, or when a `.gitattributes` file can keep its changes
+  out of a pull request's diff (#695).
+- The packages and their `test` scripts are the commit's own: the run stops when `pnpm-workspace.yaml` or a
+  package's `package.json` is written out with other text than the commit holds, or is a link (#695).
 - A test the step knows it left unjudged is named in every run, with its reason and a count. In a package that uses
   Vitest, a test file under a test name that nothing runs is a finding, not a name on that list.
 - A pull request can excuse its own new tests by adding `tests-can-fail#mechanical` (§3.7), the owner's pick.
@@ -1176,7 +1180,6 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **The copy costs an install.** Offline and from the store the project's own install filled, but on a large
   workspace it is tens of seconds of the budget. A pull request that changes nothing inside a package and none of
   the named root files of §3.5 pays none of it.
-- **Open security findings.** 3 security findings (2 medium, 1 low) are open in #695; they were on main before #681.
 
 ## Acceptance
 
