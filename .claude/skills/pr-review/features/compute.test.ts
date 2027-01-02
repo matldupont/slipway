@@ -2095,7 +2095,8 @@ test("writeReviewDir: a failure part-way leaves no folder behind", () => {
   const sharedTmp = process.env.TMPDIR;
   process.env.TMPDIR = ownTmp;
   try {
-    assert.throws(() => writeReviewDir(clone, base, "0".repeat(40))); // a head this clone does not have
+    // a head this clone does not have: merge-base fails, after the folder is made
+    assert.throws(() => writeReviewDir(clone, base, "0".repeat(40)), /merge-base/);
     assert.deepEqual(readdirSync(ownTmp), []);
   } finally {
     if (sharedTmp === undefined) delete process.env.TMPDIR;
