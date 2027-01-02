@@ -139,7 +139,7 @@ export const showBlob = (root, rev, path) => git(root, ['show', `${rev}:${path}`
 // The exceptions as a commit holds them, or null when it holds none. What is not a plain file there is never read (#695).
 export function registryText(root, rev, { base = false } = {}) {
   const kind = kindAt(root, rev, 'ci/exceptions.yaml');
-  if (kind === 'other' && base) throw new Error('it is not a plain file on the default branch, so this step cannot tell which exceptions a pull request adds. Save it as a regular file in a pull request with no new test, and merge that one first: this step stops on it too.');
+  if (kind === 'other' && base) throw new Error('it is not a plain file on the default branch, so this step cannot tell which exceptions a pull request adds. Save it as a regular file in a pull request with no new test, and merge that one first: this step stops on it too. If it is mended there already, merge the default branch into this one.');
   if (kind === 'other') throw new Error('it is not a plain file in this commit, so no exception can be read. Save it as a regular file and commit it.');
   return kind === null ? null : showBlob(root, rev, 'ci/exceptions.yaml');
 }

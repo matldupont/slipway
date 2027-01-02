@@ -77,11 +77,19 @@ test('exceptions on the base with a line that cannot be read stop the run, by th
   p.commit({ 'ci/exceptions.yaml': `\n\n\n${registry}    other: x\n` });
   p.git(['branch', '-f', 'main', 'work']);
   p.commit({ 'ci/exceptions.yaml': registry });
-  const onBase = /^ci\/exceptions\.yaml: line 9: cannot read "other: x"\. That line is in the file on the default branch, .* Mend it in a pull request with no new test, and merge that one first: this step stops on it too\.$/;
+  const onBase = /^ci\/exceptions\.yaml: line 9: cannot read "other: x"\. That line is in the file on the default branch, .* Mend it in a pull request with no new test, and merge that one first: this step stops on it too\. If it is mended there already, merge the default branch into this one\.$/;
   stopped(p, onBase);
   assert.equal(p.step().status, 2, 'the pull request that only mends them is red');
   p.commit({ [VITEST]: testFile(['a']) });
   stopped(p, onBase);
+  // Mended on the default branch, the older branch stops in the same words until it holds that merge.
+  p.git(['checkout', '-q', 'main']);
+  p.commit({ 'ci/exceptions.yaml': registry });
+  p.git(['checkout', '-q', 'work']);
+  stopped(p, onBase);
+  p.git(['merge', '-q', '--no-edit', 'main']);
+  const merged = p.run();
+  assert.deepEqual([merged.status, merged.record.stopped], [0, null], 'the branch that holds the mend');
   // The line's own text is a project's, so it is escaped.
   p.git(['checkout', '-q', 'main']);
   p.commit({ 'ci/exceptions.yaml': `${registry}    other: \u001b[31m\n` });
@@ -141,7 +149,7 @@ test('exceptions that are not a plain file stop the run and the verdict', (t) =>
   unlinkSync(join(p.root, 'ci/exceptions.yaml'));
   p.commit(excuse('tests-can-fail#mechanical'));
   assert.equal(p.step().status, 2, 'the pull request that only mends it is red');
-  stopped(p, /^ci\/exceptions\.yaml: it is not a plain file on the default branch.* in a pull request with no new test, and merge that one first/);
+  stopped(p, /^ci\/exceptions\.yaml: it is not a plain file on the default branch.* in a pull request with no new test, and merge that one first: .* If it is mended there already, merge the default branch into this one\.$/);
 });
 
 test('the verdict run from a folder of the project warns of the same expired entry', (t) => {

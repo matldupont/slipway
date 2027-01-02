@@ -64,7 +64,7 @@ const baseRegistryOf = (text) => {
   try {
     return readBaseList(fromFirstLine(text), ENTRY_KEYS);
   } catch (e) {
-    throw new Error(`${e.message}. That line is in the file on the default branch, so this step cannot tell which exceptions a pull request adds. Mend it in a pull request with no new test, and merge that one first: this step stops on it too.`);
+    throw new Error(`${e.message}. That line is in the file on the default branch, so this step cannot tell which exceptions a pull request adds. Mend it in a pull request with no new test, and merge that one first: this step stops on it too. If it is mended there already, merge the default branch into this one.`);
   }
 };
 
