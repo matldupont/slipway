@@ -1835,7 +1835,7 @@ Why: the owner saw the gate-did-not-run message on every turn of every such work
 Known limitation: the trust is in a local ref. An agent that moves `origin/HEAD` to a commit of its own, past the
 harness's ask rules, has its gate files believed at the next stop. The agent's shell could already write the pin
 itself (`process/harness/README.md`, the agent's shell and the record). More widely, anyone who can write inside `.git`
-can change which commits the guard believes. The owner accepted that limit on 2027-01-01 (#734).
+can change what the guard reads, its own code included. The owner accepted that limit on 2027-01-02.
 
 Known limitation: a session pins an address only once this change is on its project's default branch, through a sync.
 An older session gets no relief.

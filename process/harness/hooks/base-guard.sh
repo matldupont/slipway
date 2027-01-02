@@ -12,10 +12,11 @@
 # newest commit of the default branch the checkout contains, and the one the local origin/HEAD names. All of them must
 # match one, or the yes cover what differs from it (D-060, #728, #734, below). The last two are believed only when the
 # pin leads to them and `git ls-remote --get-url origin` hashes to the pinned `url`.
-# Gate files: the base's own ask-level edit globs (settings.json, #133) but its owner-only prose and tooling, every
-# package.json, everything under a .claude folder but its skills (#173), a skill folder that is a plugin (#373),
-# .gitmodules and .gitattributes, matched ignoring case, and each gate folder itself (`node_modules`, `.claude`), so
-# a link in its place counts (#148). A comparison with a later commit adds that commit's own globs (D-060).
+# Gate files: the base's own ask-level edit globs (settings.json, #133) but not its owner-only prose, reviews and sync
+# tooling, nor a rule that starts with / or ~. These count too: every package.json, everything under a .claude folder
+# but its skills (#173), a skill folder that is a plugin (#373), .gitmodules and .gitattributes, matched ignoring case,
+# and each gate folder itself (`node_modules`, `.claude`), so a link in its place counts (#148). A comparison with a
+# later commit adds that commit's own globs (D-060).
 # A changed or untracked name git has to quote (non-ASCII, a quote, a control character) counts too: a Mac disk
 # may open `node_moduleſ` as `node_modules`. So does a symlink or a submodule link added, removed or changed at
 # any path: the folder it stands for may hold gate files no pattern can name.
@@ -39,7 +40,8 @@ hook=$1
 p=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
 d=$p
 # Git is told not to read a replace ref, a graft file (the one named here cannot exist) or the commit-graph file, each
-# of which can give a commit other parents. Whoever can write inside .git has other ways (D-060).
+# of which can give a commit other parents. Whoever can write inside .git has other ways, and can change what the guard
+# reads, its own code included (D-060).
 g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.commitGraph=false -c core.quotepath=on "$@"; }
 # The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
 addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
