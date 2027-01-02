@@ -124,7 +124,7 @@ test('the mechanical entry: its change passes naming each test; the next change 
 });
 
 test('a test in no call the step reads is a warning naming its file, from the report and, under the mechanical excuse, the listing', (t) => {
-  const aliased = (n) => `import { it, expect } from 'vitest';\nimport { add } from './cart';\nconst fixtureTest = it;\n\nfixtureTest('one', () => {\n  expect(add(${n}, 2)).toBe(${n + 2});\n});\n`;
+  const aliased = (n) => `import { it, expect } from 'vitest';\nimport { add } from './cart';\nimport { fixtureTest } from './fixtures';\n\nfixtureTest('one', () => {\n  expect(add(${n}, 2)).toBe(${n + 2});\n});\n`;
   const p = project({ base: { 'pkgs/app/src/cart.ts': CART, [FILE]: aliased(1) }, config: { tests: { one: { failsWhen: CHANGED } } } });
   removeAll(t, p);
   p.commit({ [FILE]: aliased(2) });

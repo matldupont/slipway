@@ -1,0 +1,77 @@
+// scripts/mt1.test.mjs, part: a test file that gives `it` or `test` another name, judged by MT1 --run on inert stand-in
+// projects (#658; §2, §3.5 and §4 of dev/features/tests-can-fail.md). What is followed is judged like `it(…)`, what is
+// left out through another name is red, and a use of `it` the step cannot follow is red with a way out.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CART, project, testFile } from '../mutation/project.mjs';
+import { CHANGED, EXCEPTION, FILE, mt1, removeAll } from './run.part.mjs';
+import { judge, rec, test as judged } from './records.mjs';
+
+const KILLS = { failsWhen: CHANGED };
+const TESTS = Object.fromEntries(['old', 'adds', 'one', 'two', 'three'].map((name) => [name, KILLS]));
+const start = (t, base, config = {}) => {
+  const p = project({ base: { 'pkgs/app/src/cart.ts': CART, [FILE]: base }, config: { tests: TESTS, ...config } });
+  removeAll(t, p);
+  return p;
+};
+const verdict = (p, files) => {
+  p.commit(files);
+  const r = mt1(p);
+  return { ...r, is: [r.status, r.ids, r.warned] };
+};
+const OLD = testFile(['old']);
+const call = (name, title = 'adds') => `${name}('${title}', () => {\n  expect(add(1, 2)).toBe(3);\n});\n`;
+const OFF = 'if (process.env.NOT_SET) ';
+
+// The stand-in collects no test from a call behind an `if`, in its listing or its report, as Vitest does not.
+for (const [what, names] of [
+  ['a second name', 'const check = it;\n'],
+  ['a name a condition chooses', 'const check = process.env.CI ? it : it.skip;\n'],
+  ['test.extend', 'const check = it.extend({});\n'],
+]) {
+  test(`a test through ${what} is judged with no warning, and one left out is a finding that names its line (#658)`, (t) => {
+    const p = start(t, OLD, { aliases: ['check'], unlistedAliases: true });
+    let r = verdict(p, { [FILE]: `${OLD}${names}${call('check')}` });
+    assert.deepEqual(r.is, [0, [], []], r.out);
+    r = verdict(p, { [FILE]: `${OLD}${names}${OFF}${call('check')}` });
+    assert.deepEqual(r.is, [1, [`${FILE}#left-out`], []], r.out);
+    assert.match(r.json.findings[0].detail, /the runner reports no test in the call at line 8\.$/);
+  });
+}
+
+test('a local function that makes tests is judged with no warning, and a use left out is a finding that names it (#658)', (t) => {
+  // The runner places each of its tests at the `it` inside the function, on line 7.
+  const inside = { line: 7, column: 25 };
+  const p = start(t, OLD, { aliases: ['check'], placeAt: { one: inside, two: inside, three: inside } });
+  const file = (off) => `${OLD}const check = (n, f) => it(n, f);\n${call('check', 'one')}${call('check', 'two')}${off}${call('check', 'three')}`;
+  let r = verdict(p, { [FILE]: file('') });
+  assert.deepEqual(r.is, [0, [], []], r.out);
+  r = verdict(p, { [FILE]: file(OFF) });
+  assert.deepEqual(r.is, [1, [`${FILE}#left-out`], []], r.out);
+  assert.match(r.json.findings[0].detail, /the runner reports no test for 1 of the 3 uses of `check`, the function at line 7 that makes them\.$/);
+});
+
+test('it used in a way the step cannot follow is a finding beside judged tests, and a dated entry excuses its file (#658)', (t) => {
+  const p = start(t, OLD);
+  let r = verdict(p, { [FILE]: `${OLD}const all = [it];\n` });
+  assert.deepEqual(r.is, [1, [`${FILE}#unreadable`], []], r.out);
+  assert.match(r.json.findings[0].detail, /uses `it` or `test` in a way this step cannot follow, at line 7, so a test left out there cannot be seen\.$/);
+  r = verdict(p, { 'ci/exceptions.yaml': EXCEPTION(`tests-can-fail#${FILE}`) });
+  assert.deepEqual(r.is, [0, [], [`${FILE}#not-judged/excused`]], r.out);
+});
+
+test('a base file with a test through another name relieves no call, as before its name was followed (#658, #722)', (t) => {
+  const base = `${OLD}const check = it;\n${call('check', 'one')}${OFF}${call('it')}`;
+  const p = start(t, base, { aliases: ['check'] });
+  const r = verdict(p, { [FILE]: `${base}// touched\n` });
+  assert.deepEqual(r.is, [1, [`${FILE}#left-out`], []], r.out);
+});
+
+test('the finding says how many more places there are, and its two sentences fit (#658)', () => {
+  const unreadable = [{ file: FILE, reason: 'x', test: true, lines: [12, 40, 41] }];
+  const [f] = judge(rec({ changedTestFiles: [FILE], tests: [judged()], unreadable })).findings;
+  assert.match(f.detail, /at line 12 and 2 more, so/);
+  assert.match(f.fix, /^Call `it\(\.\.\.\)` or `test\(\.\.\.\)` itself, or through a name or function of this file, or excuse the file in `ci\/exceptions\.yaml` with a date\.$/);
+  for (const said of [f.detail.replace(FILE, ''), f.fix]) assert.ok(said.length <= 160, `${said.length}: ${said}`);
+});

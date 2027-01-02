@@ -114,7 +114,7 @@ export function newTests(reported, read, { added, removedAfter }, text) {
   const marks = (call) => [...added].some((n) => n >= call.first && n <= call.last) || removedAfter.some((n) => n >= call.first && n + 1 <= call.last);
   const groups = reported.map((t, i) => {
     const found = owner[i];
-    return { name: t.name, line: found?.first ?? t.line, at: { line: t.line, column: t.column }, run: t.status === undefined || !notRun(t.status), skip: found?.skip === true, read: Boolean(found), untrusted };
+    return { name: t.name, line: found?.first ?? t.line, at: { line: t.line, column: t.column }, run: t.status === undefined || !notRun(t.status), skip: found?.skip === true, read: Boolean(found), ...(found?.via ? { via: true } : {}), untrusted };
   });
   // A test call the runner places no test in, changed or not: gated by a condition, an empty table, or never called
   // (§3.5). In a file whose places are not trusted, such a call may have run, so only the changed ones are named.
@@ -123,7 +123,22 @@ export function newTests(reported, read, { added, removedAfter }, text) {
   const times = new Map();
   for (const b of calls.map((c) => bare(own(c)))) times.set(b, (times.get(b) ?? 0) + 1);
   const unreported = calls.filter((c) => (!untrusted || marks(c)) && !owner.includes(c)).map((c) => ({ line: c.first, skip: c.skip === true, untrusted, changed: marks(c), text: own(c), once: times.get(bare(own(c))) === 1 }));
+  for (const h of read.unreadable ? [] : read.helpers) unreported.push(...helperGaps(h, { calls, owner, untrusted, added }));
   return { groups, untrusted, unreported };
+}
+
+// A local function that makes tests (§3.5). The runner places each of its tests at the call inside the function, never
+// at its use, so its uses are counted: fewer tests than uses, and a use made none. With no test at all, the calls inside
+// are named already, so this adds nothing unless the diff touches a use. Never held for the base's run (`once` is
+// false): the count has no text to match there. In a file whose places are not trusted, each changed use is named.
+function helperGaps(helper, { calls, owner, untrusted, added }) {
+  const entry = { line: helper.line, skip: false, untrusted, changed: true, text: '', once: false };
+  const touched = helper.uses.filter((line) => added.has(line));
+  if (untrusted) return touched.map((line) => ({ ...entry, line }));
+  const own = new Set(helper.calls.map((i) => calls[i]));
+  const made = owner.filter((c) => own.has(c)).length;
+  const missing = helper.uses.length - made;
+  return missing > 0 && (made > 0 || touched.length > 0) ? [{ ...entry, helper: { name: helper.name, missing, uses: helper.uses.length } }] : [];
 }
 
 // A call's text with its whitespace taken out: texts that differ only in whitespace are one text (#722).
@@ -134,11 +149,13 @@ export const skippedEntry = (file, g) => (g.untrusted
   ? { file, name: g.name, why: 'narrowed', detail: `this step cannot tell whether its call says skip, since ${g.untrusted} in the file moves where the runner says a test is` }
   : g.skip
   ? { file, name: g.name, why: 'skipped', detail: null }
-  : { file, name: g.name, why: 'narrowed', detail: g.read ? 'the run skips it, and its call holds no skip' : 'the run skips it, in a call this step cannot read for a skip' });
+  : { file, name: g.name, why: 'narrowed', detail: g.read && !g.via ? 'the run skips it, and its call holds no skip' : 'the run skips it, in a call this step cannot read for a skip' });
 // §3.5: a call the runner reports no test in is named by its line, by the same rule; in a file whose places are not
 // trusted, every changed call is, since the step cannot tell.
 export const unreportedEntry = (file, c) => (c.untrusted
   ? { file, name: null, why: 'narrowed', detail: `this step cannot tell whether the runner ran a test in the call at line ${c.line}, since ${c.untrusted} in the file moves where the runner says a test is` }
+  : c.helper
+  ? { file, name: null, why: 'narrowed', detail: `the runner reports no test for ${c.helper.missing} of the ${c.helper.uses} uses of \`${c.helper.name}\`, the function at line ${c.line} that makes them` }
   : c.skip
   ? { file, name: null, why: 'skipped', detail: `the runner reports no test in the call at line ${c.line}, which says skip` }
   : { file, name: null, why: 'narrowed', detail: `the runner reports no test in the call at line ${c.line}` });

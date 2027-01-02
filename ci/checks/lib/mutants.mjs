@@ -4,6 +4,7 @@
 
 import { parse } from './vendor/babel-parser.mjs';
 import { body, callChain, skips, SUITES, TESTS } from './test-calls.mjs';
+import { testNames } from './test-names.mjs';
 
 const NOT_SOURCE = 'not JavaScript or TypeScript';
 const SOURCE = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/;
@@ -226,11 +227,16 @@ function pointsOf(call, text) {
 
 // The lines of each test call and each expect call, a test call's offsets in the text and the points Vitest can place
 // its tests at, and why no place in the file can be trusted, if one cannot (§3.5). A test is `skip` when its own call, or a describe whose function it sits in, skips it
-// (test-calls.mjs's SKIPS; §3.5, §3.8).
+// (test-calls.mjs's SKIPS; §3.5, §3.8). A call through another name the file gives `it` or `test` (test-names.mjs) is a
+// test call too, marked `via`. It is never `skip`: what its name holds can be chosen as the file runs. `helpers` is each
+// local function that makes tests, with the lines of its uses and its test calls, by their place in `tests`.
+// `unfollowed` is each use of `it` or `test` this step cannot follow, by its line, or null.
 export function spans(path, text) {
   const program = read(path, text);
   if (program.unreadable) return program;
   const lineAt = lineIndex(text);
+  const names = testNames(program);
+  const indexOf = new Map();
   const tests = [];
   const expects = [];
   const skipping = [];
@@ -239,16 +245,22 @@ export function spans(path, text) {
   walk(program, (node) => {
     const chain = callChain(node);
     if (node.type === 'TaggedTemplateExpression') tagged = true;
-    if (chain && TESTS.has(chain.base)) tests.push({ ...at(node), skip: skips(chain), points: pointsOf(node, text) });
-    else if (chain && SUITES.has(chain.base)) {
+    const plain = chain !== null && TESTS.has(chain.base);
+    if (plain || names.calls.has(node)) {
+      indexOf.set(node, tests.length);
+      tests.push({ ...at(node), skip: plain && skips(chain), via: !plain, points: pointsOf(node, text) });
+    } else if (chain && SUITES.has(chain.base)) {
       const fn = skips(chain) && body(node);
       if (fn) skipping.push(at(fn));
     } else if (isExpectCall(node)) expects.push(at(node));
   });
   const lines = ({ first, last }) => ({ first, last });
+  const unfollowed = names.unfollowed.map((node) => lineAt(node.start)).sort((a, b) => a - b);
   return {
-    tests: tests.map((t) => ({ ...lines(t), start: t.start, end: t.end, points: t.points, skip: t.skip || skipping.some((s) => s.start <= t.start && t.end <= s.end) })),
+    tests: tests.map((t) => ({ ...lines(t), start: t.start, end: t.end, points: t.points, skip: t.skip || (!t.via && skipping.some((s) => s.start <= t.start && t.end <= s.end)), ...(t.via ? { via: true } : {}) })),
     expects: expects.map(lines),
+    helpers: names.helpers.map((h) => ({ name: h.name, line: lineAt(h.node.start), uses: h.uses.map((node) => lineAt(node.start)), calls: h.calls.map((node) => indexOf.get(node)) })),
+    unfollowed: unfollowed.length ? unfollowed : null,
     // A file whose places Vitest can give away from their calls: a tagged template anywhere in it (its rows land lines
     // away), or a source map comment (it moves every place). The step trusts no place in it (#655).
     untrusted: tagged ? 'a tagged template' : /sourceMappingURL/.test(text) ? 'a source map comment' : null,

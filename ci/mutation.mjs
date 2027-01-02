@@ -280,6 +280,8 @@ async function body(root, record, ctx) {
       const read = safely(spans, entry.file, text);
       // §4: a changed test file the step cannot read is a finding: it cannot see a test the run leaves out of it.
       if (read.unreadable) record.unreadable.push({ file: entry.file, reason: esc(read.unreadable), test: true });
+      // §2, §4: `it` or `test` used in a way the step cannot follow could hide a call from it, so that is a finding too.
+      if (read.unfollowed) record.unreadable.push({ file: entry.file, reason: `\`it\` or \`test\` is used in a way this step cannot follow, at line ${read.unfollowed[0]}`, test: true, lines: read.unfollowed });
       const lines = changedLines(top, record.base, record.head, entry);
       const listedHere = by.tests.filter((t) => t.file === entry.file);
       // The listing can leave a test out (one skipped before it runs; on Vitest 5, which reads files without running

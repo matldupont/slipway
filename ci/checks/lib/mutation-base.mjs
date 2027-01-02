@@ -77,7 +77,8 @@ export async function outAtBase(ctx, held, listedAtBase) {
       // A base file whose places are not trusted gives no unreported call: nothing is relieved there either.
       if (!read.unreadable) {
         const reported = newTests(r.tests, read, { added: new Set(), removedAfter: [] }, text);
-        if (reported.groups.every((g) => g.read)) {
+        // A test through another name of `it` is read, and still no evidence here: reading it relieves no call it did not before.
+        if (reported.groups.every((g) => g.read && !g.via)) {
           // `once`: one call of the base's file has this text, whitespace aside (#727, #758).
           const deadOnce = new Map(reported.unreported.filter((c) => c.once).map((c) => [c.text, c]));
           for (const h of calls) {
