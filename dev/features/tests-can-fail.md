@@ -910,7 +910,7 @@ Past the budget the verdict warns with both numbers. At the limit the run stops,
 not finished `out-of-time`, and the verdict fails naming each: it is never a pass. A run that stops before it
 marks any (in git's calls about attributes, the install, `ci/before-verify.sh` or a listing) fails on the run itself. So does a run that stops with a
 test file not compared, which it names (§3.5). The limit is
-`--limit-seconds`, in whole seconds, when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600.
+`--limit-seconds` when given, else the `time-limit-seconds` entry of `ci/tests-can-fail.yaml`, else 600.
 `scripts/mutation.test.mjs` passes a small one to prove the stop. So the limit changes only by editing a file the
 harness asks about, or by amending the decision that set it (D-037).
 
@@ -1196,7 +1196,7 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   that touches its file fails with `left-out`. Rename the helper, or excuse the file with a date.
 - **A file whose places are not trusted is judged, but its left-out tests are not all seen.** A tagged template or a
   source map comment puts a file in this class: a test it skips is a warning, and only a changed call with no test in
-  it is named. The open findings on this class are in #658. #658 counts 18 open findings.
+  it is named. The open findings on this class are in #658. #658 counts 18 open findings in all.
 - **Runner calls keep the real `HOME`**, so files under it stay readable to the tests the step runs. The rest of
   the step's environment does not reach them (§3.4).
 - **The install and `ci/before-verify.sh` run with the full environment**, as your own install does. Only test runs
@@ -1448,6 +1448,62 @@ Then  it exits 0, names each file mechanical, and does not say the entry is spen
 ```
 
 ```
+Given a commit whose attributes take the diff of ci/tests-can-fail.yaml away (`-diff`, `binary`) or mark it as generated (`linguist-generated`, `linguist-generated=true`)
+When  ci/mutation.mjs runs on each
+Then  it exits 2, names the file and judges no test
+And   it does so with `-diff` on ci/exceptions.yaml, ci/tests-by-hand.yaml, pnpm-workspace.yaml, the root package.json, a package's package.json or a linked folder on the way to one
+And   it does so with `-diff` on ci/tests-can-fail.yaml or ci/exceptions.yaml when the commit does not hold that file
+And   with `diff`, `-linguist-generated` or `linguist-generated=false` on ci/tests-can-fail.yaml, or `-diff` on another file, the run is not stopped
+```
+
+```
+Given a .gitattributes that holds `linguist-generated=unset` in a line, in a comment or after a quoted pattern; one that holds `linguist-generated=unspecified` in a macro; and one that is a link
+When  ci/mutation.mjs runs on each
+Then  it exits 2, names that .gitattributes and judges no test
+```
+
+```
+Given a limit too short for git to answer in, a commit git does not know, a .gitattributes line git leaves out with a warning, and many .gitattributes files whose calls take longer together than the limit they share
+When  scripts/mutation.test.mjs calls hiddenInDiff() on each
+Then  each gives a reason to stop; the warning's names the .gitattributes file to correct, and the shared limit's says "no answer in time"
+```
+
+```
+Given a list with a control character, in a comment too; one with a character that does not show on a line the reader reads; and one with a blank that is neither a space nor a tab where it would count as one
+When  scripts/yaml-list.test.mjs reads each with readList() in strict mode
+Then  it throws, naming the line and the character's code
+And   such a blank between the words of a value, in quotes or in a comment is text, and a value may hold an emoji with its joiner and its presentation mark
+```
+
+```
+Given a ci/tests-can-fail.yaml and a ci/exceptions.yaml, each with a control character in a comment, and a ci/tests-can-fail.yaml with a no-break space before a `#`
+When  ci/mutation.mjs runs on each
+Then  it exits 2, names the file, the line and the character's code, and judges no test
+```
+
+```
+Given a base whose ci/exceptions.yaml has a tests-can-fail#mechanical entry, and a control character in a comment, or a no-break space at the end of that entry's id or at the start of the file; and a pull request that takes the character out and adds a test
+When  ci/mutation.mjs runs on each
+Then  the run is not stopped, and the entry is spent, as any entry already on the base is
+And   with a base whose ci/tests-by-hand.yaml has a no-break space at the end of a field, and a pull request that takes it out and puts back the Swift file, the entry is not one the pull request adds, and the file is other-runner
+```
+
+```
+Given a package's package.json, the root package.json, pnpm-workspace.yaml and the package.json in a linked folder, each written out in the copy with other text than the commit holds
+When  ci/mutation.mjs runs on each
+Then  it exits 2, names the file and judges no test
+And   it does so for a package.json that is itself a link, and for a linked folder that leads to a package.json the commit does not hold
+And   with `\r\n` written for `\n`, or with a linked folder whose package.json is the commit's text, the run is not stopped
+```
+
+```
+Given a ci/exceptions.yaml that is a link at the head; and one that is a link on the base, which the pull request saves as a plain file
+When  ci/mutation.mjs runs on each, and pnpm tests-can-fail on the first
+Then  each exits 2, and the message says where it is not a plain file: in this commit, or on the default branch
+And   the second message says to mend it in a pull request with no new test, and to merge that one first
+```
+
+```
 Given the meta script running node ci/checks/meta/mt1-tests-can-fail.mjs ci/fixtures/mt1-green, and no workflow naming tests-can-fail
 When  pnpm meta runs
 Then  MT1 exits 0 on that fixture with its summary line, W1 counts MT1 as run, W1 lists no gated script for the tests-can-fail root script, and pnpm meta exits 0
@@ -1523,6 +1579,7 @@ node ci/checks/meta/pc1-positive-control.mjs
 node scripts/mutants.test.mjs
 node scripts/mt1.test.mjs
 node scripts/mutation.test.mjs
+node scripts/yaml-list.test.mjs
 node ci/checks/meta/w1-declared-vs-invoked.mjs .
 ```
 
@@ -1758,6 +1815,10 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    Acceptance, and `uncompared` in every recorded run,
    `ci/fixtures/mt1-green` among them; and "Out of time" in `BOOTSTRAP.md`. The order of a run stays, and the same test files
    are compared. Comparing fewer was built after it and dropped (D-057).
+8. **The files that decide what is judged** (#695) — `ci/mutation.mjs`, `ci/checks/lib/mutation-git.mjs`,
+   `ci/checks/lib/yaml-list.mjs`, `ci/checks/lib/tests-by-hand.mjs` and `ci/checks/meta/mt1-tests-can-fail.mjs`. Its
+   tests are in `scripts/mutation/as-shown.part.mjs`, `scripts/mutation/by-hand-base.part.mjs` and
+   `scripts/yaml-list.test.mjs`.
 
 ## Out of scope
 
@@ -1847,4 +1908,4 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   takes away the diff of a file that decides what is judged, or marks it as generated. It names the characters the list reader refuses. §3.4 holds
   `pnpm-workspace.yaml` and each `package.json` to the commit's text. §3.7 stops on a `ci/exceptions.yaml` that is not a
   plain file. The Threat model says so. Known limitations no longer list the 3 security findings of #695. #658 counts
-  18 open findings.
+  18 open findings in all. Acceptance, Verify and the Build map name these stops.
