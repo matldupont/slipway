@@ -9,15 +9,20 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hiddenInDiff } from '../../ci/checks/lib/mutation-git.mjs';
+import { runMutation } from '../../ci/mutation.mjs';
 import { start, SWIFT, swift, excuse, VITEST } from './by-hand-project.mjs';
 import { testFile } from './project.mjs';
 
 const CONFIG = 'ci/tests-can-fail.yaml';
 const keepOut = (path, note = '') => `# note${note}\nentries:\n  - package: app\n    keep-out: ${path}\n    reason: slow\n`;
-const stopped = (p, want) => {
+// §5's next actions for these stops. `mend`: a line that cannot be read, where mending the line named is the action.
+const ACTIONS = ['delete it', 'type a plain space there', 'Save it as a regular file', 'Save the file itself there', 'Write `-linguist-generated` in its place', 'Take that attribute off this file', 'Take `linguist-generated` off this file', 'Take off the `.gitattributes` line that rewrites it'];
+const stopped = (p, want, { mend = false } = {}) => {
   const { status, record } = p.run();
   assert.equal(status, 2, JSON.stringify(record));
   assert.match(record.stopped, want);
+  assert.equal(ACTIONS.some((a) => record.stopped.includes(a)), !mend, `its next action: ${record.stopped}`);
+  assert.doesNotMatch(record.stopped, /MT1/);
   assert.deepEqual([record.tests, record.notJudged], [[], []]);
 };
 // Commits one file as written, past the attributes that would rewrite the others.
@@ -40,7 +45,66 @@ test('a config with a character a reader does not show stops the run, by its cod
   p.commit({ 'ci/exceptions.yaml': `\ufeff# note\n${excuse('tests-can-fail#mechanical')['ci/exceptions.yaml']}` });
   stopped(p, /^ci\/exceptions\.yaml: line 1: .*U\+FEFF/);
   p.commit({ 'ci/exceptions.yaml': `\n\n${excuse('tests-can-fail#mechanical')['ci/exceptions.yaml']}    other: x\n` });
-  stopped(p, /^ci\/exceptions\.yaml: line 8: cannot read "other: x"/);
+  stopped(p, /^ci\/exceptions\.yaml: line 8: cannot read "other: x"/, { mend: true });
+  p.commit({ 'ci/exceptions.yaml': null, 'ci/tests-by-hand.yaml': `# note\0\nentries:\n${p.entries(VITEST, ['a'])}` });
+  stopped(p, /^ci\/tests-by-hand\.yaml: line 1: .*U\+0000/);
+});
+
+test('exceptions on the base with a line that cannot be read stop the run, by the line\'s own number, the pull request that mends them too (#901)', (t) => {
+  const p = start(t);
+  const registry = excuse('tests-can-fail#mechanical')['ci/exceptions.yaml'];
+  p.commit({ 'ci/exceptions.yaml': `\n\n\n${registry}    other: x\n` });
+  p.git(['branch', '-f', 'main', 'work']);
+  p.commit({ 'ci/exceptions.yaml': registry });
+  stopped(p, /^ci\/exceptions\.yaml: line 9: cannot read "other: x"/, { mend: true });
+  assert.equal(p.step().status, 2, 'the pull request that only mends them is red');
+  p.commit({ [VITEST]: testFile(['a']) });
+  stopped(p, /^ci\/exceptions\.yaml: line 9: cannot read "other: x"/, { mend: true });
+});
+
+test('a pull request that changes only a readme ends before the install, after the files that decide what is judged are read (#901)', (t) => {
+  const p = start(t);
+  p.commit({ 'README.md': 'a\n' });
+  const { record } = p.run();
+  assert.deepEqual([record.stopped, record.runs, record.tests], [null, [], []]);
+  const { status, out } = p.step();
+  assert.equal(status, 0, out);
+  assert.match(out, /No tests were added or changed\./);
+  p.commit({ '.gitattributes': 'pkgs/app/package.json -diff\n' });
+  p.git(['branch', '-f', 'main', 'work']);
+  p.commit({ 'README.md': 'b\n' });
+  stopped(p, /takes the diff of `pkgs\/app\/package\.json` away/);
+});
+
+test('git\'s calls about attributes that the run\'s own limit ends are the run out of time, not a stop (#901)', async (t) => {
+  const p = start(t);
+  p.commit({ [VITEST]: testFile(['a']) });
+  // A git that answers about attributes only after 5 seconds: under git's own 30, and past a run with no time left.
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'as-shown-')));
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+    rmSync(bin, { recursive: true, force: true });
+  });
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" check-attr "*) sleep 5 ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}:${path}`;
+  // The clock passes the limit as the copy is written, the last thing said before those calls.
+  const now = Date.now;
+  let past = 0;
+  t.mock.method(Date, 'now', () => now.call(Date) + past);
+  const said = [];
+  const record = await runMutation({
+    root: p.root,
+    limitSeconds: 600,
+    say: (line) => {
+      said.push(line);
+      if (line.startsWith('copying ')) past = 600_000;
+    },
+  });
+  t.mock.restoreAll();
+  assert.deepEqual([record.outOfTime, record.stopped, record.tests], [true, null, []]);
+  assert.ok(past && !said.some((line) => line.startsWith('installing ')), 'it ends in those calls, before the install');
 });
 
 test('exceptions that are not a plain file stop the run and the verdict', (t) => {
@@ -57,6 +121,7 @@ test('exceptions that are not a plain file stop the run and the verdict', (t) =>
   p.git(['branch', '-f', 'main', 'work']);
   unlinkSync(join(p.root, 'ci/exceptions.yaml'));
   p.commit(excuse('tests-can-fail#mechanical'));
+  assert.equal(p.step().status, 2, 'the pull request that only mends it is red');
   stopped(p, /^ci\/exceptions\.yaml: it is not a plain file on the default branch.* in a pull request with no new test, and merge that one first/);
 });
 

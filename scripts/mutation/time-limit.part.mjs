@@ -77,17 +77,36 @@ test('with no test changed, every shape of a bad limit stops the run, and the li
   }
 });
 
-test('a symlink or a folder at the config\'s path sets no limit', (t) => {
+test('a symlink or a folder at the config\'s path sets no limit and stops the run, with no test changed too (#901)', (t) => {
+  const stops = (p, what) => {
+    const { status, record } = p.run();
+    assert.deepEqual([status, record.limit], [2, 600], what);
+    assert.match(record.stopped, /^`ci\/tests-can-fail\.yaml` is not a plain file in this commit, .* Save it as a regular file and commit it, then run `pnpm tests-can-fail` again\.$/, what);
+  };
   const p = project({ base: { 'pkgs/app/src/cart.ts': CART } });
   t.after(() => p.remove());
   mkdirSync(join(p.root, 'ci'), { recursive: true });
   symlinkSync('- time-limit-seconds: 7200', join(p.root, 'ci/tests-can-fail.yaml'));
   p.commit({});
-  assert.equal(p.run().record.limit, 600, 'a symlink');
+  stops(p, 'a symlink');
+  p.commit({ [FILE]: testFile(['a']) });
+  stops(p, 'a symlink, beside a new test');
   const folder = project({ base: { 'pkgs/app/src/cart.ts': CART } });
   t.after(() => folder.remove());
   folder.commit({ 'ci/tests-can-fail.yaml/- time-limit-seconds: 7200': 'x\n' });
-  assert.equal(folder.run().record.limit, 600, 'a folder');
+  stops(folder, 'a folder');
+});
+
+test('a limit with a fraction of a millisecond judges the tests as the whole one does (#901)', async (t) => {
+  const p = limited(t);
+  // The clock runs 100 times slower, so the limit is never reached on a slow machine, and stays under git's own 30 seconds.
+  const real = Date.now;
+  const first = real.call(Date);
+  t.mock.method(Date, 'now', () => first + Math.floor((real.call(Date) - first) / 100));
+  const [whole, fraction] = [await runMutation({ root: p.root, limitSeconds: 20 }), await runMutation({ root: p.root, limitSeconds: 20.0005 })];
+  t.mock.restoreAll();
+  assert.deepEqual([fraction.stopped, fraction.outOfTime, fraction.tests.map((x) => x.state)], [null, false, ['judged']]);
+  assert.deepEqual(fraction.tests, whole.tests);
 });
 
 test('the limit: the file sets it on the call MT1 makes and on the script, a flag wins, and with neither it is 600', async (t) => {

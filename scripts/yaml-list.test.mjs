@@ -170,6 +170,14 @@ test('strict names the line and the code of a control character, in a comment to
   assert.throws(() => strict('\ufeff# note\nexceptions: []\n'), named(1, '\ufeff'));
 });
 
+test('a carriage return is read at the end of a line and on a blank line, and refused inside a line with text, on the base too', () => {
+  const windows = '# note\r\nexceptions:\r\n\r\n \r \r\n  - id: a\r\n    reason: why\r\n';
+  for (const read of [strict, (src) => readBaseList(src, KEYS)]) {
+    assert.deepEqual(read(windows).map((e) => [e.id, e.reason, e.line]), [['a', 'why', 5]]);
+    for (const line of ['# no\rte', '  - id: a\rb']) assert.throws(() => read(`exceptions:\n${line}\n`), /^Error: line 2: cannot read a line with a line break inside it/, JSON.stringify(line));
+  }
+});
+
 test('strict names the line and the code of a hidden character on a line it reads; a comment and an emoji may hold theirs', () => {
   for (const c of ['\u200b', '\u202e', '\u2066', '\u00ad', '\u2060', '\u2800']) {
     assert.throws(() => strict(`exceptions:\n  - id: a${c}b\n`), named(2, c), code(c));
@@ -219,7 +227,7 @@ test('only the two reads of the base branch\'s copy use readBaseList', () => {
   assert.deepEqual(calls.sort(), [
     'ci/checks/lib/tests-by-hand.mjs: entries = base ? readBaseList(text, KEYS) : readList(text, KEYS, { strict: true });',
     'ci/checks/lib/yaml-list.mjs: export const readBaseList = (src, keys) => read(src, keys, { strict: true, openers: [], seen: false });',
-    'ci/mutation.mjs: const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text.trim(), ENTRY_KEYS));',
+    'ci/mutation.mjs: const baseRegistryOf = (text) => (text === null ? [] : readBaseList(fromFirstLine(text), ENTRY_KEYS));',
   ]);
   const byHand = files.flatMap((f) => readFileSync(join(root, f), 'utf8').split('\n').filter((l) => /baseRegistryOf\(|readByHand\(.*base: true/.test(l)).map((l) => l.trim()));
   assert.deepEqual(byHand.sort(), ['before = baseRegistryOf(registryText(top, record.base, { base: true }));', 'before = readByHand(baseText, { base: true }).map(wholeEntry);']);
