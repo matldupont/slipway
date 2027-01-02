@@ -1,0 +1,15 @@
+{
+ "_note": "A changed test file that uses it in a way the step cannot follow fails by itself, beside a test that was judged and passed.",
+ "env": {
+  "CHECK_TODAY": "2026-11-04",
+  "CHECK_HEAD": "1111111111111111111111111111111111111111"
+ },
+ "exit": 1,
+ "findings": [
+  "pkgs/app/src/cart.test.ts#unreadable"
+ ],
+ "warnings": [],
+ "details": {
+  "pkgs/app/src/cart.test.ts#unreadable": "uses `it`, `test` or a computed key of a global in a way this step cannot follow, at line 7 and 1 more."
+ }
+}

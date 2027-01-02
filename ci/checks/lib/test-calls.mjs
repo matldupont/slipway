@@ -2,14 +2,18 @@
 // whether its own text skips it. Which tests exist is the runner's report's to say, never this file's. Pure: it reads
 // the nodes mutants.mjs's parser gives, and imports no parser itself.
 
-const TEST_MODIFIERS = new Set(['only', 'skip', 'todo', 'concurrent', 'sequential', 'fails', 'shuffle']);
+// The most text read of one test file (§2): a longer one is a finding, so that no file holds the step up.
+export const MOST_TEXT = 1_000_000;
+export const TOO_LONG_REASON = 'it is over 1,000,000 characters, the most this step reads of a test file';
+
+export const TEST_MODIFIERS = new Set(['only', 'skip', 'todo', 'concurrent', 'sequential', 'fails', 'shuffle']);
 // The forms that take their own call before the test's: it.each(rows)('x', fn), it.for(rows)('x', fn),
 // it.skipIf(c)('x', fn), it.runIf(c)('x', fn), and it.each`table`('x', fn).
-const CALL_FORMS = new Set(['each', 'for', 'skipIf', 'runIf']);
+export const CALL_FORMS = new Set(['each', 'for', 'skipIf', 'runIf']);
 // What the step reads through to reach a callee: a parenthesis, a TypeScript assertion or non-null mark, and the last
 // expression of a sequence, as in `(0, it)`.
-const WRAPPERS = new Set(['ParenthesizedExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion']);
-function unwrap(node) {
+export const WRAPPERS = new Set(['ParenthesizedExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion']);
+export function unwrap(node) {
   let at = node;
   for (;;) {
     if (WRAPPERS.has(at.type)) at = at.expression;
@@ -17,8 +21,8 @@ function unwrap(node) {
     else return at;
   }
 }
-const isCall = (n) => n.type === 'CallExpression' || n.type === 'OptionalCallExpression';
-const isMember = (n) => n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression';
+export const isCall = (n) => n.type === 'CallExpression' || n.type === 'OptionalCallExpression';
+export const isMember = (n) => n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression';
 const nameOf = (m) => (!m.computed && m.property.type === 'Identifier' ? m.property.name : null);
 export const TESTS = new Set(['it', 'test']);
 export const SUITES = new Set(['describe', 'suite']);

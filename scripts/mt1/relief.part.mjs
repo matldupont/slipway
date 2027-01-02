@@ -191,7 +191,8 @@ test('the calls of a file are counted once: 10,000 one-line calls, and a shared 
 test('the calls of a base file are counted once: 2,000 held calls against 2,000 are relieved (#758)', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'mt1-held-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const body = '  expect(add(1, 2)).toBe(3);\n'.repeat(60);
+  // Ten lines each keep the file under the most text the step reads of one (#658).
+  const body = '  expect(add(1, 2)).toBe(3);\n'.repeat(10);
   const texts = Array.from({ length: 2000 }, (_, i) => `it('dead ${i}', () => {\n${body}})`);
   const file = 'pkgs/app/src/cart.test.ts';
   const at = join(dir, file);

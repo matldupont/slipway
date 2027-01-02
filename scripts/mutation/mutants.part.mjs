@@ -12,7 +12,7 @@ test('spans() reads it.fails, .sequential, .for, .skipIf and .runIf as test call
   for (const call of ["it.fails('x', f)", "test.sequential('x', f)", "it.for([1])('x', f)", "it.for`a`('x', f)", "it.skipIf(c)('x', f)", "test.runIf(c)('x', f)", "it.skipIf(c).each([1])('x', f)", "it.concurrent.fails('x', f)"]) {
     assert.equal(count(call), 1, call);
   }
-  for (const call of ['it.skipIf(c)', 'it.for([1])', "test.extend({})('x', f)", "myTest('x', f)", "it.skipIf`a`('x', f)"]) assert.equal(count(call), 0, call);
+  for (const call of ['it.skipIf(c)', 'it.for([1])', 'test.extend({})', "myTest('x', f)"]) assert.equal(count(call), 0, call);
 });
 
 test('a chain of 20,000 modifier links is read, not a RangeError', () => {
@@ -83,7 +83,7 @@ test('two test calls on one line are two tests, and a second the runner places n
 });
 
 test('a skip the step cannot read, on the closing line of a test, is reported as not run with no call read (#655)', () => {
-  const text = "import { it, expect } from 'vitest';\nconst fixtureTest = it;\nit('c', () => {\n  expect(3).toBe(3);\n}); fixtureTest.skip('d', () => {});\n";
+  const text = "import { it, expect } from 'vitest';\nimport { fixtureTest } from './fixtures';\nit('c', () => {\n  expect(3).toBe(3);\n}); fixtureTest.skip('d', () => {});\n";
   const read = spans('a.test.ts', text);
   const lines = { added: new Set([5]), removedAfter: [] };
   const c = { ...placed(text, 3, "it('c'"), name: 'c' };
@@ -91,11 +91,11 @@ test('a skip the step cannot read, on the closing line of a test, is reported as
   assert.deepEqual(found.groups.map((g) => [g.name, g.run, g.read]), [['c', true, true], ['d', false, false]]);
 });
 
-test('spans() gives each test call the points Vitest places a test at: its name, each property and each opening parenthesis, and nothing between them (#655)', () => {
+test('spans() gives each test call the points Vitest places a test at: its name, each property, each opening parenthesis and the end of what is called there, and nothing between them (#655, #658)', () => {
   const code = "it('a', f);\nit.skip.each([1])('b', f);\n(0, it)('c', f);\nit.each`\n  x\n  ${1}\n`('d', f);\n";
   const at = (t) => t.points.map((o) => code.slice(o, o + 4));
   const [a, b, c, d] = spans('a.js', code).tests;
-  assert.deepEqual([at(a), at(b), at(c), at(d)], [["('a'", "it('"], ["('b'", "([1]", 'each', 'skip', 'it.s'], ["('c'"], ["('d'", 'each', 'it.e']]);
+  assert.deepEqual([at(a), at(b), at(c), at(d)], [["('a'", "it('"], ["('b'", ")('b", "([1]", 'each', 'skip', 'it.s'], ["('c'", ")('c", "it)("], ["('d'", "`('d", 'each', 'it.e']]);
 });
 
 // Vitest 5.0.3's own places for this text, read off a real run: the tagged tables' rows sit lines below their calls,
@@ -116,7 +116,7 @@ test('a file with a tagged-template table trusts none of its places: every test 
 });
 
 test('a test placed inside a call but at none of its points belongs to no call the step reads: every test is new (#655)', () => {
-  const text = "import { it, expect } from 'vitest';\nconst check = it;\nit('x', () => {\n  expect(1).toBe(1);\n}, check('y', () => {}));\n";
+  const text = "import { it, expect } from 'vitest';\nimport { check } from './fixtures';\nit('x', () => {\n  expect(1).toBe(1);\n}, check('y', () => {}));\n";
   const lines = { added: new Set([5]), removedAfter: [] };
   const found = newTests([{ ...placed(text, 3, "it('x'"), name: 'x' }, { ...placed(text, 5, "check('y'"), name: 'y' }], spans('a.test.ts', text), lines, text);
   assert.deepEqual(found.groups.map((g) => [g.name, g.read]), [['x', true], ['y', false]]);

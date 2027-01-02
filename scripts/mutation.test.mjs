@@ -6,6 +6,7 @@
 
 import './mutation/calls.part.mjs';
 import './mutation/mutants.part.mjs';
+import './mutation/names.part.mjs';
 import './mutation/run.part.mjs';
 import './mutation/changes.part.mjs';
 import './mutation/compare.part.mjs';

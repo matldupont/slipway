@@ -7,6 +7,7 @@
 
 import { codeSpan, escapeControl } from './report.mjs';
 import { isSwiftTest } from './skips.mjs';
+import { TOO_LONG_REASON } from './test-calls.mjs';
 
 export const e = (v) => escapeControl(String(v ?? ''));
 export const file = (f) => codeSpan(e(f));
@@ -225,11 +226,23 @@ export const spentMechanical = () => ({
 });
 
 // §4: a changed test file the parser cannot read is a finding, since a test the run leaves out of it cannot be seen.
-export const unreadableTest = (u) => (u.link
+export const unreadableTest = (u) => (Array.isArray(u.lines) && u.lines.length
+  ? {
+    where: e(`${u.file}#unreadable`),
+    detail: `${file(u.file)} uses \`it\`, \`test\` or a computed key of a global in a way this step cannot follow, at line ${e(u.lines[0])}${u.lines.length > 1 ? ` and ${u.lines.length - 1} more` : ''}.`,
+    fix: `Write \`it(...)\` or \`test(...)\` itself, or through a name or function of this file, and the key as text, ${EXCUSE}.`,
+  }
+  : u.link
   ? {
     where: e(`${u.file}#unreadable`),
     detail: `${file(u.file)} is a symlink or a submodule, so this step cannot read the tests in it.`,
     fix: `Save it as a regular file, ${EXCUSE}.`,
+  }
+  : u.reason === TOO_LONG_REASON
+  ? {
+    where: e(`${u.file}#unreadable`),
+    detail: `${file(u.file)} was not read, so a test the run leaves out of it cannot be seen: ${TOO_LONG_REASON}.`,
+    fix: `Split it into smaller test files, ${EXCUSE}.`,
   }
   : {
     where: e(`${u.file}#unreadable`),
@@ -238,12 +251,12 @@ export const unreadableTest = (u) => (u.link
   });
 // A changed test file holding a test the runner reports in no call this step reads: its tests are judged, and a warning
 // names the file (#632).
-export const IN_NO_CALL = 'a test the runner reports is in no test call this step reads (an alias of it or test, or test.extend)';
+export const IN_NO_CALL = 'a test the runner reports is in no test call this step reads (one a function of another file makes, for example)';
 // Otherwise a file a test imports that the parser cannot read: nothing in it is changed, and the test is judged on the rest.
 export const unreadable = (u) => (u.reason === IN_NO_CALL
   ? {
     where: e(`${u.file}#unreadable`),
-    detail: `${file(u.file)} holds a test in no call this step reads: an alias of \`it\` or \`test\`, or \`test.extend\`.`,
+    detail: `${file(u.file)} holds a test in no call this step reads, such as one that a function of another file makes.`,
     fix: `Write each test as \`it(...)\` or \`test(...)\` from \`vitest\`, ${EXCUSE}.`,
   }
   : {
