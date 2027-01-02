@@ -59,7 +59,14 @@ const ENTRY_KEYS = ['id', 'expires', 'reason', 'owner'];
 export const registryOf = (text) => (text === null ? [] : readList(text, ENTRY_KEYS, { strict: true }));
 // A blank before the first entry of the base's copy is dropped, and its line breaks stay, so a line named is the file's.
 const fromFirstLine = (text) => text.trimEnd().replace(/^\s+/, (blank) => blank.replace(/[^\n]/g, ''));
-const baseRegistryOf = (text) => (text === null ? [] : readBaseList(fromFirstLine(text), ENTRY_KEYS));
+const baseRegistryOf = (text) => {
+  if (text === null) return [];
+  try {
+    return readBaseList(fromFirstLine(text), ENTRY_KEYS);
+  } catch (e) {
+    throw new Error(`${e.message}. That line is in the file on the default branch, so this step cannot tell which exceptions a pull request adds. Mend it in a pull request with no new test, and merge that one first: this step stops on it too.`);
+  }
+};
 
 /**
  * @param {{ root?: string, limitSeconds?: number }} [o]  `limitSeconds`, when given, wins over ci/tests-can-fail.yaml (§7)

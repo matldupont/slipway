@@ -15,8 +15,8 @@ import { testFile } from './project.mjs';
 
 const CONFIG = 'ci/tests-can-fail.yaml';
 const keepOut = (path, note = '') => `# note${note}\nentries:\n  - package: app\n    keep-out: ${path}\n    reason: slow\n`;
-// §5's next actions for these stops. `mend`: a line that cannot be read, where mending the line named is the action.
-const ACTIONS = ['delete it', 'type a plain space there', 'Save it as a regular file', 'Save the file itself there', 'Write `-linguist-generated` in its place', 'Take that attribute off this file', 'Take `linguist-generated` off this file', 'Take off the `.gitattributes` line that rewrites it'];
+// §5's next actions for these stops. `mend`: a line at the head that cannot be read, where the message names the line alone.
+const ACTIONS = ['delete it', 'Mend it in a pull request with no new test, and merge that one first', 'type a plain space there', 'Save it as a regular file', 'Save the file itself there', 'Write `-linguist-generated` in its place', 'Take that attribute off this file', 'Take `linguist-generated` off this file', 'Take off the `.gitattributes` line that rewrites it'];
 const stopped = (p, want, { mend = false } = {}) => {
   const { status, record } = p.run();
   assert.equal(status, 2, JSON.stringify(record));
@@ -31,6 +31,21 @@ const hidden = (...args) => {
   if (why !== null) assert.match(why, /^(?!.*MT1).*(?:Correct what it warns about in |Make `git [^`]+` answer)/);
   return why;
 };
+// Puts first on PATH a git that answers about attributes only after 5 seconds, under git's own 30, so a shorter limit
+// ends that call on a machine of any speed. Returns what takes it off again.
+function slowGit(t) {
+  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'as-shown-')));
+  const path = process.env.PATH;
+  const off = () => {
+    process.env.PATH = path;
+    rmSync(bin, { recursive: true, force: true });
+  };
+  t.after(off);
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" check-attr "*) sleep 5 ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}:${path}`;
+  return off;
+}
 // Commits one file as written, past the attributes that would rewrite the others.
 const only = (p, path, text) => {
   p.write({ [path]: text });
@@ -51,7 +66,7 @@ test('a config with a character a reader does not show stops the run, by its cod
   p.commit({ 'ci/exceptions.yaml': `\ufeff# note\n${excuse('tests-can-fail#mechanical')['ci/exceptions.yaml']}` });
   stopped(p, /^ci\/exceptions\.yaml: line 1: .*U\+FEFF/);
   p.commit({ 'ci/exceptions.yaml': `\n\n${excuse('tests-can-fail#mechanical')['ci/exceptions.yaml']}    other: x\n` });
-  stopped(p, /^ci\/exceptions\.yaml: line 8: cannot read "other: x"/, { mend: true });
+  stopped(p, /^ci\/exceptions\.yaml: line 8: cannot read "other: x"$/, { mend: true });
   p.commit({ 'ci/exceptions.yaml': null, 'ci/tests-by-hand.yaml': `# note\0\nentries:\n${p.entries(VITEST, ['a'])}` });
   stopped(p, /^ci\/tests-by-hand\.yaml: line 1: .*U\+0000/);
 });
@@ -62,10 +77,17 @@ test('exceptions on the base with a line that cannot be read stop the run, by th
   p.commit({ 'ci/exceptions.yaml': `\n\n\n${registry}    other: x\n` });
   p.git(['branch', '-f', 'main', 'work']);
   p.commit({ 'ci/exceptions.yaml': registry });
-  stopped(p, /^ci\/exceptions\.yaml: line 9: cannot read "other: x"/, { mend: true });
+  const onBase = /^ci\/exceptions\.yaml: line 9: cannot read "other: x"\. That line is in the file on the default branch, .* Mend it in a pull request with no new test, and merge that one first: this step stops on it too\.$/;
+  stopped(p, onBase);
   assert.equal(p.step().status, 2, 'the pull request that only mends them is red');
   p.commit({ [VITEST]: testFile(['a']) });
-  stopped(p, /^ci\/exceptions\.yaml: line 9: cannot read "other: x"/, { mend: true });
+  stopped(p, onBase);
+  // The line's own text is a project's, so it is escaped.
+  p.git(['checkout', '-q', 'main']);
+  p.commit({ 'ci/exceptions.yaml': `${registry}    other: \u001b[31m\n` });
+  p.git(['checkout', '-q', '-B', 'work']);
+  p.commit({ 'ci/exceptions.yaml': registry });
+  stopped(p, /^ci\/exceptions\.yaml: line 6: cannot read "other: \\u001b\[31m"\. That line is in the file on the default branch/);
 });
 
 test('a pull request that changes only a readme ends before the install, after the files that decide what is judged are read (#901)', (t) => {
@@ -85,16 +107,7 @@ test('a pull request that changes only a readme ends before the install, after t
 test('git\'s calls about attributes that the run\'s own limit ends are the run out of time, not a stop (#901)', async (t) => {
   const p = start(t);
   p.commit({ [VITEST]: testFile(['a']) });
-  // A git that answers about attributes only after 5 seconds: under git's own 30, and past a run with no time left.
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), 'as-shown-')));
-  const path = process.env.PATH;
-  t.after(() => {
-    process.env.PATH = path;
-    rmSync(bin, { recursive: true, force: true });
-  });
-  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
-  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" check-attr "*) sleep 5 ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
-  process.env.PATH = `${bin}:${path}`;
+  slowGit(t);
   // The clock passes the limit as the copy is written, the last thing said before those calls.
   const now = Date.now;
   let past = 0;
@@ -222,7 +235,9 @@ test('an attribute git does not answer for, or not in time, is a reason to stop'
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'as-shown-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.equal(hidden(p.root, 'HEAD', dir, [CONFIG]), null);
-  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG], 1), /^git did not say/);
+  const off = slowGit(t);
+  assert.match(hidden(p.root, 'HEAD', dir, [CONFIG], 1), /^git did not say .*: "no answer in time"/);
+  off();
   assert.match(hidden(p.root, 'no-such-commit', dir, [CONFIG]), /^git did not say/);
   assert.match(hidden(p.root, 'HEAD', join(dir, 'missing'), [CONFIG]), /^git did not say/);
   // Git leaves out a line too long for it, with a warning that names no file: the message does. A folder none of the
