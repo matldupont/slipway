@@ -44,7 +44,8 @@ const POSITION = new RegExp(`\\b(${MILESTONE_ID})(?:['’]s)? (?:Contents )?item
 const DECISION_ID = /\b(P?D)-(\d{1,9})\b/g;
 // `Starts: M1.1 · RISK-1, RISK-2`, exactly: the milestone, a middle dot, then the risks, comma-separated.
 const STARTS = new RegExp(`^Starts: (${MILESTONE_ID}) · (RISK-\\d{1,9}(?:, RISK-\\d{1,9}){0,49})$`);
-// The milestone a malformed `Starts:` line opens with, if it opens with one: what K1 names the line by (#503).
+// The milestone a `Starts:` line that cannot be read opens with, if it opens with one: it decides which milestone K1
+// reports the line for. One that opens with none is reported for any milestone its decision is named by (#503).
 const STARTS_NAMES = new RegExp(`^Starts:\\s{0,20}(${MILESTONE_ID})(?![\\w.])`, 'i');
 
 function condition(kind, where, line, raw) {

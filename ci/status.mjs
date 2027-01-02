@@ -336,7 +336,7 @@ const milestoneRef = (m, fallback) => (MID.test(String(m.id)) ? m.id : fallback)
 // Said beside the risk-test thing when a milestone past the skeleton is underway with a risk untested: which one. Its `It blocks`
 // words are riskBlockedWords, which the form adds; a milestone id is printed only in the shape the skills accept.
 const riskUnderway = pastSkeletonUnderway.length
-  ? ` ${idList(pastSkeletonUnderway, MID, 'A milestone')} ${pastSkeletonUnderway.length > 1 ? 'are' : 'is'} underway with it untested, so the checks stay red until it has a result.`
+  ? ` ${idList(pastSkeletonUnderway, MID, 'A milestone')} ${pastSkeletonUnderway.length > 1 ? 'are' : 'is'} underway with it untested, so the checks are red.`
   : '';
 // An existential risk (any category, so K1's value gate may not cover it) whose test the PRD schedules after the first
 // milestone past the skeleton starts, or at no milestone at all. The reader is lib/first-bet.mjs, which K1 fails one from

@@ -430,8 +430,8 @@ test("slipway's own record: §10's Amends lines are in place, and status owes no
   assert.deepEqual(later.map((o) => [o.id, o.feature, o.docs]), [['D-052', 16, ['dev/features/plain-language.md']], ['D-053', 16, ['dev/features/plain-language.md']]]);
 });
 
-// #503: a malformed Starts: line is named by K1 as malformed and warned by DC1 as unreadable, on one fixture. Never red in DC1.
-test('a malformed Starts: line is named by K1 as malformed and by DC1 as unreadable', () => {
+// #503: a Starts: line that cannot be read is named by K1 and warned by DC1, on one fixture. Never red in DC1.
+test('a Starts: line that cannot be read is named by K1 and warned by DC1', () => {
   const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'ci');
   const run = (check) => spawnSync(process.execPath, [join(dir, 'checks', 'meta', check), join(dir, 'fixtures', 'known-bad', 'k1', 'test-bad-target')], { encoding: 'utf8' });
   const flat = (s) => s.replace(/\s+/g, ' ');
