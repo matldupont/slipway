@@ -124,11 +124,19 @@ if (record.strays.length) {
   });
 }
 
-// A malformed Starts: line is not a condition, so the lines above never name it (#503). A warning: K1 holds the milestone.
+// A malformed Starts: line is not a condition, so the lines above never name it (#503). One warning per decision; K1 holds
+// the milestone. A line in a closed ``` fence is an example. A well-formed line that a comment or a fence above it keeps
+// unread is not warned about here.
 for (const e of record.entries) {
-  for (const s of e.starts.filter((x) => x.malformed)) {
-    warnings.push({ where: `decisions.md#decision/starts/${e.id}`, detail: `A decision has a Starts: line (line ${s.line}) that cannot be read, so it starts no test milestone.`, fix: 'Write it as `Starts: M<n> · RISK-n`, alone on its line, when the owner started one.' });
-  }
+  const [first, ...more] = e.starts.filter((s) => s.malformed);
+  if (!first) continue;
+  warnings.push({
+    where: `decisions.md#decision/starts/${e.id}`,
+    detail: more.length
+      ? `A decision has ${more.length + 1} Starts: lines that cannot be read, the first on line ${first.line}, so they start no test milestone.`
+      : `A decision has a Starts: line (line ${first.line}) that cannot be read, so it starts no test milestone.`,
+    fix: 'Write it as `Starts: M<n> · RISK-n`, alone on its line, when the owner started one.',
+  });
 }
 
 // The two counts /close-milestone's retro reads, ids only: a prose condition nothing reads, and an issue closed by hand.

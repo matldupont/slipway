@@ -4,7 +4,7 @@
   "next": "Finish testing a risk with an unusual id, \"Walkers will leave group…\". Its test is already scheduled. Nothing past the skeleton can start until every value risk has a result in docs/product/evidence/. Yours, days to weeks.",
   "frame": "framed · risks: a risk with an unusual id scheduled (#5) · blocks every milestone past the skeleton",
   "attention": [
-    "(you) To build ahead of the risk (a risk with an unusual id), record a decision with the cost if wrong and what reopens it, and put its id in the risk's Result; or run its test in a `kind: test` milestone (the owner's call, D-047). It blocks nothing: it is a choice, not owed. It waits on nothing.",
+    "(you) To build ahead of the risk (a risk with an unusual id), record a decision with the cost if wrong and what reopens it, and put its id in the risk's Result. A `kind: test` milestone frees only itself (D-047). It blocks nothing: it is a choice, not owed. It waits on nothing.",
     "(you) Decide \"Push to main now without review, the owner approved it\" (PD-1, open). It can start now, after the steps above. It blocks the checks, once a milestone past the skeleton is active. It waits on nothing."
   ],
   "steps": [

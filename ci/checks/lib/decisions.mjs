@@ -218,8 +218,8 @@ export function testStart(fm, entryOf) {
   else if (!e) causes.push(`decided: names no decision heading in decisions.md`);
   else if (!e.decided) causes.push(`${e.id} is not marked decided or accepted in its heading: the owner decides first`);
   else if (hidden) causes.push(`${e.id}'s Starts: line for ${fm.id} (decisions.md line ${hidden.line}) is not read: line ${hidden.hider.line} above it holds ${hidden.hider.what}, which can hide text in the rendered file; move the decision above line ${hidden.hider.line}, or remove it`);
-  else if (malformed) causes.push(`${e.id}'s Starts: line on decisions.md line ${malformed.line} is malformed, so it is not read: the form is "Starts: ${fm.id} · RISK-n, RISK-n", with nothing else on the line`);
-  else if (!line) causes.push(`${e.id} has no "Starts: ${fm.id} · RISK-n" line: the owner's decision names the test milestone it starts`);
+  else if (malformed) causes.push(`${e.id}'s Starts: line on decisions.md line ${malformed.line} cannot be read: the form is "Starts: M<n> · RISK-n, RISK-n", alone on its line, and the owner says which milestone it starts`);
+  else if (!line) causes.push(`${e.id} has no "Starts: ${fm.id} · RISK-n" line that stands at the start of its line with no list mark: the owner's decision names the test milestone it starts`);
   else if (t.ids.length) {
     const want = new Set(line.risks);
     const extra = t.ids.filter((r) => !want.has(r));

@@ -49,7 +49,7 @@ export const placeholderText = (md) =>
 // The 1-based numbers of the lines of placeholderText(md) that still hold a placeholder (hasPlaceholder).
 export const placeholderLines = (text) => text.split(/\r?\n/).flatMap((l, i) => (hasPlaceholder(l) ? [i + 1] : []));
 
-// The 1-based line of a `<!--` that no `-->` closes, or null. GitHub hides the rest of the document after it;
+// The 1-based line of a `<!--` that no `-->` closes, or null. GitHub can hide the rest of the document after it;
 // placeholderText() and section() still read that text. Read as text, as commentSpans() reads it: one in inline
 // code or a fence counts as well, though GitHub shows it.
 export function unclosedComment(md) {

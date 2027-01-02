@@ -5,7 +5,7 @@
   "next": "Start item 1 of M1 in a fresh session with /log-feature M1#1. It reads \"Sign-in and the core action (no feature: skeleton)\". You and an agent, one issue per session.",
   "frame": "framed · risks: RISK-1 tested, RISK-2 scheduled (acme/research#3), RISK-3 untested (no tracker) · blocks M2 activation",
   "attention": [
-    "(you) Test the untested value risks (RISK-2, RISK-3). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
+    "(you) Test the untested value risks (RISK-2, RISK-3). A `kind: test` milestone frees only itself (D-047). It can start now, after the steps above. It blocks M2 activation. It waits on nothing.",
     "(you) docs/product/FRAME.md does not say where people use the product: write its Front end: line. It can start now, after the steps above. It blocks every shaping milestone's design check. It waits on nothing."
   ],
   "parallel": [
