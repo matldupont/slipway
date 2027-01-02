@@ -5,7 +5,7 @@ status: draft
 
 # F-13 — Tests can fail: a pull request's new tests must each fail on a change to the code
 
-Version: 0.16 (2027-01-02)
+Version: 0.17 (2027-01-02)
 
 Amends: D-067 changes §3.3, §3.7, §3.10, §4, §5, §6 and §8: a Swift test can be proven by hand, and the mechanical entry excuses a Swift-only change (#817).
 
@@ -230,6 +230,22 @@ Nothing else ties it to a version, and §8 says how each of the three is held.
   and its points: where Vitest can place one of its tests (its name, each property of its chain, each parenthesis
   that opens arguments), and, as `untrusted`, why no place in the file can be trusted: a tagged template anywhere in
   it, or a source map comment (#655). §3.5 and §3.9 use them.
+- **Other names for `it` and `test`** (#658). `spans()` also reads a call through a name the file gives one of them, and
+  marks it `via`. `ci/checks/lib/test-names.mjs` follows the names, by the scopes of the language, through a closed
+  list of forms:
+  - a second name, given once, given again, or chosen by `a ? b : c`, `&&`, `||` or `??`;
+  - `it` or `test` imported from any file by that name, under another local name or not;
+  - all of Vitest under one name (`import * as`, `import()`, `require()`, `import.meta.vitest`), and `it` or `test` on
+    `globalThis`;
+  - `test.extend(…)`, `.override(…)` and `.scoped(…)`, and a form such as `it.each(rows)`, each under a name or called at once;
+  - a named function of the file that returns a test function.
+
+  Such a call is never read as skipped: what its name holds can be chosen as the file runs. Two more fields:
+  - `helpers`: each named function of the file that makes tests, itself or through another one, with its line, its test
+    calls, and the line of each place outside it that calls it or passes it on.
+  - `unfollowed`: the line of each use of `it` or `test` in none of the forms (passed to a function, put in an array or an
+    object, read by a computed key), or null. A use that only asks about the value, such as `typeof it`, is not one, and
+    neither is an export, a hook or a suite on it (`test.beforeEach`, `test.describe`).
 - `imports(path, text)` returns the paths a file imports or re-exports from, a type-only import left out, for §3.6.
 - A text holding a line break git does not count (a lone CR, U+2028 or U+2029) is `{ unreadable: reason }` to all
   four: V8 breaks a stack's lines there and git does not, so a crash's line would name another line (#632).
@@ -504,7 +520,13 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    `runIf(1)`), skip nothing, as in Vitest. Any other was skipped by something its text does not hold (a
    filter in the package's call or config, a `.only` beside it, a hook) and is not judged: `narrowed`, a
    reason the owner did not give; one whose call the step cannot read for a skip is `narrowed` too (the
-   owner's calls, 2026-11-04 and 2026-11-05, #652). Any other changed test file no call lists is not a test (a helper or a data file
+   owner's calls, 2026-11-04 and 2026-11-05, #652), a call through another name of `it` or `test` (§2) among them.
+
+   The report places a test that a function of the file makes at the call inside the function, not at its use. So the
+   uses are counted (#658): when the report places fewer tests at a function's calls than the function has uses, one
+   `narrowed` entry names the function, the count and its line. With no test at all, the calls inside are named already, and the count
+   is added when the diff touches a use. In a file whose places are not trusted, each changed use is named as a changed
+   call is. Any other changed test file no call lists is not a test (a helper or a data file
    under `__tests__/`, a `*.test.*` file in another language in a package that uses Vitest): it is no
    finding, and the record names it for the summary's "{n} changed files under a test name or folder are not
    tests".
@@ -581,13 +603,15 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    head, relieves nothing (#726). A call whose
    text the pull request changed, whitespace included, stays `left-out`. A call the base's report places a test in stays `left-out`, and so does every call of an added file, of a file the
    base's call does not list, of a file whose places the base does not trust, or of one whose base report places a test
-   in no call the step reads: with no base run to read, nothing is relieved (decision-defaults §4). A base run of the file that does not finish, writes no report or does not load it stops the
+   in no call the step reads, or in one through another name (§2): with no base run to read, nothing is relieved
+   (decision-defaults §4). The count of a function's uses is never relieved. A base run of the file that does not finish, writes no report or does not load it stops the
    run, with the ways out of the compare's base run. A place that is no point
    of a call `spans()` reads belongs to none. A file with a tagged template anywhere in it (an `` it.each`…` ``
    table's rows can be placed lines away) or a source map comment (it moves every place) trusts none of its
    places, so every changed call in it is named, since the step cannot tell one whose tests did not run, and a test it
    skips stays a warning. A test file `spans()` cannot read has the tests the runner reports judged, and is a finding:
    the step cannot see a test the run leaves out of it, so it is fixed or excused with a date (the owner's call, #684).
+   So is one with a use of `it` or `test` the step cannot follow (`unfollowed`, §2), for the same reason (#658).
 6. **Its subjects**, the source files that may be changed for a test file:
    - each file it imports by relative path, and the file beside it with the same name (`cart.test.ts` →
      `cart.ts`), when that file is tracked, inside the repository and not itself a test;
@@ -709,8 +733,9 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
     file `why` is also `not-proven`, `record-unreadable` or `record-no-test`, and for the last two `name` is null, the file
     counts as one new test, and `detail` is null or, for an unreadable file, `{ line, reason, kind }`, the reason
     escaped and `kind` one of those in §5's table), `unreadable`
-    (`{ file, reason, test?, link? }`, the reason escaped; `test` when it is a changed test file, which makes it a
-    finding, and `link` when that file is a symlink or a submodule), `support`, `noChange`, `notTests` and `whitespaceOnly` (`{ file }`
+    (`{ file, reason, test?, link?, lines? }`, the reason escaped; `test` when it is a changed test file, which makes it a
+    finding, `link` when that file is a symlink or a submodule, and `lines` when it uses `it` or `test` in a way the step
+    cannot follow, each use's line), `support`, `noChange`, `notTests` and `whitespaceOnly` (`{ file }`
     each), `removedTestFiles` (a count), `uncommitted` (the tracked files with a change not committed),
     `mechanical` (true when the entry of step 7 counted), `mechanicalSpent` (true when it is there and did not
     count), `excuseProblems` (`{ file, problem }`, an expired or undated `tests-can-fail#` entry), `capped`
@@ -751,7 +776,7 @@ is what `/work-ticket` runs.
 | `outOfTime` true, no test `out-of-time` and nothing in `uncompared` | **finding** `out-of-time`, on the run |
 | a file in `neverRun` | **finding** `never-run` |
 | a test or test call the run is known to have left out for a reason the owner did not give (`narrowed`), or a test `flaky` in its baseline (§3.8) | **finding** `left-out`, whatever else was judged |
-| in a package that uses Vitest, a changed test file that is not a Swift one: one `spans()` cannot read, or a symlink or submodule with a test name or that a run lists | **finding** `unreadable` |
+| in a package that uses Vitest, a changed test file that is not a Swift one: one `spans()` cannot read, one that uses `it` or `test` in a way it cannot follow (§2), or a symlink or submodule with a test name or that a run lists | **finding** `unreadable` |
 | a test `not-proven` (§3.3) | **finding** `not-proven`, whatever else was judged, with an `other-runner` entry or not |
 | a file `record-unreadable` or `record-no-test` (§3.3) | **finding** under that name, whatever else was judged, with an `other-runner` entry or not |
 | a test in `byHand` | passes, counted and named with what its entry says |
@@ -851,8 +876,11 @@ The fix is printed on its own `Fix:` line.
   cannot be seen: {reason}. `` Fix: `` Write each test as `it(...)` or `test(...)` from `vitest`, or excuse the file in
   `ci/exceptions.yaml` with a date. `` For a symlink or a submodule: `` `{file}` is a symlink or a submodule, so this
   step cannot read the tests in it. `` Fix: `` Save it as a regular file, or excuse the file in `ci/exceptions.yaml`
-  with a date. `` A warning, for a test in no call §2 reads: `` `{file}` holds a test in no call this step reads: an
-  alias of `it` or `test`, or `test.extend`. `` Fix: `` Write each test as `it(...)` or `test(...)` from `vitest`, or
+  with a date. `` For a use the step cannot follow (#658): `` `{file}` uses `it` or `test` in a way this step cannot
+  follow, at line {n}{ and {k} more}, so a test left out there cannot be seen. `` Fix: `` Call `it(...)` or `test(...)`
+  itself, or through a name or function of this file, or excuse the file in `ci/exceptions.yaml` with a date. `` A
+  warning, for a test in no call §2 reads: `` `{file}` holds a test in no call this step reads, such as one that a
+  function of another file makes. `` Fix: `` Write each test as `it(...)` or `test(...)` from `vitest`, or
   excuse the file in `ci/exceptions.yaml` with a date. ``
 - `left-out`: `` `{file}` › "{test}" is left out: {reason}. `` Fix: `` Set the env value it needs, remove the filter, `.only` or hook
   skipping it, keep out in `ci/tests-can-fail.yaml`, or add a dated excuse to `ci/exceptions.yaml`. `` For a test flaky in its baseline, the
@@ -873,7 +901,8 @@ The fix is printed on its own `Fix:` line.
   {package} does not use Vitest"; "it is in no package of the workspace"; "it is skipped", or for a call the runner
   reports no test in "the runner reports no test in the call at line {n}, which says skip"; "the run skips it; its
   call has no skip", for a call it cannot read "the run skips it; the step cannot read its call", and for a call the
-  runner reports no test in "the runner reports no test in the call at line {n}", or in a file whose places are
+  runner reports no test in "the runner reports no test in the call at line {n}", or for a function of the file (#658)
+  "the runner reports no test for {k} of the {m} uses of `{name}`, the function at line {n} that makes them", or in a file whose places are
   not trusted "this step cannot tell whether the runner ran a test in the call at line {n}, since {cause} in the
   file moves where the runner says a test is"; for a call out at the base "the runner reports no test in the call at
   line {n}, nor in the call with its text on the base branch, at line {m}", whose fix is `` Make it run, keep it out in `ci/tests-can-fail.yaml`, or
@@ -1239,10 +1268,15 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **`ci/before-verify.sh` runs in the copy, so locally it runs beside whatever is already running.** A script
   that starts a service on a fixed port fails there when the developer's own is up. A test that needs a file neither git nor that script provides is red in the copy, and the step stops
   and names it.
-- **A test written through an alias of `it` or a `test.extend` fixture has no call of its own** that §2 reads.
-  When the run reports one, it is judged with the rest of its file, and a warning names the file (#632, D-057).
-  Under `tests-can-fail#mechanical`, which reads only the listing (§3.5), one the listing leaves out is not named (the
-  owner's call, 2026-11-05, #652).
+- **A test that another file makes has no call of its own** that §2 reads: one by an imported function that is not named
+  `it` or `test`, or by a method. When the run reports one, it is judged with the rest of its file, and a warning names
+  the file (#632, D-057). What stays open on this class is counted in #658.
+- **The uses of a function that makes tests are counted, not matched** (#658), so the count does not say which use made
+  a test, and it is less exact where one use makes several. A use that makes no test on purpose, or one out on this machine, fails the pull
+  request that changes its file, also when it was out before: make it run, or excuse the file with a date.
+- **The forms §2 follows are a short list on purpose** (#658). An honest file that passes `it` to a function, or keeps it in an
+  object, fails until it calls `it` by a name or is excused with a date. A longer list would be a guess at what the
+  file does when it runs.
 - **A file holding a line break git does not count is not read.** A lone CR, U+2028 or U+2029, in a test file or a
   subject, makes it `could-not-be-parsed` (a changed test file: an `unreadable` finding), not a file whose lines may drift.
 - **A local helper named `it` or `test` reads as a test call.** The runner reports no test in it, so a pull request
@@ -1636,6 +1670,39 @@ And   with the killing of the group removed from ci/mutation.mjs, the same case 
 ```
 
 ```
+Given a test file that gives it or test another name by each form of §2, and calls it
+When  scripts/mutation/names.part.mjs calls spans() on it
+Then  each call is a test call marked via and not skip, and unfollowed is null
+And   a parameter, a loop's name, a property or a type called it or test, and a use that only asks about the value, give no test call and unfollowed null
+```
+
+```
+Given a commit that adds a test through a second name, a name a condition chooses, or test.extend, beside a judged test
+When  MT1 runs with --run
+Then  it exits 0 with 0 findings and 0 warnings while the runner reports the test, and exits 1 with left-out, naming the call's line, when the runner reports none
+```
+
+```
+Given a commit that adds a function of the file that makes one test, and 3 uses of it
+When  MT1 runs with --run
+Then  it exits 0 with 0 findings and 0 warnings while the runner reports 3 tests, and exits 1 with left-out, naming the function, its line and 1 of 3, when it reports 2
+```
+
+```
+Given a commit that puts it in an array, beside a judged test
+When  MT1 runs with --run
+Then  it exits 1 with unreadable, naming the file and the line and how to write the call instead
+And   with an unexpired tests-can-fail#<file> entry in ci/exceptions.yaml it exits 0 with the excused warning
+And   MT1 on ci/fixtures/known-bad/mt1/not-followed, whose record has 2 such lines, exits 1 with unreadable, naming the first line and 1 more
+```
+
+```
+Given a base file with a test through another name of it, and an unchanged call the runner reports no test in on the base and the head
+When  MT1 runs with --run on a commit that changes another line of that file
+Then  the call is left-out, as it was before the name was followed, and not out-at-base
+```
+
+```
 Given a new test red in the first baseline run and green in the second; and one red in both
 When  ci/mutation.mjs runs on each
 Then  the first is in notJudged as flaky, no change of step 9 was run against it, and the other tests of the pull request are judged; the second exits 2 with the message of §3.8
@@ -1925,6 +1992,10 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    `scripts/mutation/by-hand-base.part.mjs`, `scripts/yaml-list.test.mjs` and `scripts/sync.test.mjs`.
 9. **What the last reviews of step 8 left** (#901) — `ci/mutation.mjs`. Its tests are in
    `scripts/mutation/as-shown.part.mjs`, `scripts/mutation/time-limit.part.mjs` and `scripts/yaml-list.test.mjs`.
+10. **Other names for `it` and `test`** (#658, its first pull request) — `ci/checks/lib/test-names.mjs` (new),
+   `ci/checks/lib/mutants.mjs`, `ci/checks/lib/test-calls.mjs`, `ci/checks/lib/mutation-tests.mjs`,
+   `ci/checks/lib/mutation-base.mjs`, `ci/mutation.mjs`, `ci/checks/lib/mt1-messages.mjs`, and the fixture named in
+   Acceptance. Its tests are in `scripts/mutation/names.part.mjs` and `scripts/mt1/names.part.mjs`.
 
 ## Out of scope
 
@@ -2021,3 +2092,8 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   AR-5: Acceptance holds the run's own limit in git's calls about attributes. AR-6: §5 has the words of the stops, in one
   table. AR-8: §3.3 names the carriage return and the byte-order mark. AR-9: a `ci/tests-can-fail.yaml` that is not a plain
   file is exit 2. AR-11: the Contract was read again. §7 says how a limit with a fraction is read.
+- 2027-01-02 · MODIFIED · Version 0.16 → 0.17 (D-041), on #658. §2 follows the other names a file gives `it` and `test`
+  through a closed list of forms, and names the uses it cannot follow. §3.5 reads a call through such a name as a test
+  call, counts the uses of a function that makes tests, and relieves neither by the base's run. §3.10, §4 and §5 make a
+  use the step cannot follow an `unreadable` finding, with its words. Known limitations say what stays open. Acceptance
+  and the Build map name these rules.
