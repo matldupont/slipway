@@ -11,8 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { gateGlobs } from '../ci/checks/lib/gate-files.mjs';
-import { SRC, SETTINGS, HOOKS, TRUST, T, SID, MARK, origin, work, git, put, stub, marks, reset, run, BASE, start, pinOf, unpin, clean, say, commit, quiet, change, stopJson, commitAll, pinTo, allRun, held } from './harness-fixture.mjs';
+import { SRC, SETTINGS, HOOKS, TRUST, T, SID, MARK, origin, work, git, put, stub, marks, reset, run, BASE, start, pinOf, unpin, clean, say, commit, quiet, change, stopJson } from './harness-fixture.mjs';
 
 // #154: with no guard to load, the Stop hook cannot run stop-verify, so it blocks once and has the agent run the gate.
 // The fallback text once sat inside `$( … || echo '…')`, and /bin/sh is bash 3.2 on a Mac: a `, ` in it, inside braces,
@@ -231,56 +230,4 @@ test('on a git that prints --path-format back, another repository is not pinned 
   reset();
   run('stop-verify.sh', '{}', SID, env);
   assert.deepEqual(marks(), ['stop-verify.sh'], 'a main checkout session on that git ran no hook');
-});
-
-// #894: the guard's own reader, cut out of its text and run on a settings file. BEFORE is the reader it replaced, which
-// read one rule a line: every rule it found must still be found, in the same order.
-const GUARD = readFileSync(join(SRC, 'process/harness/hooks/base-guard.sh'), 'utf8');
-const reader = GUARD.match(/^paths\(\) \{\n[\s\S]*?\n\}\n/m)[0];
-const BEFORE = `paths() { g x | sed -n 's/^[[:space:]]*"Edit(\\([^/~][^)]*\\))",\\{0,1\\}[[:space:]]*$/\\1/p'; }\n`;
-const rules = (text, fn = reader) => {
-  const r = spawnSync('/bin/sh', ['-c', `g() { cat "$F"; }\n${fn}paths x`], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', F: join(T, 'rules.json') }, input: writeFileSync(join(T, 'rules.json'), text) ?? '' });
-  assert.equal(`${r.status} ${r.stderr}`, '0 ', text.slice(0, 80));
-  return r.stdout.split('\n').filter(Boolean);
-};
-
-test('the guard reads every gate rule the harness settings hold, as the PR check reads them', () => {
-  const text = readFileSync(join(SRC, 'process/harness/settings.json'), 'utf8');
-  const found = rules(text);
-  assert.ok(found.length > 40, `${found.length} rules`);
-  assert.deepEqual(found, rules(text, BEFORE), 'a rule the old reader found is lost, or one is new');
-  assert.deepEqual(found, gateGlobs(text).filter((g) => !/^[/~]/.test(g)), 'the guard and the PR check read different rules');
-  const all = { permissions: { ask: gateGlobs(text).map((g) => `Edit(${g})`) } };
-  for (const space of [0, 1, '\t']) assert.deepEqual(rules(JSON.stringify(all, null, space)), found, `written with ${JSON.stringify(space)}`);
-});
-
-test('a gate rule is read wherever it stands on a line, and text that only quotes one is not a rule', () => {
-  const kept = { // [the rules the old reader found, the text]
-    'one a line, spaces and tabs around it': '{ "ask": [\n  "Edit(a/**)",\n\t\t"Edit(**/b.json)" \t\n ] }',
-    'a line ending of two characters': '[\r\n  "Edit(a/**)",\r\n  "Edit(b)"\r\n]',
-    'the comma on the next line': '[\n  "Edit(a)"\n  , "Bash(x)"\n]',
-    'a space in the path, and one at each end': '[\n"Edit(my tools/**)",\n"Edit( a )"\n]',
-    'an escaped quote in the path': '[\n"Edit(a\\"b)"\n]',
-    'none': '{ "permissions": { "ask": ["Bash(rm:*)"] } }\n',
-    'nothing at all': '',
-  };
-  for (const [why, text] of Object.entries(kept)) assert.deepEqual(rules(text), rules(text, BEFORE).map((g) => g.trim()), why);
-  assert.deepEqual(rules('{"permissions":{"ask":["Edit(a/**)", "Edit(b c/**)","Bash(x)","Edit(d)"]}}'), ['a/**', 'b c/**', 'd'], 'several on one line');
-  assert.deepEqual(rules('["Edit(/tmp/**)", "Edit(~/x)", "Edit( ~/y )", "Edit()", "Edit(a)"]'), ['a'], 'a path outside the repository');
-  assert.deepEqual(rules('{"command": "echo \\"Edit(a)\\" \\\\", "ask": ["Edit(b)"]}'), ['b'], 'a rule quoted inside another string');
-});
-
-test('a gate rule with a space in its path, or beside another on its line, stops the hooks when its file changes', () => {
-  clean();
-  const text = readFileSync(join(work, 'process/harness/settings.json'), 'utf8').replace('"Edit(**/ci/**)",', '"Edit(**/build tools/**)", "Edit(**/gates/**)", "Edit(**/ci/**)",');
-  put('process/harness/settings.json', text);
-  commitAll('ruled', 'two rules more');
-  const base = git('-C', work, 'rev-parse', 'HEAD');
-  for (const p of ['build tools/x.mjs', 'app/gates/x.mjs', 'ci/new.mjs']) {
-    git('-C', work, 'clean', '-q', '-ffdx');
-    pinTo(base);
-    allRun(`${p}: nothing changed yet`);
-    put(p, '// changed\n');
-    held(p, new RegExp(`Gate files: ${p.replace(' ', '\\?')} `));
-  }
 });

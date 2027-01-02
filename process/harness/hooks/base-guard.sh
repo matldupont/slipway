@@ -42,7 +42,13 @@ d=$p
 # Git is told not to read a replace ref, a graft file (the one named here cannot exist) or the commit-graph file, each
 # of which can give a commit other parents. Whoever can write inside .git has other ways, and can change what the guard
 # reads, its own code included (D-060).
-g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.commitGraph=false -c core.quotepath=on "$@"; }
+x= # `exec` in the subshell below, so the limit adds no process
+g() { GIT_GRAFT_FILE=/dev/null/none $x git -C "$d" --no-replace-objects -c core.commitGraph=false -c core.quotepath=on "$@"; }
+# git matches ignore and attribute rules in its `diff`, `ls-files -o` and `status`, and some rules take it practically
+# without end (#894). Those calls go through this, which ends one that used `cpu` seconds of processor time. The limit is
+# the subshell's: the hook this file runs, and the gate under it, have none.
+cpu=10
+lim() { (ulimit -t "$cpu" 2>/dev/null; x=exec; g "$@"); }
 # The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
 addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
 # A folder's top and its repository's common dir, as absolute paths git has resolved; empty when git cannot say. A git
@@ -126,12 +132,19 @@ held() {
     stop-verify.sh)
       input=$(cat)
       case "$input" in *'"stop_hook_active":true'*|*'"stop_hook_active": true'*) exit 0 ;; esac
-      printf '{"decision":"block","reason":"stop-verify did not run: %s. Until then, say plainly that the gate did not run."}\n' "$1" ;;
+      printf '{%s"decision":"block","reason":"stop-verify did not run: %s. Until then, say plainly that the gate did not run."}\n' "${note:+\"systemMessage\":\"$note\",}" "$1" ;;
     session-state.sh)
       printf '{%s"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"session-state did not run: %s."}}\n' "${note:+\"systemMessage\":\"$note\",}" "$1" ;;
     trust-gates) printf '{"systemMessage":"base-guard: %s, so no yes was recorded."}\n' "$1" ;;
   esac
   exit 0
+}
+
+# What git cannot list is not known to match (#894): held, and the owner sees why too, at a stop and at SessionStart.
+stuck() {
+  why="$1 or ran past its time limit, so the gate files could not be compared with the base pinned for this session"
+  note="${note:+$note }base-guard: $why. Running git status in the session's folder can show the cause."
+  held "$why. Tell the owner. Running git status in this folder can show the cause: a damaged index, a broken submodule, a missing filter tool, or an ignore or attributes rule that git cannot finish matching. The hooks run again at the next stop once git can answer"
 }
 
 # The session's tree (#481), used or nothing runs: missing, a link, not one absolute line, or a folder that is neither
@@ -168,16 +181,11 @@ run() {
 }
 
 # The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
-# against a later commit adds that commit's own, and one with none to read is no listing. Each whole JSON string on a
-# line is read, so where a rule stands does not matter (#894).
+# against a later commit adds that commit's own, and one with none to read is no listing. Each quote ends a line here, so
+# a rule is read wherever it stands on its own (#894).
 paths() {
-  g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | LC_ALL=C awk '{
-    while (match($0, /"([^"\\]|\\.)*"/)) {
-      r = substr($0, RSTART + 1, RLENGTH - 2); $0 = substr($0, RSTART + RLENGTH)
-      if (r !~ /^Edit\([^)]+\)$/) continue
-      r = substr(r, 6, length(r) - 6); gsub(/^[[:space:]]+|[[:space:]]+$/, "", r)
-      if (r ~ /^[^\/~]/) print r
-    } }'
+  g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | tr '"' '\n' |
+    sed -n 's/[[:space:]]*)$/)/; s/^Edit([[:space:]]*\([^/~)[:space:]][^)]*\))$/\1/p'
 }
 globs=$(paths "$base") own=$globs
 [ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
@@ -198,23 +206,24 @@ done
 unset IFS
 
 # Tracked files through the real index (ignored ones included), then untracked; submodules compared by commit.
-gdiff() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$against" -- "$@"; }
+gdiff() { lim diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$against" -- "$@" 2>/dev/null; }
+new() { lim ls-files -o --exclude-standard "$@" 2>/dev/null; }
 tracked=$(gdiff "$@") || { $lf 'git diff failed'; return 1; }
-untracked=$(g ls-files -o --exclude-standard -- "$@") || { $lf 'git ls-files failed'; return 1; }
+untracked=$(new -- "$@") || { $lf 'git ls-files failed'; return 1; }
 # .claude (#173): every file under it is gate code, documents included, and so is the folder itself (a link in its
 # place). Only the skills tree is not: a skill runs when invoked, never from a hook, so it is owner-only and no more;
 # its plugin folders are counted below. Its own pathspecs, so a name the list above matches still counts.
 set -- ':(glob,icase)**/.claude/**' ':(glob,icase)**/.claude' ':(exclude,glob,icase)**/.claude/skills/**'
 dotclaude=$(gdiff "$@") || { $lf 'git diff failed'; return 1; }
-dotclaude_new=$(g ls-files -o --exclude-standard -- "$@") || { $lf 'git ls-files failed'; return 1; }
+dotclaude_new=$(new -- "$@") || { $lf 'git ls-files failed'; return 1; }
 # A plugin folder in a skills tree (#373, D-039): Claude Code loads it with no one invoking the skill, so it is gate
 # code. `.claude/skills/<name>` counts whole when a `.claude-plugin` entry (folder, file or link, any depth) is in the
 # compared commit, the index or the untracked files. No manifest is read. Names are compared as text, lower-cased,
 # never handed to git; a quoted name loses its opening quote first. An empty `.claude-plugin` folder is not seen.
 set -- ':(glob,icase)**/.claude/skills/**'
 skills=$(gdiff "$@") || { $lf 'git diff failed'; return 1; }
-skills_new=$(g ls-files -o --exclude-standard -- "$@") || { $lf 'git ls-files failed'; return 1; }
-others=$(g ls-files -o --exclude-standard) || { $lf 'git ls-files failed'; return 1; }
+skills_new=$(new -- "$@") || { $lf 'git ls-files failed'; return 1; }
+others=$(new) || { $lf 'git ls-files failed'; return 1; }
 plugin=
 if [ -n "$skills$skills_new" ]; then
   at_base=$(g ls-tree -r --name-only "$against") || { $lf 'git ls-tree failed'; return 1; }
@@ -223,11 +232,11 @@ if [ -n "$skills$skills_new" ]; then
     $0 == "/" { changes = 1; next }
     { l = tolower($0); sub(/^"/, "", l); if (!match(l, /(^|\/)\.claude\/skills\/[^\/]+\//)) next; folder = substr(l, 1, RSTART + RLENGTH - 1) }
     !changes { if (l ~ /\/\.claude-plugin(\/|"?$)/) plugins[folder] = 1; next }
-    folder in plugins') || { $lf 'the plugin folders could not be read'; return 1; }
+    folder in plugins') || { $lf 'reading the plugin folders failed'; return 1; }
 fi
 changed=$(printf '%s\n%s\n%s\n%s\n%s\n' "$tracked" "$untracked" "$dotclaude" "$dotclaude_new" "$plugin" | sed '/^$/d' | grep -v '^"' | sort -u)
 # Every change, with its modes (`:old new sha sha status<TAB>name`): the name is what follows the fifth field.
-raw=$(g diff --raw --no-renames --no-ext-diff --ignore-submodules=none "$against" --) || { $lf 'git diff failed'; return 1; }
+raw=$(lim diff --raw --no-renames --no-ext-diff --ignore-submodules=none "$against" -- 2>/dev/null) || { $lf 'git diff failed'; return 1; }
 path() { sed 's/^:[^[:space:]]* [^[:space:]]* [^[:space:]]* [^[:space:]]* [^[:space:]]*[[:space:]]//'; }
 all=$(printf '%s\n' "$raw" | path)
 links=$(printf '%s\n' "$raw" | grep -E '^:(120000|160000) |^:[0-7]+ (120000|160000) ' | path)
@@ -273,7 +282,7 @@ settle() {
   # A session that changed nothing (#699, D-058): HEAD is the pinned commit and git status reports nothing, so the Stop
   # hook refreshes STATE.md and ends before the install check, the caches and the gate. A warning from git is a change.
   if [ "$hook" = stop-verify.sh ] && [ "$(g rev-parse -q --verify 'HEAD^{commit}')" = "$base" ] &&
-    s=$(g --no-optional-locks -c core.fsmonitor=false status --porcelain --untracked-files=all --ignore-submodules=none 2>&1) && [ -z "$s" ]; then
+    s=$(lim --no-optional-locks -c core.fsmonitor=false status --porcelain --untracked-files=all --ignore-submodules=none 2>&1) && [ -z "$s" ]; then
     CLAUDE_PROJECT_DIR=$d; export CLAUDE_PROJECT_DIR
     exec sh "$d/process/harness/hooks/$hook" at-base
   fi
@@ -282,7 +291,7 @@ settle() {
 # The listing a block reports and a yes records: the last one kept.
 keep() { c1=$changed l1=$links o1=$odd from=$1; }
 
-lf=fail; list "$base"
+lf=stuck; list "$base"
 settle 'the base pinned for this session'; keep 'the base pinned for this session'
 # D-060 (#728, #734): the default branch's own commits were reviewed and merged. When the pin leads to the commit O the
 # local origin/HEAD names, and the remote's address is the one SessionStart pinned (no network call), the listing runs
