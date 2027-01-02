@@ -21,7 +21,7 @@
 // a blank, and is text like any other between the words of a value. `readBaseList` is strict without these three rules,
 // for the copy of a file on the base branch: a pull request that takes such a character out still has to read it.
 
-import { codePoint, UNSAFE } from './report.mjs';
+import { UNSAFE } from './report.mjs';
 
 export const skippable = (s) => /^\s*(#.*)?$/.test(s);
 
@@ -56,10 +56,8 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufeff]/;
 const TOP_KEY = /^[\w-]+:\s*(\[\s*\])?$/;
 const ODD_BLANK = /[\p{Zs}--[\x20]]/gv;
 
-// A list as a person sees it, to say whether an entry was already on the base: no hidden character, an emoji's joiner and
-// presentation marks among them, and every blank a space. It decides that alone: what is read stays as written.
-const HIDDEN = new RegExp(`${UNSAFE.source}|[\\u200d\\ufe0e\\ufe0f]`, 'gv');
-export const asSeen = (s) => s.replace(HIDDEN, '').replace(/\p{Zs}/gu, ' ');
+// A character by its code, for a message that must not print it.
+const codePoint = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 
 // What one line is read as: nothing, a `- key: value`, an indented `key: value`, or another line.
 function parts(line) {

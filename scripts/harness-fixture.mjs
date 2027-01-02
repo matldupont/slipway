@@ -189,7 +189,7 @@ export const atBase = () => {
   writeFileSync(join(BIN, 'pnpm'), '#!/bin/sh\necho 0.0.0\n', { mode: 0o755 });
   git('-C', work, 'checkout', '-q', '-B', 'real-stop');
   for (const h of ['stop-verify.sh', 'stop-verify.mjs', 'find-node.sh']) cpSync(join(SRC, 'process/harness/hooks', h), join(work, 'process/harness/hooks', h));
-  for (const lib of ['workspace.mjs', 'report.mjs']) cpSync(join(SRC, 'ci/checks/lib', lib), join(work, 'ci/checks/lib', lib));
+  cpSync(join(SRC, 'ci/checks/lib/workspace.mjs'), join(work, 'ci/checks/lib/workspace.mjs'));
   put('ci/verify.mjs', `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(RUNS)}, 'x');\nconsole.log('FAIL at-base');\nprocess.exit(1);\n`);
   put('pnpm-workspace.yaml', 'packages:\n  - app\n');
   put('app/package.json', '{ "name": "app", "dependencies": { "x": "1.0.0" } }\n');

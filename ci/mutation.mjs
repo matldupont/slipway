@@ -25,7 +25,7 @@ import { byPackageOf, keptOut, newTests, safely, skippedEntry, unreportedEntry, 
 import { BY_HAND, handProofs } from './checks/lib/tests-by-hand.mjs';
 import { readTestsCanFail, readTimeLimit, runnerCall, unreadableScript } from './checks/lib/runner-call.mjs';
 import { isRecordedMajor } from './checks/lib/runner-output.mjs';
-import { asSeen, readBaseList, readList } from './checks/lib/yaml-list.mjs';
+import { readBaseList, readList } from './checks/lib/yaml-list.mjs';
 
 export const BUDGET_SECONDS = 120;
 export const LIMIT_SECONDS = 600;
@@ -57,8 +57,7 @@ function sweep(now) {
 
 const ENTRY_KEYS = ['id', 'expires', 'reason', 'owner'];
 export const registryOf = (text) => (text === null ? [] : readList(text, ENTRY_KEYS, { strict: true }));
-// The base's, as a person sees them: an id that only loses a character that does not show was there before (#695).
-const baseRegistryOf = (text) => (text === null ? [] : readBaseList(asSeen(text), ENTRY_KEYS));
+const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text, ENTRY_KEYS));
 
 /**
  * @param {{ root?: string, limitSeconds?: number }} [o]  `limitSeconds`, when given, wins over ci/tests-can-fail.yaml (§7)
@@ -151,8 +150,8 @@ async function body(root, record, ctx) {
   let registry;
   let before;
   try {
-    registry = registryOf(registryText(top, record.head, 'in this commit'));
-    before = baseRegistryOf(registryText(top, record.base, 'on the default branch'));
+    registry = registryOf(registryText(top, record.head));
+    before = baseRegistryOf(registryText(top, record.base, { base: true }));
   } catch (e) {
     throw new Stop(`ci/exceptions.yaml: ${esc(e.message)}`);
   }
@@ -180,14 +179,14 @@ async function body(root, record, ctx) {
   const fromCommit = (path) => {
     const found = asCommitted({ root: top, rev: record.head, dir: ctx.dir, copy: ctx.copy, tracked, path });
     if (found.why) throw new Stop(esc(found.why));
-    return found.path;
+    return found.paths;
   };
-  const roots = ['pnpm-workspace.yaml', 'package.json'].map(fromCommit);
+  const roots = ['pnpm-workspace.yaml', 'package.json'];
+  roots.forEach(fromCommit);
   const packages = workspacePackages(ctx.copy);
-  const manifests = packages.map((p) => fromCommit(p.dir ? `${p.dir}/package.json` : 'package.json'));
-  // A pull request shows a change to each of them, and to each file that takes a test out.
-  const decides = new Set(['ci/tests-can-fail.yaml', 'ci/exceptions.yaml', BY_HAND, ...roots, ...manifests]);
-  const hidden = hiddenInDiff(top, record.head, ctx.dir, [...decides].filter((p) => tracked.has(p)));
+  const manifests = packages.flatMap((p) => fromCommit(p.dir ? `${p.dir}/package.json` : 'package.json'));
+  // A pull request shows a change to each of them, and to each file that takes a test out, one it deletes too.
+  const hidden = hiddenInDiff(top, record.head, ctx.dir, [...new Set(['ci/tests-can-fail.yaml', 'ci/exceptions.yaml', BY_HAND, ...roots, ...manifests])]);
   if (hidden) throw new Stop(esc(hidden));
   let config = { runs: new Map(), keepOut: [] };
   if (configText !== null) {

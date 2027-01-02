@@ -219,8 +219,8 @@ test('only the two reads of the base branch\'s copy use readBaseList', () => {
   assert.deepEqual(calls.sort(), [
     'ci/checks/lib/tests-by-hand.mjs: entries = base ? readBaseList(text, KEYS) : readList(text, KEYS, { strict: true });',
     'ci/checks/lib/yaml-list.mjs: export const readBaseList = (src, keys) => read(src, keys, { strict: true, openers: [], seen: false });',
-    'ci/mutation.mjs: const baseRegistryOf = (text) => (text === null ? [] : readBaseList(asSeen(text), ENTRY_KEYS));',
+    'ci/mutation.mjs: const baseRegistryOf = (text) => (text === null ? [] : readBaseList(text, ENTRY_KEYS));',
   ]);
   const byHand = files.flatMap((f) => readFileSync(join(root, f), 'utf8').split('\n').filter((l) => /baseRegistryOf\(|readByHand\(.*base: true/.test(l)).map((l) => l.trim()));
-  assert.deepEqual(byHand.sort(), ["before = baseRegistryOf(registryText(top, record.base, 'on the default branch'));", 'fresh = without(head, readByHand(baseText, { base: true }));']);
+  assert.deepEqual(byHand.sort(), ['before = baseRegistryOf(registryText(top, record.base, { base: true }));', 'before = readByHand(baseText, { base: true }).map(wholeEntry);']);
 });

@@ -145,7 +145,7 @@ async function main(arg) {
     }
     try {
       // The commit's, as the run reads it (§3.7): a change not committed excuses nothing and hides no expiry.
-      registry = registryOf(registryText(root, head, 'in this commit'));
+      registry = registryOf(registryText(root, head));
     } catch (e) {
       return brokenOnly(m.e(`ci/exceptions.yaml: ${e.message}`));
     }

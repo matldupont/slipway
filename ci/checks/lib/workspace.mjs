@@ -4,9 +4,8 @@
 // negated with `!`. Anything else throws, because every coverage claim built on a
 // misread workspace would be wrong.
 
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { codePoint, UNSAFE } from './report.mjs';
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 
@@ -19,17 +18,9 @@ function patterns(root) {
   if (!existsSync(p)) return [];
   const out = [];
   let inPackages = false;
-  for (const [i, raw] of readFileSync(p, 'utf8').split(/\r?\n/).entries()) {
-    // A character a person cannot see can end a line early or hide one, in a comment too (#695).
-    const hidden = UNSAFE.exec(raw);
-    if (hidden) throw new Error(`pnpm-workspace.yaml line ${i + 1}: cannot read a line with the hidden character ${codePoint(hidden[0])}; delete it`);
+  for (const raw of readFileSync(p, 'utf8').split(/\r?\n/)) {
     if (/^\s*(#.*)?$/.test(raw)) continue;
-    if (/^\S/.test(raw)) {
-      const key = /^packages\s*:\s*(\[\s*\])?\s*$/.exec(raw);
-      if ((!key && /^(["']?)packages\1\s*:/.test(raw)) || (inPackages && raw[0] === '-')) throw new Error(`pnpm-workspace.yaml line ${i + 1}: cannot read the packages; write \`packages:\` alone on its line, with each one below it as \`  - apps/*\``);
-      inPackages = key !== null && !key[1];
-      continue;
-    }
+    if (/^\S/.test(raw)) { inPackages = /^packages\s*:\s*$/.test(raw); continue; }
     if (!inPackages) continue;
     const m = raw.match(/^\s*-\s*(['"]?)(.+?)\1\s*(#.*)?$/);
     if (!m) throw new Error(`pnpm-workspace.yaml: cannot read "${raw.trim()}"`);
@@ -61,15 +52,8 @@ export function discoverWorkspace(root) {
     const negated = pat.startsWith('!');
     for (const d of expand(root, negated ? pat.slice(1) : pat)) (negated ? exclude : include).add(d);
   }
-  // A link that leads nowhere is not a folder with no package.json: it would drop the package from every count.
-  const isPackage = (d) => {
-    const at = join(d, 'package.json');
-    if (existsSync(at)) return true;
-    if (lstatSync(at, { throwIfNoEntry: false })) throw new Error(`${relative(root, at)} is a link that leads nowhere; save the file itself there, or delete the link`);
-    return false;
-  };
   const packages = [...include]
-    .filter((d) => !exclude.has(d) && isPackage(d))
+    .filter((d) => !exclude.has(d) && existsSync(join(d, 'package.json')))
     .sort()
     .map((d) => {
       const pkg = readJson(join(d, 'package.json'));

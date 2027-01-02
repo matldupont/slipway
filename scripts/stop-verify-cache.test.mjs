@@ -29,7 +29,7 @@ mkdirSync(BIN, { recursive: true });
 writeFileSync(join(BIN, 'pnpm'), '#!/bin/sh\necho 0.0.0\n');
 chmodSync(join(BIN, 'pnpm'), 0o755);
 cpSync(join(SRC, 'process/harness/hooks/stop-verify.mjs'), join(root, 'process/harness/hooks/stop-verify.mjs'));
-for (const lib of ['workspace.mjs', 'report.mjs']) cpSync(join(SRC, 'ci/checks/lib', lib), join(root, 'ci/checks/lib', lib));
+cpSync(join(SRC, 'ci/checks/lib/workspace.mjs'), join(root, 'ci/checks/lib/workspace.mjs'));
 put('package.json', '{ "name": "p", "private": true }\n');
 put('.gitignore', '');
 // The gate: counts each run, and prints a failure tail and exits with the code in T/exit.

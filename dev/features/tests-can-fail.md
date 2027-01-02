@@ -314,11 +314,18 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    is run by those and its `test` script is not read: this is how a package with a `test` and a
    `test:integration` script has both judged. A `keep-out:` names a file or a folder of that package, with a
    `reason:`. A package's entry with both or neither, an unknown package, or a key not named here is exit 2. The
-   file is read as the commit holds it. Once the copy is written, the run is exit 2
-   when an attribute takes away the diff of `ci/tests-can-fail.yaml`, `ci/exceptions.yaml`, `ci/tests-by-hand.yaml` or a
-   file step 4 compares, or marks one of them as generated. It is exit 2 too when a `.gitattributes` file of the commit
-   gives `linguist-generated` the value `unset` or `unspecified`, which git prints as it prints a state, and when git
-   does not answer, or answers with a warning.
+   file is read as the commit holds it.
+
+   Once the copy is written, git is asked for the attributes of `ci/tests-can-fail.yaml`, `ci/exceptions.yaml`,
+   `ci/tests-by-hand.yaml`, `pnpm-workspace.yaml` and the root `package.json`, whether the commit holds them or not. It
+   is asked for each package's `package.json` too, and for each linked folder on the way to one (#695). The run is exit 2
+   in these cases:
+
+   - an attribute takes the diff of one of them away, or marks it as generated;
+   - a `.gitattributes` file of the commit holds the text `linguist-generated=unset` or `linguist-generated=unspecified`,
+     in a comment too, since git prints these values as it prints a state;
+   - a `.gitattributes` file of the commit is not a plain file;
+   - git does not answer, or answers with a warning.
 
    A changed test file in a package that does not depend on `vitest` is **not judged**: `other-runner`; one under
    `__tests__/` there whose name is not `*.test.*` or `*.spec.*` is not a test. A changed test file in no
@@ -342,6 +349,11 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    read. The entry's shape names no language, so another runner's tests can
    use it later.
 
+   At the head, the reader refuses a control character anywhere, and another character that does not show on a line it
+   reads (#695). It refuses a blank that is neither a space nor a tab where it would count as one. It allows the joiner
+   and the two presentation marks of an emoji. It takes all of these on the base, so the pull request that takes one out
+   is judged. `ci/exceptions.yaml` is read the same way, and `ci/tests-can-fail.yaml` is read at the head only.
+
    **An entry counts only in the pull request that adds it**, compared with the merge base, as the mechanical entry does.
    Whole entries are compared, and counted: two equal ones on the base and three at the head add one. An entry already on
    the base is ignored, with no warning. So no test passes by hand without a change to a file the owner is asked about.
@@ -349,10 +361,6 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    is in it. Then no entry counts in that pull request, so each Swift file is `other-runner` as with no record. One
    `base-unreadable` warning says so when the head's record holds an entry, and none is given when it holds none. A record
    that is a plain file on the base and that git cannot show is exit 2.
-
-   A character that does not show is a line the reader cannot read at the head, and no fault on the base (#695). An entry
-   that differs from the base's only by such a character, or by the kind of a blank, still gives its file a record, and
-   proves no test.
 
    It is read for a changed Swift test file that is not kept out, excused or mechanical. A file has a record when the
    pull request adds an entry for it at its present blob. With no record, the file is `other-runner` as before. With one:
@@ -429,8 +437,8 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    (`git read-tree HEAD` into an index file of its own there, then `git checkout-index -a --prefix`), so
    nothing is registered in the project's `.git` and its index is not touched. `pnpm-workspace.yaml`, the root
    `package.json` and each package's are compared with the commit, `\r\n` read as `\n`, and a package in a linked folder
-   by the file the link leads to. One that differs, is itself a link, is not a plain file the commit tracks, or holds a
-   character that does not show is exit 2. So is a `packages:` list this step cannot read. Dependencies are installed
+   by the file the link leads to. One that differs, is itself a link, or is not a plain file the commit tracks is exit 2
+   (#695). Dependencies are installed
    there with `pnpm install --frozen-lockfile --offline`; a failed install is exit 2 with its last lines.
    Then `ci/before-verify.sh` is run in the copy, when the commit has one, with the step's environment and
    `GITHUB_ENV` set to a file in the temporary folder; each `NAME=value` line it appends there is added to
@@ -594,7 +602,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    something other than what code does (it reads source text, a list of migrations), and it is the second
    way out the `only-crashes` message names (§5). An expired or undated entry excuses nothing and is
    reported. FO1 leaves ids with this prefix to this step, as it leaves `pnpm-lock.yaml#` to LK1. A `ci/exceptions.yaml`
-   that is not a plain file, at the head or on the base, is exit 2.
+   that is not a plain file, at the head or on the base, is exit 2 (#695).
 
    **A mechanical change** (D-037). A pull request that reformats or renames across many test files, and
    changes nothing they check, takes one entry: `tests-can-fail#mechanical`, with a reason and a date. It
@@ -603,8 +611,7 @@ which is how `scripts/mutation.test.mjs` reads it. Its one argument is `--limit-
    judged**, `mechanical`, with the entry's reason and date, and steps 8 and 9 do not run. Step 5 has run,
    so each test is named as the runner lists it, and a `never-run` file or an `unreadable` test file is still a finding. In any other
    pull request the entry excuses nothing, and the verdict warns that it is spent (§5) until it is removed
-   or its date makes it `excuse-expired`. An id that differs from the base's only by a character that does not show was
-   there before (#695). A changed Swift test file is `mechanical` too, named by its file, so the entry
+   or its date makes it `excuse-expired`. A changed Swift test file is `mechanical` too, named by its file, so the entry
    excuses a pull request that changes only Swift tests (D-067, #817).
 8. **The baseline.** Each test file with new tests is run once in the copy, untouched. When a new test is
    red, the same test files are run once more, in the same order, still untouched (D-037, amended
@@ -970,10 +977,10 @@ this step (Known limitations).
   verdict still refuses a record that is not for `HEAD`, which is what a fixture's is held to.
 - The files that can take a test out (`ci/tests-can-fail.yaml`, which also sets the limit, and
   `ci/exceptions.yaml`) are files the harness asks about. The run stops when one of them, or
-  `ci/tests-by-hand.yaml`, holds a control character, or another character that does not show on a line that is read. It
-  stops when an attribute takes its diff away or marks it as generated (§3.3, #695).
-- Which packages there are, and each one's `test` script, come from `pnpm-workspace.yaml` and the `package.json` files.
-  The run holds these to the commit's text and to the same attributes (§3.3, §3.4, #695).
+  `ci/tests-by-hand.yaml`, holds a character §3.3 refuses, or when an attribute takes its diff away or marks it as
+  generated (#695).
+- `pnpm-workspace.yaml` and the `package.json` files say which packages there are and how each runs its tests. The run
+  compares each one it reads with the commit's text, and asks for the same attributes (§3.3, §3.4, #695).
 - A test the step knows it left unjudged is named in every run, with its reason and a count. In a package that uses
   Vitest, a test file under a test name that nothing runs is a finding, not a name on that list.
 - A pull request can excuse its own new tests by adding `tests-can-fail#mechanical` (§3.7), the owner's pick.
@@ -1195,11 +1202,10 @@ nothing else; a record of proof by hand whose output is made up, which the step 
 - **The copy costs an install.** Offline and from the store the project's own install filled, but on a large
   workspace it is tens of seconds of the budget. A pull request that changes nothing inside a package and none of
   the named root files of §3.5 pays none of it.
-- **What a pull request shows is not all in the commit** (#695). GitHub can fold a very large diff. A `diff` driver with a
-  name does what a setting outside the commit says, so the step does not count it. The step asks git in this checkout,
-  so an attribute set in the checkout's own `info/attributes` can change the answer.
-- **An entry of `ci/tests-by-hand.yaml` that differs from the base's only by a character that does not show proves
-  nothing** (#695). When it is the only proof of a test, the pull request is red. Write the proof again as a new entry.
+- **The step does not know all that a pull request shows** (#695). It does not count a `diff` driver with a name.
+  Attributes set on the machine can change git's answer. A diff can be too large for GitHub to show. GitHub may read an
+  attribute file otherwise than git does.
+- **Open findings.** #658 counts the findings of #695's reviews that are still open.
 
 ## Acceptance
 
@@ -1838,7 +1844,7 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   limitations say why the rule on imports the step cannot follow stays, and name #855. The same test files are compared.
   0.11, 0.12 and 0.13 were drafts and were not published.
 - 2027-01-02 · MODIFIED · Version 0.14 → 0.15 (D-041), on #695. §3.3 stops the run when an attribute takes away the diff of a
-  file that decides what is judged, or marks it as generated. §3.4 holds `pnpm-workspace.yaml` and each `package.json` to
-  the commit's text. §3.7 stops on a `ci/exceptions.yaml` that is not a plain file. The list reader refuses a character that
-  does not show, and an entry that only loses one is not a new one. The Threat model and Known limitations say so, and
-  Known limitations no longer list the 3 security findings of #695.
+  file that decides what is judged, or marks it as generated. It names the characters the list reader refuses. §3.4 holds
+  `pnpm-workspace.yaml` and each `package.json` to the commit's text. §3.7 stops on a `ci/exceptions.yaml` that is not a
+  plain file. The Threat model and Known limitations say so. Known limitations no longer list the 3 security findings of
+  #695, and name #658 for what its reviews leave open.
