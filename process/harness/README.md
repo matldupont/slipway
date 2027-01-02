@@ -75,8 +75,8 @@ The Stop hook takes the full path when one changes. An import it cannot read pla
 
 A name outside ASCII is a path like any other, compared in canonical form. The reader counts the forms F-19's grammar
 lists, checked against Claude Code 2.1.322. Known limitations: an import by a home (`~/`) or absolute path is not followed, even when it
-leads back into the repository. The edit prompts and the base guard count no imported file. The guard counts no prose,
-`CLAUDE.md` included.
+leads back into the repository. The edit prompts and the base guard count no imported file. The guard skips
+a rule that ends in `.md`, `CLAUDE.md` included. A document under another listed folder counts.
 
 **So are the files that change which program a gate command runs, or how pnpm and node start it** (#133), **and the reviews** (#405).
 Each is a gate file here and in the PR check:

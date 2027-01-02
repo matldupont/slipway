@@ -168,8 +168,17 @@ run() {
 }
 
 # The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
-# against a later commit adds that commit's own, and one with none to read is no listing.
-paths() { g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p'; }
+# against a later commit adds that commit's own, and one with none to read is no listing. Each whole JSON string on a
+# line is read, so where a rule stands does not matter (#894).
+paths() {
+  g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | LC_ALL=C awk '{
+    while (match($0, /"([^"\\]|\\.)*"/)) {
+      r = substr($0, RSTART + 1, RLENGTH - 2); $0 = substr($0, RSTART + RLENGTH)
+      if (r !~ /^Edit\([^)]+\)$/) continue
+      r = substr(r, 6, length(r) - 6); gsub(/^[[:space:]]+|[[:space:]]+$/, "", r)
+      if (r ~ /^[^\/~]/) print r
+    } }'
+}
 globs=$(paths "$base") own=$globs
 [ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
 # The listing, against the commit $1 (D-060 runs it up to three times): the changed gate files in `changed`, the links among them in
@@ -178,6 +187,7 @@ list() {
 against=$1
 [ "$against" = "$base" ] || { globs=$(paths "$against") && [ -n "$globs" ] && globs=$own$nl$globs; } || { $lf 'no gate paths to read'; return 1; }
 set --
+IFS=$nl # a rule may hold a space (#894)
 for glob in $globs '**/package.json' '**/.gitmodules' '**/.gitattributes'; do
   # Owner-only but not gate code (#163): prose (.md) and slipway's own sync tooling. The base's `**/.claude/**` rule is
   # owner-only too: the guard's own .claude list, below, decides that folder.
@@ -185,6 +195,7 @@ for glob in $globs '**/package.json' '**/.gitmodules' '**/.gitattributes'; do
   set -- "$@" ":(glob,icase)$glob"
   case "$glob" in */'**') set -- "$@" ":(glob,icase)${glob%/\*\*}" ;; esac # the folder itself: a link in its place
 done
+unset IFS
 
 # Tracked files through the real index (ignored ones included), then untracked; submodules compared by commit.
 gdiff() { g diff --name-only --no-renames --no-ext-diff --ignore-submodules=none "$against" -- "$@"; }
