@@ -1,7 +1,7 @@
 // The names a test file gives Vitest's `it` and `test` (dev/features/tests-can-fail.md §2): which calls declare a test
 // under another name, and where `it` or `test` is used in a way the step cannot follow. It starts from a closed list of
-// roots and follows a closed list of forms. From a root, any use that is no form is named, and none is guessed at. It
-// works on the nodes mutants.mjs's parser gives, imports no parser itself, and runs nothing.
+// roots, follows a closed list of forms, and names the uses it meets that are none of them. It works on the nodes
+// mutants.mjs's parser gives, imports no parser itself, and runs nothing.
 
 import { CALL_FORMS, callChain, isCall, isMember, SUITES, TEST_MODIFIERS, TESTS, unwrap, WRAPPERS } from './test-calls.mjs';
 
@@ -76,7 +76,7 @@ function scopesOf(program) {
     return s;
   };
   const bind = (s, id) => {
-    if (!s.names.has(id.name)) s.names.set(id.name, { name: id.name, reads: [], kinds: new Set() });
+    if (!s.names.has(id.name)) s.names.set(id.name, { name: id.name, reads: [] });
     bindingOf.set(id, s.names.get(id.name));
     return s.names.get(id.name);
   };
@@ -210,17 +210,29 @@ function held(kind, name) {
 }
 
 /**
- * Follows each root to where its value is used. `calls` holds each call that declares a test; `unfollowed` each use
- * that is none of the forms; `isTest` says whether a node's value is a test function the step followed there.
+ * Follows each start, a binding or a node with its kind, to where its value is used. `calls` holds each call that
+ * declares a test; `unfollowed` each use that is none of the forms; `isTest` says whether a node's value is a test
+ * function the step followed there; `makes` whether a test is called through a start. Nothing is kept from one trace to
+ * the next, and no answer depends on the order of the starts.
  */
-function follow({ parents, bindingOf, functions, functionOf, around, free, roots, maybe }) {
+function trace({ parents, bindingOf, functions, functionOf, around }, starts) {
   const calls = new Set();
-  let unfollowed = [];
+  const unfollowed = [];
   const queue = [];
+  // A mark is one value at one place, a name or a node, and `from` holds each mark it came from. `marks` has those of
+  // the names, `here` is the one that is followed now, and `made` holds each one a test call was reached from.
+  const marks = new Map();
+  const made = [];
+  let here = null;
   const give = (binding, kind) => {
-    if (binding.kinds.has(kind)) return;
-    binding.kinds.add(kind);
-    for (const node of binding.reads) queue.push({ node, kind });
+    if (!marks.has(binding)) marks.set(binding, new Map());
+    const kinds = marks.get(binding);
+    if (!kinds.has(kind)) {
+      const mark = { from: [] };
+      kinds.set(kind, mark);
+      for (const node of binding.reads) queue.push({ node, kind, from: mark });
+    }
+    if (here) kinds.get(kind).from.push(here);
   };
   // A name or a pattern that takes the value: false when it cannot be followed there.
   const take = (target, kind) => {
@@ -258,9 +270,10 @@ function follow({ parents, bindingOf, functions, functionOf, around, free, roots
     give(binding, `make ${kind}`);
     return true;
   };
-  // Vitest hands a suite's function the test function as its first argument. A table's suite gets a row instead.
+  // Vitest hands a suite's function the test function as its first argument. A table's suite gets a row instead. The
+  // suite's own first argument is its name, which can be a function or a class too.
   const suiteCalled = (call) => {
-    for (const arg of call.arguments) {
+    for (const arg of call.arguments.slice(1)) {
       const at = unwrap(arg);
       const fn = at.type === 'Identifier' ? functionOf.get(bindingOf.get(at)) : FUNCTIONS.has(at.type) ? at : null;
       const first = fn?.params[0];
@@ -297,15 +310,17 @@ function follow({ parents, bindingOf, functions, functionOf, around, free, roots
       if (next === RED) return false;
       if (next === QUIET) return true;
       if (next === 'form loose' && memberName(parent) !== 'extend' && MAKERS.has(memberName(parent))) {
-        // Another library's `scoped` can declare a test: it.scoped('x', fn).
+        // Read as a form only when what it is given is no text, as a fixture's value is.
         const given = isCall(up) && side === 'callee' ? up.arguments[0] : null;
         if (!given || ['StringLiteral', 'TemplateLiteral'].includes(unwrap(given).type)) return true;
       }
       return { at: parent, kind: next };
     }
     if (isCall(parent) && key === 'callee') {
-      if (kind === 'test' || kind === 'loose') calls.add(parent);
-      else if (kind === 'suite') suiteCalled(parent);
+      if (kind === 'test' || kind === 'loose') {
+        calls.add(parent);
+        made.push(here);
+      } else if (kind === 'suite') suiteCalled(parent);
       else if (kind.startsWith('make ')) return { at: parent, kind: kind.slice(5) };
       return true;
     }
@@ -316,53 +331,62 @@ function follow({ parents, bindingOf, functions, functionOf, around, free, roots
     if (type === 'ArrowFunctionExpression' && key === 'body') return returned(parent, kind) || quiet;
     return ASKED.has(type) || quiet;
   };
-  const climb = (node, start) => {
+  const climb = (node, start, from) => {
     const path = [];
     let at = { at: node, kind: start };
+    let last = from;
     let end = null;
     while (end === null) {
-      const before = reached.get(at.at)?.get(at.kind);
-      if (before !== undefined) end = before;
+      if (!reached.has(at.at)) reached.set(at.at, new Map());
+      const before = reached.get(at.at).get(at.kind);
+      const mark = before ?? { end: null, from: [] };
+      if (last) mark.from.push(last);
+      if (before) end = before.end;
       else {
-        path.push(at);
+        reached.get(at.at).set(at.kind, mark);
+        path.push(mark);
+        here = mark;
         const next = step(at.at, at.kind);
+        here = null;
         if (typeof next === 'boolean') end = next;
         else at = next;
       }
+      last = mark;
     }
-    for (const p of path) {
-      if (!reached.has(p.at)) reached.set(p.at, new Map());
-      reached.get(p.at).set(p.kind, end);
-    }
+    for (const mark of path) mark.end = end;
     return end;
   };
-  const run = () => {
-    while (queue.length) {
-      const { node, kind } = queue.pop();
-      if (!climb(node, kind)) unfollowed.push(node);
-    }
-  };
-  for (const { binding, node, kind } of roots) {
+  for (const { binding, node, kind } of starts) {
     if (binding) give(binding, kind);
-    else queue.push({ node, kind });
+    else queue.push({ node, kind, from: null });
   }
-  for (const node of free) {
-    if (TESTS.has(node.name)) queue.push({ node, kind: 'test' });
-    else if (SUITES.has(node.name)) queue.push({ node, kind: 'suite' });
-    else if (GLOBALS.has(node.name)) queue.push({ node, kind: 'global' });
-  }
-  run();
-  // A variable or an import of another file named `it` or `test` is one when a test is called through it. Any other is
-  // the file's own value, such as a row called `test`, and nothing is said of it.
-  for (const binding of maybe) {
-    if (binding.kinds.has('test') || binding.kinds.has('loose')) continue;
-    const before = { calls: calls.size, unfollowed: unfollowed.length };
-    give(binding, 'loose');
-    run();
-    if (calls.size === before.calls) unfollowed = unfollowed.slice(0, before.unfollowed);
+  while (queue.length) {
+    const { node, kind, from } = queue.pop();
+    if (!climb(node, kind, from)) unfollowed.push(node);
   }
   const isTest = (node) => Boolean(reached.get(node)?.has('test') || reached.get(node)?.has('loose'));
-  return { calls, unfollowed, isTest };
+  const makes = () => {
+    const seen = new Set(made);
+    for (const mark of seen) for (const up of mark.from) seen.add(up);
+    return ({ binding, kind }) => seen.has(marks.get(binding).get(kind));
+  };
+  return { calls, unfollowed, isTest, makes };
+}
+
+/** Follows Vitest's own names, and the file's own `it` and `test` where they are one. */
+function follow(scopes) {
+  // A variable or an import of another file named `it` or `test` is one when a test is called through it. Any other is
+  // the file's own value, such as a row called `test`, and nothing is said of it. They are asked about in a trace of
+  // their own, so what is learned of one that is not leaves nothing behind.
+  const asked = [...scopes.maybe].map((binding) => ({ binding, kind: 'loose' }));
+  const own = asked.length ? asked.filter(trace(scopes, asked).makes()) : [];
+  const free = [];
+  for (const node of scopes.free) {
+    if (TESTS.has(node.name)) free.push({ node, kind: 'test' });
+    else if (SUITES.has(node.name)) free.push({ node, kind: 'suite' });
+    else if (GLOBALS.has(node.name)) free.push({ node, kind: 'global' });
+  }
+  return trace(scopes, [...scopes.roots, ...free, ...own]);
 }
 
 /**

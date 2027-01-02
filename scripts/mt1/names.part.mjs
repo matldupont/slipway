@@ -65,7 +65,11 @@ test('it used in a way the step cannot follow is a finding beside judged tests, 
   const p = start(t, OLD);
   let r = verdict(p, { [FILE]: `${OLD}const all = [it];\n` });
   assert.deepEqual(r.is, [1, [`${FILE}#unreadable`], []], r.out);
-  assert.match(r.json.findings[0].detail, /uses `it` or `test` in a way this step cannot follow, at line 7, so a test left out there cannot be seen\.$/);
+  const says = `uses \`it\` or \`test\` in a way this step cannot follow, or reads a global by a computed key, at line 7, so a test left out there cannot be seen.`;
+  assert.ok(r.json.findings[0].detail.endsWith(` ${says}`), r.json.findings[0].detail);
+  r = verdict(p, { [FILE]: `${OLD}const was = globalThis[process.env.NOT_SET];\n` });
+  assert.deepEqual(r.is, [1, [`${FILE}#unreadable`], []], r.out);
+  assert.ok(r.json.findings[0].detail.endsWith(` ${says}`), r.json.findings[0].detail);
   r = verdict(p, { 'ci/exceptions.yaml': EXCEPTION(`tests-can-fail#${FILE}`) });
   assert.deepEqual(r.is, [0, [], [`${FILE}#not-judged/excused`]], r.out);
 });
@@ -88,6 +92,6 @@ test('the finding says how many more places there are, and its two sentences fit
   const unreadable = [{ file: FILE, reason: 'x', test: true, lines: [12, 40, 41] }];
   const [f] = judge(rec({ changedTestFiles: [FILE], tests: [judged()], unreadable })).findings;
   assert.match(f.detail, /at line 12 and 2 more, so/);
-  assert.match(f.fix, /^Call `it\(\.\.\.\)` or `test\(\.\.\.\)` itself, or through a name or function of this file, or excuse the file in `ci\/exceptions\.yaml` with a date\.$/);
+  assert.equal(f.fix, 'Call `it(...)` or `test(...)` itself or through a name or function of this file, write the key as text, or excuse the file in `ci/exceptions.yaml` with a date.');
   for (const said of [f.detail.replace(FILE, ''), f.fix]) assert.ok(said.length <= 160, `${said.length}: ${said}`);
 });

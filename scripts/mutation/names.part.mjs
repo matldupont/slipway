@@ -22,6 +22,7 @@ const FORMS = [
   ['a name a condition chooses', "const check = on ? it : it.skip;\ncheck('x', f);", 1],
   ['a name that may hold nothing', "const check = on && it;\ncheck?.('x', f);", 1],
   ['a default value', "const suite = (check = it) => {\n  check('x', f);\n};", 1],
+  ['a name given in the course of giving another', "let a;\nconst b = (a = it);\na('x', f);\nb('y', f);", 2],
   ['a choice called at once', "(on ? it : it.skip)('x', f);", 1],
   ['a TypeScript assertion', "const check = it as any;\ncheck('x', f);", 1],
   ['a modifier whose name is a text', "it['skip']('x', f);\nit[`only`]('y', f);", 2],
@@ -54,6 +55,7 @@ test('spans() reads a test call through a name given by an import, wherever Vite
     ['', "const v = await import(`vitest`);\nv.it('x', f);"],
     ['', "const { test: check } = require('vitest');\ncheck('x', f);"],
     ['', "const { test: check } = await vi.importActual('vitest');\ncheck('x', f);"],
+    ['', "const { test: check } = await vi.importMock('vitest');\ncheck('x', f);"],
     ['', "const { it: check } = import.meta.vitest;\ncheck('x', f);"],
     ['', "const check = it;\ncheck('x', f);"],
     ["import type { it as check } from 'vitest';\n", "const check = it;\ncheck('x', f);"],
@@ -84,7 +86,7 @@ test('spans() says nothing of the global object where it has nothing to do with 
 });
 
 test('spans() names a use of the global object that can reach it or test unseen (#658)', () => {
-  for (const code of ["globalThis[name]('x', f);", 'use(window[name]);', 'const { fetch, ...rest } = globalThis;', 'const { [name]: check } = globalThis;', 'const { it: { only } } = globalThis;', 'globalThis[name] = it;', 'use(globalThis.it);']) {
+  for (const code of ["globalThis[name]('x', f);", 'use(window[name]);', 'const { fetch, ...rest } = globalThis;', 'const { [name]: check } = globalThis;', 'const { it: { only } } = globalThis;', 'globalThis[name] = it;', 'globalThis[name] += 1;', 'const was = globalThis[name];', 'use(globalThis.it);']) {
     assert.deepEqual(read(code, '').unfollowed, [1], code);
   }
 });
@@ -97,6 +99,16 @@ test('spans() reads the test function Vitest hands a suite, by any name the suit
   ]) assert.deepEqual([read(code).tests.length, followed(read(code)), read(code).unfollowed], [1, 1, null], code);
   assert.deepEqual(read("describe('s', (check) => {\n  use(check);\n});").unfollowed, [3]);
   assert.deepEqual(read("describe('s', (...given) => {});").unfollowed, [2]);
+  assert.deepEqual(read("describe('s', ({ skip }) => {});").unfollowed, [2]);
+});
+
+test('a suite named by a function or a class of the file is read by its own function only (#658)', () => {
+  for (const named of ["function parse(text) {\n  return text.split(',');\n}", 'function parse(cb) {\n  return cb(1);\n}', 'const parse = (text) => use(text);']) {
+    const r = read(`${named}\ndescribe(parse, () => {\n  it('a', f);\n});`);
+    assert.deepEqual([r.tests.length, followed(r), r.unfollowed], [1, 0, null], named);
+  }
+  const both = read("function parse(text) {\n  return text.trim();\n}\ndescribe(parse, (check) => {\n  check('x', f);\n});");
+  assert.deepEqual([followed(both), both.unfollowed], [1, null]);
 });
 
 test('a table of suites hands a row, not the test function, and a table with `it` as a row is named (#658)', () => {
@@ -111,7 +123,7 @@ test('spans() names the line of each use of it or test in no form it follows (#6
     '[it, it.skip].forEach(f);', 'cases(it);', 'const o = { it };', 'const o = { run: test };', 'const o = { ...it };', "it[name]('x', f);", "it.call(null, 'x', f);", 'const check = it.bind(null);', 'class S { m = it; }',
     'const { skip } = it;', 'const { ...rest } = it;', 'const [check] = [it];', 'const each = it.each;', 'use(it.each);', 'const w = () => () => it;', 'async function g() { return it; }', 'function* g() { return it; }', 'function* g() { yield it; }',
     'o.check = it;', '`${test}`;', 'const check = wrap(it);', 'new Runner(it);', 'throw it;', 'for (const check of it) f();', "test.describe2('x', f);",
-    'import check = it;', 'namespace N { export const check = it; }', 'enum E { A = it as any }', 'export = it;',
+    'import check = it;', 'namespace N { export const check = it; }', 'namespace N { export function itIf() { return it; } }', 'enum E { A = it as any }', 'export = it;',
   ]) assert.deepEqual(read(`f();\n${code}`).unfollowed?.[0], 3, code);
   assert.deepEqual(read('a(it);\nb(test);').unfollowed, [2, 3]);
   // A type-only import and a `declare` are gone when the file runs, so `it` is still Vitest's.
@@ -131,7 +143,7 @@ test('spans() names each use of all of Vitest that can hand `it` or `test` on un
   }
 });
 
-test('spans() follows it or test of another library or file, and names no unknown property of one (#658)', () => {
+test('spans() follows it or test of another library or file, and reads a property Vitest does not have as no use of it (#658)', () => {
   const OTHER = "import { test } from './fixtures';\n";
   for (const [code, n, head = OTHER] of [
     ["const check = on ? test : test.skip;\ncheck('x', f);", 1],
@@ -145,12 +157,33 @@ test('spans() follows it or test of another library or file, and names no unknow
   assert.deepEqual(read('test[name](f);', OTHER).unfollowed, [2]);
 });
 
+test("a file's own it and test are read the same in any order, and a use of one that makes a test is named (#658)", () => {
+  // Each gives the other, and only one is called.
+  const given = ['test = base.extend({});', 'it = test.skip;'];
+  for (const lines of [given, [...given].reverse()]) {
+    for (const declared of ['let it, test;', 'let test, it;']) {
+      const code = `${["import { base } from './base';", declared, ...lines].join('\n')}\n`;
+      assert.deepEqual(read(`${code}test('a', f);\nrun(it);`, '').unfollowed, [6], code);
+      assert.deepEqual(read(`${code}it('a', f);\nrun(test);`, '').unfollowed, [6], code);
+      assert.deepEqual(read(`${code}run(it, test);`, '').unfollowed, null, code);
+    }
+  }
+  // Both reach one call, with Vitest's own beside it or not.
+  const IT = "import it from './a';\n";
+  const TEST = "import test from './b';\n";
+  for (const head of ["import { it } from 'vitest';\n" + TEST, TEST + "import { it } from 'vitest';\n", IT + TEST, TEST + IT]) {
+    assert.deepEqual(read("(on ? it : test)('x', f);\nrun(test);\nrun(it);", head).unfollowed, [4, 5], head);
+    assert.deepEqual(read("const check = on ? it : test;\ncheck('x', f);\nrun(test);", head).unfollowed, [5], head);
+  }
+});
+
 test('spans() takes no other value for it or test, and asks nothing of one that is only looked at (#658)', () => {
   for (const [code, head = VITEST] of [
     ['rows.map((test) => use(test));\nfor (const it of rows) use(it);\n{\n  const test = 1;\n  use(test);\n}'],
     ['const o = { test: 1, it: 2 };\nuse(o.test, o);\nclass A { #it = 1; test() {} }'],
     ['type T = typeof it;\nfunction g(a: typeof test): void {}\ninterface I { it: T }'],
     ["if (it) f();\nconst on = typeof test === 'function';\nexport { it };"],
+    ['use(it ? 1 : 2);\nuse(it && 1);\nuse((it, 1));'],
     ['const { describe, beforeEach } = test;'],
     ['use(test);', "import test from './data.json';\n"],
     ['use(test);', 'const test = { a: 1 };\n'],
@@ -174,6 +207,11 @@ test('a call through another name that the runner places no test in is named by 
   const found = newTests([placed(text, 3, 'check')], spans('a.test.ts', text), NONE, text);
   assert.deepEqual(found.groups.map((g) => g.read), [true]);
   assert.deepEqual(said(found), ['the runner reports no test in the call at line 4']);
+});
+
+test('a call through another name is never read as skipped, with a skip on the call itself too (#658)', () => {
+  const r = read("const check = it;\ncheck.skip('a', f);\ncheck.skipIf(on)('b', f);\nit.skip('c', f);");
+  assert.deepEqual(r.tests.map((t) => [t.via === true, t.skip]), [[true, false], [true, false], [false, true]]);
 });
 
 test('a test skipped through another name stays one whose skip the step cannot read, inside describe.skip too (#658)', () => {
@@ -242,6 +280,37 @@ const found = (code, line, column) => {
   const text = MADE + code;
   return newTests([{ name: 'x', status: 'passed', line: FIRST + line - 1, column }], spans('a.test.ts', text), NONE, text);
 };
+// Inside a block, Vite 8 places a call through a name in parentheses at the first of them, and Vite 7 at the name. An
+// optional call and a call through a property have the name's place on both. Each place was recorded from real Vitest,
+// 5.0.3 on Vite 8 and 4.1.8 on Vite 7, and its line counts from the call's own.
+const IN_BLOCK = [
+  ["(it)('x', f);", [1, 1], [1, 2]],
+  ["(check)('x', f);", [1, 1], [1, 2]],
+  ["(check as any)('x', f);", [1, 1], [1, 2]],
+  ["((check))('x', f);", [1, 1], [1, 3]],
+  ["((check) as any)('x', f);", [1, 1], [1, 3]],
+  ["((check as any) as any)('x', f);", [1, 1], [1, 3]],
+  ["(check)!('x', f);", [1, 1], [1, 2]],
+  ["( check )('x', f);", [1, 1], [1, 3]],
+  ["(<any>check)('x', f);", [1, 1], [1, 7]],
+  ["(check as any)?.('x', f);", [1, 2], [1, 2]],
+  ["(\n  check as any\n)('x', f);", [1, 1], [2, 3]],
+  ["(v.it as any)('x', f);", [1, 4], [1, 4]],
+];
+test('a test belongs to a call through a name in parentheses inside a block, on Vite 8 and Vite 7 (#658)', () => {
+  const head = `${VITEST}${MODULE}describe('s', () => {\nconst check = it;\n`;
+  for (const [code, ...places] of IN_BLOCK) {
+    const text = `${head}${code}\n});\n`;
+    for (const [line, column] of places) {
+      const r = newTests([{ name: 'x', status: 'passed', line: 4 + line, column }], spans('a.test.ts', text), NONE, text);
+      assert.deepEqual([r.groups.map((g) => g.read), r.unreported.length], [[true], 0], code);
+    }
+  }
+  // The parenthesis is no place of a call through a property: Vitest gives none there.
+  const text = `${head}(v.it)('x', f);\n});\n`;
+  assert.equal(newTests([{ name: 'x', status: 'passed', line: 5, column: 1 }], spans('a.test.ts', text), NONE, text).groups[0].read, false);
+});
+
 for (const [vite, at] of [['8', 1], ['7', 2]]) {
   test(`a test belongs to its call at the place Vitest gives it in a TypeScript file, on Vite ${vite} (#658)`, () => {
     for (const row of PLACES) {
@@ -270,6 +339,13 @@ test('when the step does not follow the last part of a choice, a test placed the
     const r = found(code, 1, column);
     assert.deepEqual([r.groups.map((g) => g.read), r.unreported.some((c) => c.text === code.slice(0, -1))], [[false], true], code);
   }
+  // The `)` that ends the choice is the call's own, whatever its last part is: Vite 8 places the test there.
+  const own = found("(on ? it : other)('x', f);", 1, '(on ? it : other)'.length);
+  assert.deepEqual([own.groups.map((g) => g.read), own.unreported.length], [[true], 0]);
+  // A last part that is `it` or `test` of another file is followed as Vitest's own is.
+  const text = "import { test } from './fixtures';\n(on ? test : test.only)('x', f);";
+  const other = newTests([{ name: 'x', status: 'passed', line: 2, column: '(on ? test : test.o'.length }], spans('a.test.ts', text), NONE, text);
+  assert.deepEqual([other.groups.map((g) => g.read), other.unreported.length], [[true], 0]);
   // Nor is the end of its line a place of the call.
   const lines = '(on\n  ? it\n  : other\n)(\'outer\', f);';
   assert.deepEqual([found(lines, 3, '  : other'.length + 1)].map((n) => [n.groups[0].read, n.unreported.length]), [[false, 1]]);

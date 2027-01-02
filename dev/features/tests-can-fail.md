@@ -235,10 +235,12 @@ Nothing else ties it to a version, and §8 says how each of the three is held.
   two more points: the last character of what it calls, and the one after it. When it chooses what it calls, as
   `(on ? it : it.skip)(…)` does, its two are the end of the choice and the last link of its last part: that part's
   name, its property or its closing `)`. Both count only when the step follows that part as `it` or `test`; otherwise
-  only a `)` that ends the choice does. These are the places Vitest 5.0.3 gives on Vite 8 and Vitest 4.1.8 on Vite 7.
+  only a `)` that ends the choice does. A call through a name in parentheses, such as `(check as any)(…)`, has one more
+  point: the first of those parentheses. These are the places Vitest 5.0.3 gives on Vite 8 and Vitest 4.1.8 on Vite 7.
   Nothing between two points is one, so a place inside what an outer call calls is never that outer call's.
 - **The most text read of a test file** is 1,000,000 characters (#658). `spans()` gives `{ unreadable: reason }` for a
-  longer one, so no file holds the step up.
+  longer one, so no file holds the step up. A longer file that the pull request did not change but the step compares
+  (§3.5) is judged with no finding for its length, and its `expect` lines are not known.
 - **Other names for `it` and `test`** (#658). `spans()` also reads a call through a name the file gives one of them, and
   marks it `via`. `ci/checks/lib/test-names.mjs` follows the names, by the scopes of the language. It starts from a
   closed list of roots:
@@ -265,7 +267,7 @@ Nothing else ties it to a version, and §8 says how each of the three is held.
     key of the global object that is only written or deleted.
 
   A type-only import and a `declare` bind nothing. An `it` or `test` of another library or file is followed the same
-  way, but a property of it that Vitest does not have is not in `unfollowed`, since that library can hold more.
+  way, but a property of it that Vitest does not have is not in `unfollowed`.
 - `imports(path, text)` returns the paths a file imports or re-exports from, a type-only import left out, for §3.6.
 - A text holding a line break git does not count (a lone CR, U+2028 or U+2029) is `{ unreadable: reason }` to all
   four: V8 breaks a stack's lines there and git does not, so a crash's line would name another line (#632).
@@ -895,8 +897,9 @@ The fix is printed on its own `Fix:` line.
   with a date. `` For a file over the most text read (§2, #658): `` `{file}` was not read, so a test the run leaves out
   of it cannot be seen: it is over 1,000,000 characters, the most this step reads of a test file. `` Fix: `` Split it
   into smaller test files, or excuse the file in `ci/exceptions.yaml` with a date. `` For a use the step cannot follow (#658): `` `{file}` uses `it` or `test` in a way this step cannot
-  follow, at line {n}{ and {k} more}, so a test left out there cannot be seen. `` Fix: `` Call `it(...)` or `test(...)`
-  itself, or through a name or function of this file, or excuse the file in `ci/exceptions.yaml` with a date. `` A
+  follow, or reads a global by a computed key, at line {n}{ and {k} more}, so a test left out there cannot be seen. ``
+  Fix: `` Call `it(...)` or `test(...)` itself or through a name or function of this file, write the key as text, or
+  excuse the file in `ci/exceptions.yaml` with a date. `` A
   warning, for a test in no call §2 reads: `` `{file}` holds a test in no call this step reads, such as one that a
   function of another file makes. `` Fix: `` Write each test as `it(...)` or `test(...)` from `vitest`, or
   excuse the file in `ci/exceptions.yaml` with a date. ``
@@ -1688,12 +1691,14 @@ Then  each call is a test call marked via and not skip, and unfollowed is null
 And   a parameter, a loop's name, a property or a type called it or test, and a use that only asks about the value, give no test call and unfollowed null
 And   globalThis.fetch, v.vi.fn(), v.expect, and a key of the global object that is only written or deleted give unfollowed null
 And   a use in none of the forms, a key of the global object worked out as the file runs and read, and a describe.each table with it as a row each give the use's line in unfollowed
+And   a describe whose name is a function of the file gives unfollowed null, and a file's own it and test give the same answer in any order
 ```
 
 ```
 Given the places real Vitest gave 36 calls in a TypeScript file, recorded on Vite 8 and on Vite 7, it.each(rows)(…), it.runIf(true)(…) and a name chosen in the call among them
 When  newTests() reads each call with a test at its place
 Then  the test belongs to the call, and no call is unreported, on both
+And   inside a describe, a call through a name in parentheses holds its test at both places too: the first parenthesis on Vite 8, the name on Vite 7
 And   a test at a place inside what an outer call calls leaves the outer call unreported, and so does one in the last part of a choice the step does not follow
 ```
 
@@ -2116,7 +2121,8 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
   file is exit 2. AR-11: the Contract was read again. §7 says how a limit with a fraction is read.
 - 2027-01-02 · MODIFIED · Version 0.16 → 0.17 (D-041), on #658. §2 follows the other names a file gives `it` and `test`
   from a closed list of roots, through a closed list of forms, and names the uses it cannot follow. It gives the places
-  Vitest puts a test at in a TypeScript file, and the most text read of a test file. §3.5 reads a call through such a
+  Vitest puts a test at in a TypeScript file, a name in parentheses among them, and the most text read of a test file,
+  with what a longer file the pull request did not change gives. §3.5 reads a call through such a
   name as a test call; a base file whose report places a test in one relieves no call. §3.10, §4 and §5 make a use the
   step cannot follow, and a file too long to read, an `unreadable` finding, with its words. Acceptance and the Build map
   name these rules.

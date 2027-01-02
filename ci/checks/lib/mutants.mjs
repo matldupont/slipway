@@ -230,13 +230,18 @@ function pointsOf(call, text, isTest) {
 // The places a source map moves a call to, when its callee is no plain name or property. The parser's end of a callee
 // leaves out the parentheses around it, so the character after it is its own `)`, or the blank or line break before
 // that. Of a callee that chooses its name, the last part counts only when the step followed it as `it` or `test`: a
-// place in any other part can be another call's.
+// place in any other part can be another call's. A name in parentheses, (it as any)(…), can be placed at the first of
+// them too.
 const CHOICES = new Set(['ConditionalExpression', 'LogicalExpression', 'SequenceExpression']);
 const isPlainLink = (node) => node.type === 'Identifier' || (isMember(node) && !node.computed);
 function movedPoints(callee, text, isTest) {
   let at = callee;
-  while (WRAPPERS.has(at.type)) at = at.expression;
-  if (isPlainLink(at)) return [];
+  let open = at.extra?.parenStart;
+  while (WRAPPERS.has(at.type)) {
+    at = at.expression;
+    open ??= at.extra?.parenStart;
+  }
+  if (isPlainLink(at)) return at.type === 'Identifier' && open !== undefined ? [open] : [];
   if (!CHOICES.has(at.type)) return [at.end - 1, at.end];
   const { end } = at;
   while (CHOICES.has(at.type) || WRAPPERS.has(at.type)) at = at.alternate ?? at.right ?? at.expressions?.at(-1) ?? at.expression;
