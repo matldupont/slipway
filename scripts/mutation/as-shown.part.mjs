@@ -84,12 +84,13 @@ test('exceptions on the base with a line that cannot be read stop the run, by th
   stopped(p, onBase);
   // Mended on the default branch, the older branch stops in the same words until it holds that merge.
   p.git(['checkout', '-q', 'main']);
-  p.commit({ 'ci/exceptions.yaml': registry });
+  // A message of its own: git gives two equal commits of one second the same id, and the branch would hold the mend.
+  p.commit({ 'ci/exceptions.yaml': registry }, 'the mend on main');
   p.git(['checkout', '-q', 'work']);
   stopped(p, onBase);
   p.git(['merge', '-q', '--no-edit', 'main']);
   const merged = p.run();
-  assert.deepEqual([merged.status, merged.record.stopped], [0, null], 'the branch that holds the mend');
+  assert.deepEqual([merged.status, merged.record.stopped, merged.record.tests.map((x) => x.state)], [0, null, ['judged']], 'the branch that holds the mend');
   // The line's own text is a project's, so it is escaped.
   p.git(['checkout', '-q', 'main']);
   p.commit({ 'ci/exceptions.yaml': `${registry}    other: \u001b[31m\n` });
