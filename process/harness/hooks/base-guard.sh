@@ -38,8 +38,8 @@ set -f # the globs below are git's, never the shell's
 hook=$1
 p=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
 d=$p
-# Three things in .git can give a commit other parents, and git is told to read none of them: a replace ref, a graft
-# file (the one named here cannot exist) and the commit-graph file.
+# Git is told not to read a replace ref, a graft file (the one named here cannot exist) or the commit-graph file, each
+# of which can give a commit other parents. Whoever can write inside .git has other ways (D-060).
 g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.commitGraph=false -c core.quotepath=on "$@"; }
 # The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
 addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
