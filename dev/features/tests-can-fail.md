@@ -94,7 +94,7 @@ fixture form runs in the `meta` script on a green record, so W1 holds with no jo
 
 ## Fit
 
-Steps 1–5 are built (#630, #631, #632, #633, #634). Each line says what the build uses.
+Steps 1–8 are built (#630, #631, #632, #633, #634, #817, #847, #695). Each line says what the build uses.
 
 Reuses:
 - Built (#633): the verdict reports through `report()` in `ci/checks/lib/report.mjs`, with PC1's `expected.json` layout
@@ -1196,7 +1196,8 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   that touches its file fails with `left-out`. Rename the helper, or excuse the file with a date.
 - **A file whose places are not trusted is judged, but its left-out tests are not all seen.** A tagged template or a
   source map comment puts a file in this class: a test it skips is a warning, and only a changed call with no test in
-  it is named. The open findings on this class are in #658. #658 counts 18 open findings in all.
+  it is named. The open findings on this class are in #658.
+- **The other open findings on this step** are counted in #658 too.
 - **Runner calls keep the real `HOME`**, so files under it stay readable to the tests the step runs. The rest of
   the step's environment does not reach them (§3.4).
 - **The install and `ci/before-verify.sh` run with the full environment**, as your own install does. Only test runs
@@ -1205,7 +1206,15 @@ nothing else; a record of proof by hand whose output is made up, which the step 
   workspace it is tens of seconds of the budget. A pull request that changes nothing inside a package and none of
   the named root files of §3.5 pays none of it.
 - **The step does not know all that a pull request shows** (#695). It does not count a `diff` driver with a name.
-  Attributes set on the machine can change git's answer. A diff can be too large for GitHub to show.
+  Attributes set on the machine can change git's answer. A diff can be too large for GitHub to show. What GitHub's page
+  does with these two attributes is taken from GitHub's documentation, and was not checked on a pull request.
+- **One `package.json` marked as generated, or with its diff taken away, stops every pull request** (#695), one that
+  changes no test too. The run asks about each package's file before it can end early (§3.2). To take the attributes off
+  one file, add `pkgs/gen/package.json -linguist-generated diff` to `.gitattributes`, with the package's own path, after
+  the line that sets them.
+- **The pull request that mends the base's `ci/exceptions.yaml` is red too** (§3.7). Merging it is the owner's.
+- **Two other lists are read by the same reader, with the same rules** (#695): `process/lesson-reviews.yaml` and
+  `.slipway/overrides.yaml`.
 
 ## Acceptance
 
@@ -1816,9 +1825,9 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
    `ci/fixtures/mt1-green` among them; and "Out of time" in `BOOTSTRAP.md`. The order of a run stays, and the same test files
    are compared. Comparing fewer was built after it and dropped (D-057).
 8. **The files that decide what is judged** (#695) — `ci/mutation.mjs`, `ci/checks/lib/mutation-git.mjs`,
-   `ci/checks/lib/yaml-list.mjs`, `ci/checks/lib/tests-by-hand.mjs` and `ci/checks/meta/mt1-tests-can-fail.mjs`. Its
-   tests are in `scripts/mutation/as-shown.part.mjs`, `scripts/mutation/by-hand-base.part.mjs` and
-   `scripts/yaml-list.test.mjs`.
+   `ci/checks/lib/yaml-list.mjs`, `ci/checks/lib/tests-by-hand.mjs`, `ci/checks/meta/mt1-tests-can-fail.mjs` and one
+   message in `scripts/adopt.mjs`. Its tests are in `scripts/mutation/as-shown.part.mjs`,
+   `scripts/mutation/by-hand-base.part.mjs`, `scripts/yaml-list.test.mjs` and `scripts/sync.test.mjs`.
 
 ## Out of scope
 
@@ -1840,7 +1849,7 @@ owner's yes (`ci/**`, package scripts, skills) and says so under `## Gate change
 
 ## Open questions
 
-None. Step 0 and #439 answered both of 0.3's: the time was measured on the machine that now runs the step,
+#658. Step 0 and #439 answered both of 0.3's: the time was measured on the machine that now runs the step,
 and the owner set the budget, the limit, the caps and the not-judged share from it (D-037, amended
 2026-11-02).
 
@@ -1907,5 +1916,5 @@ and the owner set the budget, the limit, the caps and the not-judged share from 
 - 2027-01-02 · MODIFIED · Version 0.14 → 0.15 (D-041), on #695. §3.3 stops the run when git says that an attribute
   takes away the diff of a file that decides what is judged, or marks it as generated. It names the characters the list reader refuses. §3.4 holds
   `pnpm-workspace.yaml` and each `package.json` to the commit's text. §3.7 stops on a `ci/exceptions.yaml` that is not a
-  plain file. The Threat model says so. Known limitations no longer list the 3 security findings of #695. #658 counts
-  18 open findings in all. Acceptance, Verify and the Build map name these stops.
+  plain file. The Threat model says so. Known limitations no longer list the 3 security findings of #695, and
+  name #658 for the open ones. Acceptance, Verify and the Build map name these stops.
