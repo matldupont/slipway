@@ -158,8 +158,8 @@ It does not defend files outside the repository, or the hooks themselves (the ba
 ## Known limitations
 
 - An import by a home (`~/`) or absolute path is not followed, even when it leads back into the repository.
-- The base guard and the harness's edit prompts count no imported file. The guard counts no prose named by a rule
-  of its own, `CLAUDE.md` included, and the edit prompts are fixed paths.
+- The base guard and the harness's edit prompts count no imported file. The guard skips a rule that ends in
+  `.md`, `CLAUDE.md` included, and counts a document under another listed folder. The edit prompts are fixed paths.
 - Files under `.claude/` (commands, rules, skills) are owner-only, but what they import is not counted. This reopens
   when Claude Code is shown to load `@` imports from one of them without anyone invoking it.
 - It counts more than Claude Code imports: a code span, a root-relative reading, a loose reading. An over-count holds a

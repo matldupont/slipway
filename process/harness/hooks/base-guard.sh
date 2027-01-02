@@ -144,9 +144,9 @@ held() {
 stuck() {
   why="$1 or ran past its time limit, so the gate files could not be compared with the base pinned for this session"
   [ "$hook" = trust-gates ] && fail "$why"
-  see='Running git --no-optional-locks status in this folder can show why (stop it if it does not end)'
+  see="Running git diff --raw $base, then git --no-optional-locks status, in the folder this session started in can show why (stop either if it does not end)"
   note="${note:+$note }base-guard: $why. $see."
-  held "$why. Tell the owner. $see: a damaged index, a broken submodule, a filter tool missing from the PATH of the hook, or an ignore or attributes rule that git cannot finish matching. If git then says index.lock exists and no git is running here, the time limit left that file, and it can be deleted. The hooks run again at the next stop once git can answer"
+  held "$why. Tell the owner. $see: a damaged index, a broken submodule, a commit this clone does not hold in full, a filter tool missing from the PATH of the hook, or an ignore or attributes rule that git cannot finish matching. If git then says index.lock exists and no git is running here, the time limit left that file: once the cause is fixed, it can be deleted. The hooks run again at the next stop once git can answer"
 }
 
 # The session's tree (#481), used or nothing runs: missing, a link, not one absolute line, or a folder that is neither
@@ -182,7 +182,7 @@ run() {
   exit 0
 }
 
-# The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
+# The gate paths as pathspecs, from the base's settings; a rule that starts with / or ~ is skipped. A listing
 # against a later commit adds that commit's own, and one with none to read is no listing. Each quote ends a line here, so
 # a rule is read wherever it stands on its own, and a byte that is not text ends nothing (#894).
 paths() {

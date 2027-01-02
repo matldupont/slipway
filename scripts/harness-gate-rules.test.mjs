@@ -57,9 +57,15 @@ test('a path that holds a bracket is read whole, and a byte that is not text cos
   assert.deepEqual(got.slice(1), rules(text).slice(1));
 });
 
-test('every git call that matches ignore or attributes rules goes through the limit', () => {
-  const calls = GUARD.split('\n').filter((l) => !/^\s*#/.test(l)).flatMap((l) => [...l.matchAll(/\b(g|lim|git -C "[^"]*") (?:-\S+ (?:\S+=\S+ )?)*(diff|status|ls-files -o)\b/g)]);
-  assert.deepEqual(calls.map((m) => `${m[1]} ${m[2]}`), ['lim diff', 'lim ls-files -o', 'lim diff', 'lim status']);
+// The git commands that read no ignore or attributes rule, in the form the guard uses them: any other needs the limit.
+const FREE = /^(cat-file|config|ls-remote|ls-tree|ls-files -c|merge-base|rev-list|rev-parse|hash-object --no-filters)\b|^(remote set-head|has to quote)/; // the last two are words in a message
+test('every git call that matches ignore or attributes rules goes through the limit of 10 seconds', () => {
+  const code = GUARD.replace(/\\\n\s*/g, ' ').split('\n').filter((l) => !/^\s*(#|see=|held "\$why|lost=)/.test(l)).join('\n').replace(/'git [^']*'/g, '');
+  const calls = [...code.matchAll(/(?<![\w$./-])(g|git|lim) +((?:(?:-[cC] +("[^"]*"|\S+)|--[\w-]+(?:=\S+)?|-[^cC\s]\S*) +)*)(\w[^|;)&\n]*)/g)].map((m) => [m[1], m[4]]);
+  assert.ok(calls.filter(([by]) => by !== 'lim').length > 15, 'the calls are not where this test reads them');
+  assert.deepEqual(calls.filter(([by, c]) => by !== 'lim' && !FREE.test(c)), []);
+  assert.deepEqual(calls.filter(([by]) => by === 'lim').map(([, c]) => c.split(' ')[0]), ['diff', 'ls-files', 'diff', 'status']);
+  assert.match(GUARD, /^cpu=10$/m);
 });
 
 test('a gate rule with a space in its path, or beside another on its line, stops the hooks when its file changes', () => {
@@ -116,7 +122,7 @@ for (const [name, file, body, edited] of [
     assert.equal(out.decision, 'block');
     assert.match(out.reason, /^stop-verify did not run: git (diff|ls-files) failed or ran past its time limit, .* Tell the owner\. /);
     assert.match(out.systemMessage, /^base-guard: git (diff|ls-files) failed or ran past its time limit, /);
-    for (const said of [out.reason, out.systemMessage]) assert.match(said, /stop it if it does not end/);
+    for (const said of [out.reason, out.systemMessage]) assert.match(said, /stop either if it does not end/);
     assert.doesNotMatch(JSON.stringify(out), /trust gates/, 'the message offers a yes that cannot be recorded');
   });
 }
@@ -127,6 +133,8 @@ test('a git failure holds the session too: each hook that can speak says why, no
   const good = readFileSync(index);
   writeFileSync(index, 'not an index');
   const stop = bounded('stop-verify.sh').out;
+  for (const said of [stop.reason, stop.systemMessage]) assert.match(said, new RegExp(`git diff --raw ${head()}, then git --no-optional-locks status, in the folder this session started in`));
+  assert.match(stop.reason, /index\.lock exists and no git is running here, .* once the cause is fixed, it can be deleted/);
   assert.equal(stop.decision, 'block');
   assert.match(stop.reason, /git diff failed or ran past its time limit/);
   assert.equal(run('stop-verify.sh', '{"stop_hook_active":true}').out, '', 'a second block in one stop');
@@ -134,7 +142,7 @@ test('a git failure holds the session too: each hook that can speak says why, no
   assert.match(begun.systemMessage, /^base-guard: git diff failed/);
   assert.match(begun.hookSpecificOutput.additionalContext, /^session-state did not run: git diff failed/);
   for (const h of ['intake-reminder.sh', 'lessons-first.sh', 'absence-search.sh']) assert.deepEqual(bounded(h).out, {}, `${h} spoke`);
-  assert.match(bounded(TRUST, say('trust gates')).out.systemMessage, /so no yes was recorded\.$/);
+  assert.match(bounded(TRUST, say('trust gates')).out.systemMessage, /^base-guard: git diff failed [^.]* for this session, so no yes was recorded\.$/);
   assert.ok(!existsSync(join(STATE, SID, 'yes')), 'a yes was written');
   writeFileSync(index, good);
   allRun('git answers again');
