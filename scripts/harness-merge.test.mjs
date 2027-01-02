@@ -261,7 +261,18 @@ test('#734: a gate path main added after the pin counts against main\'s commits'
   });
 });
 
-test('#734: a file named HEAD, or a graft file, does not change which commit is believed', () => {
+// Git's commit-graph file, written and then changed to give commit `c` the parent `to`. Inert: no commit changes.
+const misgraph = (c, to) => {
+  git('-C', work, 'commit-graph', 'write', '--reachable');
+  const f = join(work, '.git/objects/info/commit-graph'), b = readFileSync(f);
+  const chunk = (name) => Number(b.readBigUInt64BE(b.indexOf(name) + 4));
+  const nth = (x) => (b.indexOf(Buffer.from(x, 'hex'), chunk('OIDL')) - chunk('OIDL')) / 20;
+  b.writeUInt32BE(nth(to), chunk('CDAT') + nth(c) * 36 + 20);
+  rmSync(f);
+  writeFileSync(f, b);
+  return f;
+};
+test('#734: a file named HEAD, a graft file or the commit-graph file does not change which commit is believed', () => {
   main([{ ...VERIFY, HEAD: 'inert\n' }, PKG], (H, O) => {
     at(H);
     allRun('a file named HEAD');
@@ -273,6 +284,13 @@ test('#734: a file named HEAD, or a graft file, does not change which commit is 
       held('a commit that is not main\'s', /Gate files: ci\/verify\.mjs \./);
     } finally {
       rmSync(grafts, { force: true });
+    }
+    const graph = misgraph(O, own);
+    try {
+      assert.equal(git('-C', work, 'rev-list', '--first-parent', O).split('\n')[1], own, 'the fixture changed no parent');
+      held('a commit the commit-graph file calls main\'s', /Gate files: ci\/verify\.mjs \./);
+    } finally {
+      rmSync(graph, { force: true });
     }
   });
 });

@@ -137,7 +137,8 @@ session that moves into a worktree after it starts keeps the tree it started in;
 new one. Git is called with `--no-replace-objects`, so a replace ref cannot swap the
 pinned guard. The guard runs the working tree's hook only when no gate file counts as changed: every one is the pin's,
 or every one matches one commit of the default branch (below). Gate files
-are the paths the base's own `Edit(...)` ask rules list (above) but its owner-only prose and sync tooling (#163),
+are the paths the base's own `Edit(...)` ask rules list (above), and for a later commit that commit's own too
+(D-060), but not the owner-only prose and sync tooling (#163),
 every `package.json`, everything under a `.claude` folder but its skills (#173, below), a skill folder that is a
 plugin (#373, below), `.gitmodules`
 and `.gitattributes`, matched ignoring case, documents included, and each gate folder itself (`node_modules`,
@@ -181,7 +182,8 @@ gate file always counts.
 
 The guard believes the second and third only when the pin is their ancestor. The remote's address must also be the one
 SessionStart pinned beside the base, as `git ls-remote --get-url origin` gives it. It is kept as a hash, in `url`, so a
-token in the address is never copied. Neither check makes a network call. Some states leave only the pin: no
+token in the address is never copied. Neither check makes a network call. Git is told not to read a replace ref, a graft
+file or the commit-graph file, each of which can give a commit other parents. Some states leave only the pin: no
 `origin/HEAD`, a commit the pin does not lead to, another address, or a condition git cannot answer. So does a session
 that pinned no address, one started before its project's guard kept one.
 
@@ -197,8 +199,8 @@ pinned guard as `trust-gates`, which runs no working-tree script. It writes the 
 files to `~/.claude/slipway/sessions/<session id>/yes` and tells the owner which files it covers. The fingerprint
 is the pin, then each changed gate file's name, kind (file, executable, deleted) and content hash; file names are
 read as paths on disk and hashed by git as paths, never as pathspecs or options. While the checkout's fingerprint
-is the recorded one, every hook runs again in that session; any further change to a gate file, a new session, or
-another session needs a new yes. No hook, script or flag writes the record but that path, and it refuses a
+is the recorded one, every hook runs again in that session. A later change to a gate file, a new session or
+another session can need a new yes. No hook, script or flag writes the record but that path, and it refuses a
 subagent's prompt, another event, and a message that only contains the phrase (a pasted issue, a relayed message).
 A yes never covers a name git has to quote, a symlink, a submodule link, or a folder where a gate file goes: none
 has content a hash can pin, so those keep the hooks off until they are merged, and after the owner's yes the agent

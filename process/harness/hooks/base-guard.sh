@@ -15,7 +15,7 @@
 # Gate files: the base's own ask-level edit globs (settings.json, #133) but its owner-only prose and tooling, every
 # package.json, everything under a .claude folder but its skills (#173), a skill folder that is a plugin (#373),
 # .gitmodules and .gitattributes, matched ignoring case, and each gate folder itself (`node_modules`, `.claude`), so
-# a link in its place counts (#148).
+# a link in its place counts (#148). A comparison with a later commit adds that commit's own globs (D-060).
 # A changed or untracked name git has to quote (non-ASCII, a quote, a control character) counts too: a Mac disk
 # may open `node_moduleſ` as `node_modules`. So does a symlink or a submodule link added, removed or changed at
 # any path: the folder it stands for may hold gate files no pattern can name.
@@ -38,8 +38,9 @@ set -f # the globs below are git's, never the shell's
 hook=$1
 p=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}
 d=$p
-# A commit's parents are read from the commit: no replace ref, and a graft file that cannot exist, so git reads none.
-g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.quotepath=on "$@"; }
+# Three things in .git can give a commit other parents, and git is told to read none of them: a replace ref, a graft
+# file (the one named here cannot exist) and the commit-graph file.
+g() { GIT_GRAFT_FILE=/dev/null/none git -C "$d" --no-replace-objects -c core.commitGraph=false -c core.quotepath=on "$@"; }
 # The remote's address as a hash (D-060), so a token in it is never copied out of .git/config; empty with no remote.
 addr() { a=$(g config --get remote.origin.url >/dev/null && g ls-remote --get-url origin 2>/dev/null) && printf '%s' "$a" | g hash-object --no-filters --stdin; }
 # A folder's top and its repository's common dir, as absolute paths git has resolved; empty when git cannot say. A git
@@ -308,7 +309,7 @@ if [ "$hook" = trust-gates ]; then
   # A new file each time, never written through a link put where the record goes.
   (umask 077 && rm -f "$state/yes" && set -C && printf '%s\n' "$fp" >"$state/yes") 2>/dev/null || fail 'the yes could not be written'
   n=$(printf '%s\n' "$changed" | sed -n '$=')
-  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. They were compared with %s. The hooks run again in this session. A later change to a gate file can need a new yes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files that differ from %s (%s). The hooks run again in this session; any further change to a gate file needs a new yes."}}\n' "$n" "$(names "$changed")" "$from" "$from" "$(names "$changed")"
+  printf '{"systemMessage":"base-guard: your yes is recorded for %s gate file(s): %s. They were compared with %s. The hooks run again in this session. A later change to a gate file can need a new yes.","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"base-guard: the owner said yes to the gate files that differ from %s (%s). The hooks run again in this session; a later change to a gate file can need a new yes."}}\n' "$n" "$(names "$changed")" "$from" "$from" "$(names "$changed")"
   exit 0
 fi
 
