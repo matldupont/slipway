@@ -25,6 +25,8 @@
 //   <folder>#decision/folder                exit 1: a planning folder that is a link, under one or not a folder, so the
 //                                           decisions that read it are not checked
 //                                           (these five are D-064; status lists each from the same readers)
+//   decisions.md#decision/starts/<id>       a Starts: line that cannot be read, so it starts no test milestone: a warning,
+//                                           never red (K1 names it on the milestone it should start, #503)
 //   info line                               never red: the decisions that say when they reopen or close in prose only, and those
 //                                           waiting on an issue status cannot see, by id and nothing else (build step 4)
 //   broken                                  exit 2: no decisions.md, or one that is not a regular file. A project is
@@ -120,6 +122,13 @@ if (record.strays.length) {
     detail: `${n > 1 ? 'Lines' : 'Line'} ${record.strays.slice(0, 20).join(', ')}${n > 20 ? ` and ${n - 20} more` : ''} of decisions.md ${n > 1 ? 'hold conditions' : 'holds a condition'} under no decision heading that can be read.`,
     fix: "Move each one under its decision's heading, or correct the id or the fence that cut that heading off.",
   });
+}
+
+// A malformed Starts: line is not a condition, so the lines above never name it (#503). A warning: K1 holds the milestone.
+for (const e of record.entries) {
+  for (const s of e.starts.filter((x) => x.malformed)) {
+    warnings.push({ where: `decisions.md#decision/starts/${e.id}`, detail: `A decision has a Starts: line (line ${s.line}) that cannot be read, so it starts no test milestone.`, fix: 'Write it as `Starts: M<n> · RISK-n`, alone on its line, when the owner started one.' });
+  }
 }
 
 // The two counts /close-milestone's retro reads, ids only: a prose condition nothing reads, and an issue closed by hand.

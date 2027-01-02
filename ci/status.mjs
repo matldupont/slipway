@@ -335,8 +335,13 @@ const riskBlocks = pastSkeletonUnderway.length
 const milestoneRef = (m, fallback) => (MID.test(String(m.id)) ? m.id : fallback);
 // Said beside the risk-test thing when a milestone past the skeleton is underway with a risk untested: which one, and the way out
 // (D-047). Its `It blocks` words are riskBlockedWords, which the form adds; a milestone id is printed only in the shape the skills accept.
+// A test milestone frees only itself (#529): an active one can take the risk, and no test milestone frees the others.
+const testers = pastSkeletonUnderway.filter((m) => m.status === 'active' && m.kind === 'test');
+const others = pastSkeletonUnderway.filter((m) => !testers.includes(m));
+const onlyItself = others.length ? ` A \`kind: test\` milestone frees only itself, so running the test in one does not free ${idList(others, MID, 'a milestone')} (D-047).` : '';
+const canTake = testers.length ? ` The owner can name the untested risk on the tests: and Starts: lines of ${idList(testers, MID, 'the test milestone')} (D-047), which frees no other milestone.` : '';
 const riskUnderway = pastSkeletonUnderway.length
-  ? ` ${idList(pastSkeletonUnderway, MID, 'A milestone')} ${pastSkeletonUnderway.length > 1 ? 'are' : 'is'} underway with it untested, so the checks stay red until it has a result${pastSkeletonUnderway.some((m) => m.status === 'active') ? ', or until its test runs in a \`kind: test\` milestone (the owner\'s call, D-047)' : ''}.`
+  ? ` ${idList(pastSkeletonUnderway, MID, 'A milestone')} ${pastSkeletonUnderway.length > 1 ? 'are' : 'is'} underway with it untested, so the checks stay red until it has a result.${canTake}${onlyItself}`
   : '';
 // An existential risk (any category, so K1's value gate may not cover it) whose test the PRD schedules after the first
 // milestone past the skeleton starts, or at no milestone at all. The reader is lib/first-bet.mjs, which K1 fails one from
@@ -735,7 +740,7 @@ const owed = [
   ...(prdStatus === 'draft' && prdReviews.length && (cur || ms.some((m) => m.status === 'closed')) ? [owe('prd-approve', {}, `Resolve the review's findings in docs/PRD.md, then set Status: approved. PRD ${prdAt('', '')} is reviewed (${prdReviews.map(named).join(', ')}) and still a draft.`)] : []),
   ...(!bootstrapped && !step0 ? [owe('agent-rows', milestones.some((m) => m.fm?.status === 'active' || m.fm?.status === 'closed') ? { words: RED } : {}, `Fill each unfilled AGENT.md row: ${placeholders.join(', ')}. The skills read them${placeholders.includes('Timezone') ? ', and Timezone also sets when a deadline day ends' : ''}.`)] : []),
   ...risksOwed,
-  ...(riskNamed ? [owe('build-ahead', {}, `To build ahead of the risk (${riskNamed}), record a decision with the cost if wrong and what reopens it, and put its id in the risk's Result; or run its test in a \`kind: test\` milestone (the owner's call, D-047).`)] : []),
+  ...(riskNamed ? [owe('build-ahead', {}, `To build ahead of the risk (${riskNamed}), record a decision with the cost if wrong and what reopens it, and put its id in the risk's Result${pastSkeletonUnderway.length ? `.${onlyItself}` : "; or run its test in a \`kind: test\` milestone (the owner's call, D-047)."}`)] : []),
   ...((riskNamed || (cur && untestedValue.length)) && untracked.length ? [owe('risk-tracker', {}, 'File the issue that runs each untested value risk, and name it in the Tracker column of docs/product/FRAME.md.')] : []),
   ...skeletonOwed,
   ...registerLines,

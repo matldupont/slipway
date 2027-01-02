@@ -38,7 +38,7 @@
     "M1.17#risk/test-target": "PD-4 is not marked decided or accepted",
     "M1.18#risk/test-target": "RISK-4 is not on the Starts: line",
     "M1.19#risk/test-target": "PD-5 is not marked decided or accepted",
-    "M1.20#risk/test-target": "PD-1 has no \"Starts: M1.20 · RISK-n\" line",
+    "M1.20#risk/test-target": "PD-1's Starts: line on decisions.md line 9 is malformed",
     "M1.21#risk/test-target": "it names no decision",
     "M1.22#risk/test-target": "PD-6's Starts: line for M1.22 (decisions.md line",
     "M1.23#risk/test-target": "PD-7's Starts: line for M1.23 (decisions.md line"

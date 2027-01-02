@@ -429,3 +429,13 @@ test("slipway's own record: §10's Amends lines are in place, and status owes no
   const later = r.owed().filter((o) => o.id !== 'D-044');
   assert.deepEqual(later.map((o) => [o.id, o.feature, o.docs]), [['D-052', 16, ['dev/features/plain-language.md']], ['D-053', 16, ['dev/features/plain-language.md']]]);
 });
+
+// #503: a malformed Starts: line is named by K1 as malformed and warned by DC1 as unreadable, on one fixture. Never red in DC1.
+test('a malformed Starts: line is named by K1 as malformed and by DC1 as unreadable', () => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'ci');
+  const run = (check) => spawnSync(process.execPath, [join(dir, 'checks', 'meta', check), join(dir, 'fixtures', 'known-bad', 'k1', 'test-bad-target')], { encoding: 'utf8' });
+  const flat = (s) => s.replace(/\s+/g, ' ');
+  assert.match(flat(run('k1-frame.mjs').stdout), /M1\.20#risk\/test-target: .*PD-1's Starts: line on decisions\.md line 9 is malformed/);
+  assert.match(flat(run('dc1-decisions.mjs').stdout), /decision\/starts\/PD-1: A decision has a Starts: line \(line 9\) that cannot be read/);
+});
+

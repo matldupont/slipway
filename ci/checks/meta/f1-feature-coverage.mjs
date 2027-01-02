@@ -12,8 +12,8 @@
 //   contents/unknown/<F-n>  a milestone cites an F-ID that PRD §5 does not define
 //   docs/PRD.md#placeholder/present  a line of the PRD still holds a template placeholder (`<…>`), a
 //                           TBD or an open [NEEDS CLARIFICATION] (lib/markdown.mjs, the reader K1 uses)
-//   docs/PRD.md#comment/unclosed     a `<!--` no `-->` closes, wherever it sits: the comment reader skips the rest
-//                           of the PRD, so it is a finding, never a skip (the owner, D-052)
+//   docs/PRD.md#comment/unclosed     a `<!--` no `-->` closes, wherever it sits, one in code included: GitHub hides
+//                           the rest of the PRD after it, and F1 still reads it. A finding (the owner, D-052)
 //
 // Runs once the PRD has left draft. Draft is `Status: draft`, case ignored, or no `Status:` line;
 // every other value is past draft: `approved`, the one /kickoff and status ask for, and `review` or any
@@ -55,7 +55,7 @@ const scheduled = new Set();
 
 if (status !== 'draft') {
   const unclosed = unclosedComment(prd);
-  if (unclosed) findings.push({ where: 'docs/PRD.md#comment/unclosed', detail: `Line ${unclosed} of docs/PRD.md holds a <!-- that no --> closes, so every reader that skips comments skips the rest of the PRD.`, fix: 'Remove that comment, or add the --> that closes it.' });
+  if (unclosed) findings.push({ where: 'docs/PRD.md#comment/unclosed', detail: `Line ${unclosed} of docs/PRD.md holds a <!-- that no --> closes. GitHub hides the rest of the PRD after it, and F1 still reads it. A <!-- in code counts too, though GitHub shows it.`, fix: 'Remove that comment, or add the --> that closes it.' });
   const open = placeholderLines(placeholderText(prd));
   if (open.length) findings.push({ where: 'docs/PRD.md#placeholder/present', detail: `Line${open.length > 1 ? 's' : ''} ${open.join(', ')} of docs/PRD.md still hold${open.length > 1 ? '' : 's'} a placeholder or [NEEDS CLARIFICATION], and its Status is past draft.`, fix: 'Answer or park each one with /clarify.' });
   for (const { file, md, fm } of milestones) {
