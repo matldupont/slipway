@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { TRUST, T, SID, origin, work, git, put, run, BASE, start, unpin, clean, say, commit, pinTo, id, allRun, held, head, fetched, save, at, merge, merged, main, short, RULES, withPaths } from './harness-fixture.mjs';
+import { TRUST, T, SID, origin, work, git, put, run, BASE, start, unpin, clean, say, commit, pinTo, id, allRun, held, head, fetched, save, at, merge, merged, main, short } from './harness-fixture.mjs';
 
 const RELIEF = /In this one the hooks also run once every gate file matches one commit/;
 const VERIFY = { 'ci/verify.mjs': '// reviewed on main\n' };
@@ -85,7 +85,8 @@ test('#728: a link or a name git quotes that the merge brought, matching origin/
   const quoted = { onMain: () => put('docs/café.md', '# on main\n'), paths: ['docs'] };
   merged(() => allRun('a quoted name that matches origin/HEAD held the hooks'), quoted);
   clean();
-  put('ci/mine.mjs', '// the session\'s own gate file\n'), trust();
+  put('ci/mine.mjs', '// the session\'s own gate file\n');
+  run(TRUST, say('trust gates'));
   merged(() => allRun('a quoted name that matches origin/HEAD undid a yes'), quoted);
 });
 
@@ -245,11 +246,18 @@ test('#734: a shallow clone is believed only as far back as git can follow', () 
 });
 
 test('#734: a gate path main added after the pin counts against main\'s commits', () => {
-  main([{ [RULES]: withPaths('**/tools/**') }, VERIFY], (H) => {
+  const settings = readFileSync(join(work, 'process/harness/settings.json'), 'utf8');
+  const added = settings.replace(/^( *)"Edit\(/m, '$1"Edit(**/tools/**)",\n$1"Edit(');
+  assert.notEqual(added, settings);
+  main([{ 'process/harness/settings.json': added }, VERIFY], (H) => {
     at(H);
     allRun('the commit that added the path');
     put('tools/build.mjs', '// the session\'s own\n');
     held('a file on the new gate path', /Gate files: tools\/build\.mjs \./);
+  });
+  main([{ 'process/harness/settings.json': '{}\n' }], (H) => {
+    at(H);
+    held('a commit with no gate paths to read');
   });
 });
 
@@ -267,34 +275,4 @@ test('#734: a file named HEAD, or a graft file, does not change which commit is 
       rmSync(grafts, { force: true });
     }
   });
-});
-
-test('#734: a yes over a new gate path guards that path too, whether the session or main added it', () => {
-  main([{ [RULES]: withPaths('**/tools/**') }, VERIFY], (H) => {
-    at(BASE);
-    put(RULES, withPaths('**/tools/**'));
-    trust();
-    for (const [why, c] of [['the session\'s path', BASE], ['main\'s path', H]]) {
-      if (c === H) at(H, 'worker', '-f');
-      rmSync(join(work, 'tools'), { recursive: true, force: true });
-      allRun(`${why}: after the yes`);
-      put('tools/build.mjs', '// the session\'s own\n');
-      held(why, /tools\/build\.mjs/);
-    }
-  });
-});
-
-test('#734: gate paths that cannot be read hold the hooks, and no yes covers them', () => {
-  const many = withPaths(...Array.from({ length: 501 }, (_, i) => `x${i}`));
-  for (const [why, text] of Object.entries({ none: '{}\n', outside: withPaths('../x'), 'two words': withPaths('a /etc/x'), many })) {
-    clean();
-    put(RULES, text);
-    assert.match(held(why, /Gate files: process\/harness\/settings\.json \./), /lists gate paths that cannot be read/);
-    assert.match(trust().systemMessage, /cannot be read; correct that file first, so no yes was recorded/);
-    main([{ [RULES]: text }], (H) => {
-      at(H, 'worker', '-f');
-      if (text === many) allRun('main\'s own, which git can read');
-      else held(`${why}, on main too`);
-    });
-  }
 });

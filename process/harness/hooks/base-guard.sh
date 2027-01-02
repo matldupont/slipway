@@ -166,15 +166,14 @@ run() {
 
 # The gate paths as pathspecs, from the base's settings; a rule outside the repository (/tmp, ~/) is skipped. A listing
 # against a later commit adds that commit's own, and one with none to read is no listing.
-edits() { sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p'; }
-paths() { g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | edits; }
-pin=$(paths "$base") unread=
-[ -n "$pin" ] || fail 'no gate paths in the pinned process/harness/settings.json'
+paths() { g cat-file blob "$1:process/harness/settings.json" 2>/dev/null | sed -n 's/^[[:space:]]*"Edit(\([^/~][^)]*\))",\{0,1\}[[:space:]]*$/\1/p'; }
+globs=$(paths "$base") own=$globs
+[ -n "$globs" ] || fail 'no gate paths in the pinned process/harness/settings.json'
 # The listing, against the commit $1 (D-060 runs it up to three times): the changed gate files in `changed`, the links among them in
 # `links`, the names git has to quote in `odd`, and every untracked file in `others`.
 list() {
-against=$1 globs=$own
-[ "$against" = "$base" ] || { more=$(paths "$against") && [ -n "$more" ] && globs=$own$nl$more; } || { $lf 'no gate paths to read'; return 1; }
+against=$1
+[ "$against" = "$base" ] || { globs=$(paths "$against") && [ -n "$globs" ] && globs=$own$nl$globs; } || { $lf 'no gate paths to read'; return 1; }
 set --
 for glob in $globs '**/package.json' '**/.gitmodules' '**/.gitattributes'; do
   # Owner-only but not gate code (#163): prose (.md) and slipway's own sync tooling. The base's `**/.claude/**` rule is
@@ -227,8 +226,7 @@ odd=$(printf '%s\n%s\n' "$all" "$others" | grep '^"' | sort -u)
 # folder or a nested repository where a file goes.
 sign() {
 never= fp= kinds=
-if [ -n "$unread" ]; then never=$unread
-elif [ -n "$odd" ]; then never='a name git has to quote'
+if [ -n "$odd" ]; then never='a name git has to quote'
 elif [ -n "$links" ]; then never='a symlink or a submodule link'
 else
   kinds=$(printf '%s\n' "$changed" | while IFS= read -r n; do
@@ -270,18 +268,7 @@ settle() {
 # The listing a block reports and a yes records: the last one kept.
 keep() { c1=$changed l1=$links o1=$odd from=$1; }
 
-# Every listing counts the gate paths in the checkout's own settings too, so a yes over a new one guards it. They only
-# add to the pin's. When they cannot be read (none there, over 500, or one git refuses) no yes covers that file.
-bad='process/harness/settings.json lists gate paths that cannot be read' own=$pin lf=:
-mine=$d/process/harness/settings.json
-if [ -f "$mine" ] && [ ! -L "$mine" ]; then
-  more=$(edits <"$mine") && [ -n "$more" ] && [ "$(printf '%s\n' "$more" | wc -w)" -le 500 ] || unread=$bad more=$pin
-  [ "$more" = "$pin" ] || own=$pin$nl$more
-fi
-if [ "$own" = "$pin" ] || ! list "$base" 2>/dev/null; then
-  [ "$own" = "$pin" ] || unread=$bad
-  own=$pin lf=fail; list "$base"
-fi
+lf=fail; list "$base"
 settle 'the base pinned for this session'; keep 'the base pinned for this session'
 # D-060 (#728, #734): the default branch's own commits were reviewed and merged. When the pin leads to the commit O the
 # local origin/HEAD names, and the remote's address is the one SessionStart pinned (no network call), the listing runs
@@ -299,11 +286,11 @@ if [ -n "$O" ] && [ "$O" != "$base" ]; then
     [ -z "$on" ] || M=$(g rev-parse -q --verify "$on^1^{commit}")
     [ -n "$M" ] && g merge-base --is-ancestor "$base" "$M" 2>/dev/null || M=
   fi
-  if [ -n "$M" ] && [ "$M" != "$base" ] && list "$M" 2>/dev/null; then
+  if [ -n "$M" ] && [ "$M" != "$base" ] && list "$M"; then
     w="commit $(g rev-parse --short "$M"), the newest on the default branch that this checkout contains"
     settle "$w"; keep "$w"
   fi
-  [ "$M" != "$O" ] && list "$O" 2>/dev/null && settle "commit $(g rev-parse --short "$O"), which origin/HEAD names"
+  [ "$M" != "$O" ] && list "$O" && settle "commit $(g rev-parse --short "$O"), which origin/HEAD names"
 fi
 changed=$c1 links=$l1 odd=$o1; sign
 
@@ -316,7 +303,6 @@ names() {
 }
 
 if [ "$hook" = trust-gates ]; then
-  [ -z "$unread" ] || fail "$unread; correct that file first"
   [ -z "$never" ] || fail "a yes cannot cover $never ($(names "$(printf '%s\n%s\n' "$changed" "$odd" | sed '/^$/d')")): those keep the hooks off until they are merged"
   [ -n "$fp" ] || fail 'the gate files could not be read'
   # A new file each time, never written through a link put where the record goes.
@@ -329,9 +315,7 @@ fi
 why="gate files in this checkout differ from $from, so their code has not run"
 [ -n "$changed" ] && why="$why. Gate files: $(names "$changed")"
 [ -n "$odd" ] && why="$why. Non-ASCII names; on a Mac one may stand in for a gate path like node_modules/: $(names "$odd")"
-if [ -n "$unread" ]; then
-  why="$why. $unread, and no yes covers that: correct that file, or ask the owner about it"
-elif [ -n "$never" ]; then
+if [ -n "$never" ]; then
   why="$why. Ask the owner about them; no yes can cover $never, so once they say yes, run pnpm verify:fast yourself and report its result"
 else
   why="$why. Ask the owner about them; to say yes the owner sends trust gates as a whole message, and the hooks run again in this session. You cannot record it. Once they are merged and fetched, a new session pins them${O:+. In this one the hooks also run once every gate file matches one commit: the pinned base, the newest on the default branch that this checkout contains, or the one origin/HEAD names}"

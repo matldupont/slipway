@@ -176,8 +176,7 @@ tests still run, in the Stop hook's `verify:fast`, while no gate file differs.
 
 The hooks run when every gate file matches one of them. So a worker that fetches or merges the default branch keeps its
 hooks. Each comparison stands alone, so a mix of two commits' gate files is never believed. The second and third run
-only when the one before found a difference. Every listing counts the pin's gate paths, the compared commit's own, and
-those in the checkout's own settings file. When that file's paths cannot be read, no yes covers it. An untracked
+only when the one before found a difference. They count the pin's gate paths and the compared commit's own. An untracked
 gate file always counts.
 
 The guard believes the second and third only when the pin is their ancestor. The remote's address must also be the one

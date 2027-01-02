@@ -1819,10 +1819,9 @@ file that differs from it.
   answer.
 - **The same listing, run up to three times, and never a mix.** Each listing stands whole: every gate file must match
   that one commit. So a mix of two commits' gate files is never believed. Untracked files always count. Names never go
-  back to git. The second and third run only when the one before found something. Every listing counts the pin's gate
-  paths, the compared commit's own, and those in the checkout's own settings file. When that file's paths cannot be
-  read, no yes covers it. A block reports the second listing, or the pin's when there is no second, and a yes records
-  the one reported.
+  back to git. The second and third run only when the one before found something, and they count the pin's gate paths and
+  the compared commit's own. A block reports the second listing,
+  or the pin's when there is no second, and a yes records the one reported.
 - **The guard's loading, the pin and the yes fingerprint do not change.** A yes covers its files by name and content,
   beside whichever of the three commits the other gate files match. It covers them together. When only some of them
   land and the merge brings another gate-file change, a new yes is needed.
