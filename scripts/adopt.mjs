@@ -375,7 +375,7 @@ function overridesText(root, keep) {
       // an entry the parser refuses is refused below
     }
     if (/[\r\n]/.test(reason) || back.length !== 1 || back[0].path !== path || back[0].reason !== reason) {
-      throw new Refusal(`--keep ${oneLine(path)}: the reason cannot be written as one plain line of ${OVERRIDES} (a newline, a " #" or quotes) — reword it; nothing was written`);
+      throw new Refusal(`--keep ${oneLine(path)}: the path and the reason cannot be written as one plain line each of ${OVERRIDES} (a newline, a " #", quotes, or a character that does not show) — reword it; nothing was written`);
     }
     text += entry;
   }

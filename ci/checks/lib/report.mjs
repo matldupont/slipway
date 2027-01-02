@@ -38,6 +38,8 @@ export const EXIT = { GREEN: 0, FINDINGS: 1, BROKEN: 2 };
 // text, or carry text a person reviewing a file does not see. U+200D (zero-width joiner) and U+FE0E, U+FE0F
 // (text and emoji presentation) are left out so an emoji in project text (👩‍💻, ❤️) prints as itself.
 export const UNSAFE = /[[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u2800\p{Cf}\p{Default_Ignorable_Code_Point}\p{Variation_Selector}]--[\u200d\ufe0e\ufe0f]]/v;
+// A character by its code, for a message that must not print it.
+export const codePoint = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 // C0/C1 only: what sync refuses in a path.
 export const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const inField = new RegExp(`[${UNSAFE.source}\\t\\n]`, 'gv');

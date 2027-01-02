@@ -9,8 +9,7 @@ import { esc, Stop } from './mutation-calls.mjs';
 import { blobText, kindAt, showBlob } from './mutation-git.mjs';
 import { isSwiftTest } from './skips.mjs';
 import { swiftTestNames } from './swift-tests.mjs';
-import { UNSAFE } from './report.mjs';
-import { readBaseList, readList } from './yaml-list.mjs';
+import { asSeen, readBaseList, readList } from './yaml-list.mjs';
 
 export const BY_HAND = 'ci/tests-by-hand.yaml';
 const KEYS = ['file', 'blob', 'test', 'date', 'broke', 'output'];
@@ -37,24 +36,37 @@ export function readByHand(text, { base = false } = {}) {
 
 // The entries of the head that the base does not hold, whole entry by whole entry and counted: two equal ones on the base
 // and three at the head add one. The base's are read as strictly as the head's, but for a character a person cannot see
-// (readBaseList), which is left out of the comparison, so taking it out adds no entry (#695). When they cannot be read,
-// the answer is null and no entry counts: which ones the pull request adds is not known, and mending one line can change
-// how the entry above it reads. The pull request that mends the record is not stopped, and one warning says its entries
-// prove nothing.
-const HIDDEN = new RegExp(UNSAFE.source, 'gv');
-const wholeEntry = (entry) => JSON.stringify(KEYS.map((k) => entry[k]?.replace(HIDDEN, '') ?? null));
-function added(head, baseText) {
-  let before;
+// (readBaseList). When they cannot be read, the answer is null and no entry counts: which ones the pull request adds is
+// not known, and mending one line can change how the entry above it reads. The pull request that mends the record is not
+// stopped, and one warning says its entries prove nothing.
+//
+// Two comparisons (#695). As written, an entry that differs in any way is one the pull request adds, so its file has a
+// record. As a person sees both records (asSeen), one that differs only by a character that does not show is the base's:
+// its `proves` is false, and it proves no test. That decides nothing else: an entry is matched to a file and a test as
+// written.
+const wholeEntry = (entry) => JSON.stringify(KEYS.map((k) => entry[k] ?? null));
+const without = (entries, before) => {
+  const left = before.map(wholeEntry);
+  return entries.filter((entry) => {
+    const at = left.indexOf(wholeEntry(entry));
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+};
+function added(head, headText, baseText) {
+  let fresh;
   try {
-    before = readByHand(baseText, { base: true }).map(wholeEntry);
+    fresh = without(head, readByHand(baseText, { base: true }));
   } catch {
     return null;
   }
-  return head.filter((entry) => {
-    const at = before.indexOf(wholeEntry(entry));
-    if (at >= 0) before.splice(at, 1);
-    return at < 0;
-  });
+  let seen = [];
+  try {
+    seen = without(readByHand(asSeen(headText)), readByHand(asSeen(baseText))).map((e) => e.line);
+  } catch {
+    /* a record that says nothing once it is seen as a person sees it proves nothing */
+  }
+  return fresh.map((e) => ({ ...e, proves: seen.includes(e.line) }));
 }
 
 /**
@@ -73,11 +85,12 @@ export function handProofs({ top, record, mechanicalWhy }) {
     const now = kindAt(top, record.head, BY_HAND);
     if (now === 'other') throw new Error(`\`${BY_HAND}\` is not a plain file in this commit, so no proof can be read. Save it as a regular file and commit it.`);
     if (now === 'file') {
-      const head = readByHand(showBlob(top, record.head, BY_HAND));
+      const text = showBlob(top, record.head, BY_HAND);
+      const head = readByHand(text);
       const was = kindAt(top, record.base, BY_HAND);
       // A record the base holds and git cannot show stops the run: it is never taken for no record.
       const before = was === 'file' ? showBlob(top, record.base, BY_HAND) : '';
-      const fresh = was === 'other' ? null : added(head, before);
+      const fresh = was === 'other' ? null : added(head, text, before);
       if (fresh === null && head.length) unused(BY_HAND, 'base-unreadable');
       entries = fresh ?? [];
     }
@@ -104,12 +117,11 @@ export function handProofs({ top, record, mechanicalWhy }) {
     if (!found.names.length) return noted('record-no-test', null);
     // An entry proves one test, so a name two suites share needs two.
     for (const name of found.names) {
-      const at = left.findIndex((x) => x.test === name);
-      if (at < 0) record.notJudged.push({ file, name, why: 'not-proven', detail: null });
-      else {
-        const [{ date, broke, output }] = left.splice(at, 1);
-        record.byHand.push({ file, name, date, broke, output });
-      }
+      const proof = left.findIndex((x) => x.test === name && x.proves);
+      const at = proof < 0 ? left.findIndex((x) => x.test === name) : proof;
+      const [entry] = at < 0 ? [] : left.splice(at, 1);
+      if (proof < 0) record.notJudged.push({ file, name, why: 'not-proven', detail: null });
+      else record.byHand.push({ file, name, date: entry.date, broke: entry.broke, output: entry.output });
     }
     if (left.length) unused(file, 'no-such-test', left[0].test);
     return undefined;

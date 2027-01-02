@@ -2,11 +2,12 @@
 // the merge base, which test files the change touches and which lines, and the copy of HEAD outside the project.
 // Every call goes through trustedGit's environment, and nothing here writes to the project or its .git.
 
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { posix } from 'node:path';
 import { trustedEnvAt, trustedGit } from './manifest.mjs';
+import { codePoint, UNSAFE } from './report.mjs';
 import { isSwiftTest } from './skips.mjs';
 
 export const EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'];
@@ -132,9 +133,15 @@ export function kindAt(root, rev, path) {
   return entry ? (/^100(?:644|755) blob /.test(entry) ? 'file' : 'other') : null;
 }
 
-export const showFile = (root, rev, path) => tryGit(root, ['show', `${rev}:${path}`]);
 // A tracked file's text exactly as committed, so a line number read from it is the file's own.
 export const showBlob = (root, rev, path) => git(root, ['show', `${rev}:${path}`]);
+
+// The exceptions as a commit holds them, or null when it holds none. What is not a plain file there is never read (#695).
+export function registryText(root, rev, where) {
+  const kind = kindAt(root, rev, 'ci/exceptions.yaml');
+  if (kind === 'other') throw new Error(`it is not a plain file ${where}, so no exception can be read. Save it as a regular file and commit it.`);
+  return kind === null ? null : showBlob(root, rev, 'ci/exceptions.yaml');
+}
 
 // A file's text by its blob id, so the text read is the one the id names.
 export const blobText = (root, id) => git(root, ['cat-file', 'blob', id]);
@@ -144,46 +151,64 @@ export const uncommitted = (root) => git(root, ['--no-optional-locks', 'status',
 
 // How long git may take to say which attributes a file has.
 export const ATTR_LIMIT_MS = 30_000;
-const SHOWN = { diff: ['unspecified', 'set'], 'linguist-generated': ['unspecified', 'unset', 'false'] };
+// A value of `linguist-generated` that git prints as it prints the state of that name, so its answer cannot tell them apart.
+const LIKE_A_STATE = /^(?!\s*#).*\slinguist-generated=(?:unset|unspecified)(?:\s|$)/m;
 /**
- * Why a pull request may not show a change to one of `paths`, as a message, or null (#695): the commit's own
- * `.gitattributes` files, read from an index of their own in `dir`, mark it as having no diff or as generated, which
- * GitHub hides. An answer git does not give in full, or in time, is a reason too.
+ * Why a pull request may not show a change to one of `paths`, as a message, or null (#695): an attribute says the file
+ * has no diff, or that it is generated, which GitHub hides. The commit's own `.gitattributes` files are read, from an
+ * index of their own in `dir`. An answer that fails, is late, is not whole or comes with a warning is a reason too.
  */
 export function hiddenInDiff(root, rev, dir, paths, limitMs = ATTR_LIMIT_MS) {
   if (!paths.length) return null;
-  const names = Object.keys(SHOWN);
   const again = 'then run `pnpm tests-can-fail` again.';
+  const from = 'A `.gitattributes` file, or this checkout\'s own `info/attributes`,';
+  const names = ['diff', 'linguist-generated'];
   let words;
   try {
     const run = gitIn(root, dir, limitMs);
     run(['read-tree', rev]);
-    words = run(['check-attr', '-z', '--cached', ...names, '--', ...paths]).split('\0');
-  } catch {
-    words = [];
-  }
-  for (const path of paths) {
-    for (const name of names) {
-      const [at, attr, value] = words.splice(0, 3);
-      if (at !== path || attr !== name) return `git did not say how a pull request shows \`${path}\`, which can keep a test from being judged. Check that \`git check-attr --cached diff -- ${path}\` answers, ${again}`;
-      if (!SHOWN[name].includes(value)) return `A \`.gitattributes\` file gives \`${path}\` the attribute \`${name}\` with the value \`${value}\`, so a pull request may not show a change to it. Take that attribute off this file, ${again}`;
+    for (const entry of run(['ls-tree', '-r', '-z', rev]).split('\0')) {
+      const m = /^\d+ blob ([0-9a-f]+)\t((?:.*\/)?\.gitattributes)$/s.exec(entry);
+      if (m && LIKE_A_STATE.test(run(['cat-file', 'blob', m[1]]))) return `\`${m[2]}\` gives \`linguist-generated\` the value \`unset\` or \`unspecified\`, which git prints as if the attribute were not there. Write \`-linguist-generated\`, or take it off, ${again}`;
     }
+    words = run(['check-attr', '-z', '--cached', ...names, '--', ...paths], undefined, 'utf8', true).split('\0');
+    if (words.length !== paths.length * names.length * 3 + 1) throw new Error('its answer is not whole');
+  } catch (e) {
+    const said = String(e.stderr || e.message).trim().split('\n')[0];
+    return `git did not say how a pull request shows the files that decide what is judged: ${said}. Make \`git check-attr --cached diff -- ${paths[0]}\` answer with no warning, ${again}`;
+  }
+  for (let i = 0; i < words.length - 1; i += 3) {
+    const [path, name, value] = words.slice(i, i + 3);
+    // Git shows a file whose `diff` names a driver; what the driver does is set outside the commit.
+    if (name === 'diff' && value === 'unset') return `${from} takes the diff of \`${path}\` away, so a pull request may not show a change to it. Take that attribute off this file, ${again}`;
+    if (name !== 'diff' && !['unspecified', 'unset', 'false'].includes(value)) return `${from} marks \`${path}\` as generated, so a pull request may not show a change to it. Take \`linguist-generated\` off this file, ${again}`;
   }
   return null;
 }
 
 /**
- * Why `path` in the copy is not what the commit holds, as a message, or null (#695): a file git rewrites as it writes it
- * out (an encoding, a filter), or a link. `\r\n` counts as `\n`. A path the copy does not have is no reason.
+ * The file of the commit that `path` in the copy is, links between folders followed: `{ path }`, `{ path: null }` when
+ * the copy has none, or `{ why }`, the message when it is not what the commit holds and shows (#695): a link, a file
+ * outside the copy or one the commit does not track, one git rewrites as it writes it out (an encoding, a filter), or
+ * one holding a character a person cannot see. `\r\n` counts as `\n`.
  */
-export function notAsCommitted({ root, rev, dir, copy, tracked, path }) {
+export function asCommitted({ root, rev, dir, copy, tracked, path }) {
   const at = posix.join(copy, path);
-  if (!there(at)) return null;
+  if (!there(at)) return { path: null };
   const again = 'then run `pnpm tests-can-fail` again.';
-  if (!tracked.has(path)) return `\`${path}\` is not a plain file in this commit, so this step cannot tell what it runs. Save it as a regular file and commit it, ${again}`;
+  const link = lstatSync(at).isSymbolicLink();
+  const real = posix.relative(realpathSync.native(copy), posix.join(realpathSync.native(posix.dirname(at)), posix.basename(at)));
+  if (link || !tracked.has(real)) {
+    const is = link ? `is a link to \`${readlinkSync(at)}\`` : real === path ? 'is not a plain file of this commit' : `leads to \`${real}\`, which is not a plain file of this commit`;
+    return { why: `\`${path}\` ${is}, so this step cannot tell what it runs. Save the file itself there and commit it, ${again}` };
+  }
   const text = (buf) => buf.toString('latin1').replaceAll('\r\n', '\n');
-  if (text(readFileSync(at)) === text(gitIn(root, dir)(['cat-file', 'blob', `${rev}:${path}`], undefined, 'buffer'))) return null;
-  return `\`${path}\` is written out with other text than this commit holds, so this step would run what a pull request does not show. Take off the \`.gitattributes\` line that rewrites it, ${again}`;
+  const written = readFileSync(at);
+  if (text(written) !== text(gitIn(root, dir)(['cat-file', 'blob', `${rev}:${real}`], undefined, 'buffer'))) return { why: `\`${real}\` is written out with other text than this commit holds, so this step would run what a pull request does not show. Take off the \`.gitattributes\` line that rewrites it, ${again}` };
+  const lines = written.toString('utf8').split(/\r?\n/);
+  const n = lines.findIndex((l) => UNSAFE.test(l));
+  if (n >= 0) return { why: `\`${real}\` line ${n + 1} holds the hidden character ${codePoint(UNSAFE.exec(lines[n])[0])}, so this step would read what a pull request does not show. Delete it, ${again}` };
+  return { path: real };
 }
 
 // §3.4: the tree of head written out into `copy` through an index file of its own in `dir`, so nothing is registered
@@ -219,7 +244,13 @@ export function writeTree(root, rev, dir, copy, other = null) {
 
 const gitIn = (root, dir, timeout = undefined) => {
   const env = { ...trustedEnvAt(root), GIT_INDEX_FILE: posix.join(dir, 'index') };
-  return (args, input, encoding = 'utf8') => execFileSync('git', ['--no-replace-objects', '-C', root, ...args], { cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20, timeout });
+  const options = (input, encoding) => ({ cwd: tmpdir(), env, input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding, maxBuffer: 256 << 20, timeout });
+  return (args, input, encoding = 'utf8', quiet = false) => {
+    const r = spawnSync('git', ['--no-replace-objects', '-C', root, ...args], options(input, encoding));
+    // `quiet`: a warning is no answer.
+    if (r.error || r.status !== 0 || (quiet && r.stderr.length)) throw Object.assign(r.error ?? new Error(`git ${args[0]} failed: ${r.stderr}`), { stderr: r.stderr });
+    return r.stdout;
+  };
 };
 const namesAt = (run, rev) => new Set(treeOf(run, rev).map((e) => e.path));
 

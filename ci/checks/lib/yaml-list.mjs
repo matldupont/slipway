@@ -21,7 +21,7 @@
 // a blank, and is text like any other between the words of a value. `readBaseList` is strict without these three rules,
 // for the copy of a file on the base branch: a pull request that takes such a character out still has to read it.
 
-import { UNSAFE } from './report.mjs';
+import { codePoint, UNSAFE } from './report.mjs';
 
 export const skippable = (s) => /^\s*(#.*)?$/.test(s);
 
@@ -55,7 +55,11 @@ const unclosed = (v) => {
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufeff]/;
 const TOP_KEY = /^[\w-]+:\s*(\[\s*\])?$/;
 const ODD_BLANK = /[\p{Zs}--[\x20]]/gv;
-const code = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+
+// A list as a person sees it, to say whether an entry was already on the base: no hidden character, an emoji's joiner and
+// presentation marks among them, and every blank a space. It decides that alone: what is read stays as written.
+const HIDDEN = new RegExp(`${UNSAFE.source}|[\\u200d\\ufe0e\\ufe0f]`, 'gv');
+export const asSeen = (s) => s.replace(HIDDEN, '').replace(/\p{Zs}/gu, ' ');
 
 // What one line is read as: nothing, a `- key: value`, an indented `key: value`, or another line.
 function parts(line) {
@@ -70,26 +74,33 @@ function parts(line) {
 }
 
 // The first blank of a line that is neither a space nor a tab and is read as one, or null. Each such character is
-// swapped for one that is never a blank, and the line is read again: it was text when the reading is the same.
+// swapped for one that is never a blank, and the line is read again: it was text when the reading is the same. The one
+// named is found by halves: the last of the shortest run of them, from the line's start, that changes the reading.
 function oddBlank(line) {
   const at = [...line.matchAll(ODD_BLANK)].map((m) => m.index);
   if (!at.length) return null;
   const mark = (s) => s.replace(ODD_BLANK, '\ue000');
-  const read = JSON.stringify(parts(line));
-  if (JSON.stringify(parts(mark(line))) === mark(read)) return null;
-  const alone = (i) => JSON.stringify(parts(`${line.slice(0, i)}\ue000${line.slice(i + 1)}`));
-  return line[at.slice(0, 50).find((i) => mark(alone(i)) !== mark(read)) ?? at[0]];
+  const as = mark(JSON.stringify(parts(line)));
+  const changes = (n) => mark(JSON.stringify(parts(mark(line.slice(0, at[n - 1] + 1)) + line.slice(at[n - 1] + 1)))) !== as;
+  let high = at.length;
+  if (!changes(high)) return null;
+  for (let low = 0; high - low > 1; ) {
+    const n = (low + high) >> 1;
+    if (changes(n)) high = n;
+    else low = n;
+  }
+  return line[at[high - 1]];
 }
 
 function refuseHidden(line, n) {
   const control = CONTROL.exec(line);
-  if (control) throw new Error(`line ${n}: cannot read a line with the control or hidden character ${code(control[0])}; delete it`);
+  if (control) throw new Error(`line ${n}: cannot read a line with the control or hidden character ${codePoint(control[0])}; delete it`);
   if (!skippable(line)) {
-    const hidden = /[\r\u2028\u2029]/.test(line.trimEnd()) ? null : UNSAFE.exec(line.trimEnd());
-    if (hidden) throw new Error(`line ${n}: cannot read a line with the hidden character ${code(hidden[0])}; delete it`);
+    const hidden = /[\r\u2028\u2029]/.test(line.trimEnd()) ? null : UNSAFE.exec(line.replace(/\r$/, ''));
+    if (hidden) throw new Error(`line ${n}: cannot read a line with the hidden character ${codePoint(hidden[0])}; delete it`);
   }
   const odd = oddBlank(line);
-  if (odd) throw new Error(`line ${n}: cannot read the blank ${code(odd)} where a space or the end of a value goes; type a plain space there, or delete it`);
+  if (odd) throw new Error(`line ${n}: cannot read the blank ${codePoint(odd)} where a space or the end of a value goes; type a plain space there, or delete it`);
 }
 
 /**
